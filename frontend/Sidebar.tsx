@@ -1,0 +1,57 @@
+import { useState } from 'react'
+import { Bookmark, Check, ChevronDown, CirclePlay, PanelLeftClose, Search, X } from 'lucide-react'
+import { groups, lessons } from '../content/cs231n/lessons'
+import { completed, type Study } from './journal'
+import { compact } from './Reader'
+
+export function Sidebar({study, select, close}: {study: Study;select:(id:number)=>void;close:()=>void}) {
+  const [query,setQuery] = useState('')
+  const [stars,setStars] = useState(false)
+  const [folded,setFolded] = useState<number[]>([])
+  const en = study.language==='en'
+  const search = query.toLowerCase().trim()
+  const visible = lessons.filter(l => (!stars || study.entries[l.id]?.favorite)
+    && [`L${l.id}`, `Lecture ${String(l.id).padStart(2,'0')}`, ...l.title, ...l.topic].join(' ').toLowerCase().includes(search))
+  const starLabel = en ? 'Favorites only' : '只看收藏'
+  return <>
+    <div className="catalog-top">
+      <div className="row"><span className="eyebrow">STANFORD · CS231n</span>
+        <button className="icon" aria-label={en?'Close outline':'收起目录'} onClick={close}><PanelLeftClose/></button>
+      </div>
+      <h2>Deep Learning for<br/>Computer Vision</h2>
+      <div className="search-row">
+        <label className="search"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)}
+          placeholder={en?'Search lessons':'搜索课程或知识点'} aria-label={en?'Search lessons':'搜索课程或知识点'}/>
+          {query && <button aria-label={en?'Clear search':'清空搜索'} onClick={()=>setQuery('')}><X size={14}/></button>}
+        </label>
+        <button className="icon filter" aria-pressed={stars} title={starLabel} aria-label={starLabel} onClick={()=>setStars(!stars)}><Bookmark fill={stars?'currentColor':'none'}/></button>
+      </div>
+    </div>
+    <nav className="catalog" aria-label={en?'Outline':'课程目录'}>
+      {groups.map(({name, ids}, i) => {
+        const items = visible.filter(l=>ids.some(n=>n===l.id))
+        if (!items.length) return null
+        const expanded = !folded.includes(i) || !!search
+        return <div className="group" key={i}>
+          <button className="group-head" aria-expanded={expanded} disabled={!!search} onClick={()=>setFolded(expanded?[...folded,i]:folded.filter(n=>n!==i))}>
+            <ChevronDown size={14}/>{compact(name,study.language)}<span>{items.length}</span>
+          </button>
+          {expanded && items.map(l=>{
+            const record = study.entries[l.id] || {}
+            const active = study.lesson===l.id
+            const all = completed(record,l).every(Boolean)
+            return <button key={l.id} className="outline-item" aria-current={active?'page':undefined}
+              onClick={()=>select(l.id)} title={l.title.join(' · ')}>
+              <span className={`number ${all?'mastered':''}`}>{all?<Check size={14}/>:String(l.id).padStart(2,'0')}</span>
+              <span>{compact(l.title,study.language)}</span>
+              {record.favorite && <Bookmark size={13} fill="currentColor" className="marked"/>}
+              {active ? <CirclePlay size={16}/> : record.watched && !all && <Check className="watched" size={14} aria-label={en?'Video watched':'已看视频'}/>}
+            </button>
+          })}
+        </div>
+      })}
+      {!visible.length && <div className="empty">{stars?(en?'No matching bookmarks':'没有匹配的收藏'):(en?'No results':'没有匹配的课程')}
+        <button className="secondary" onClick={()=>{setQuery('');setStars(false)}}>{en?'Show all':'查看全部'}</button></div>}
+    </nav>
+  </>
+}

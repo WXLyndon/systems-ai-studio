@@ -1,0 +1,25 @@
+{
+  "name": "systems-ai-studio",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "start": "npm run build && python3 -m backend.server",
+    "serve": "python3 -m backend.server",
+    "build": "tsc --noEmit && vite build",
+    "test": "python3 -m unittest discover -s tests -v"
+  },
+  "dependencies": {
+    "katex": "^0.19.1",
+    "lucide-react": "^1.91.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  }
+}

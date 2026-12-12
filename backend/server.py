@@ -1,0 +1,147 @@
+"""Single-user, same-origin server for the compiled studio and its study journal."""
+import argparse
+import json
+import mimetypes
+import sqlite3
+import webbrowser
+from contextlib import closing
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit
+
+ROOT = Path(__file__).resolve().parents[1]
+DIST = ROOT / "dist"
+DEFAULT_DB = ROOT / "local" / "studio.sqlite"
+MAX_BYTES = 2 * 1024 * 1024
+TABS = ("lecture", "concepts", "visualizer", "assignment", "quiz", "review")
+
+
+def valid_state(state):
+    if not isinstance(state, dict) or type(state.get("lesson")) is not int:
+        return False
+    if state.get("tab") not in TABS or state.get("language") not in ("stack", "split", "en", "zh"):
+        return False
+    entries = state.get("entries")
+    if not isinstance(entries, dict):
+        return False
+    for key, record in entries.items():
+        if not key.isdigit() or not isinstance(record, dict):
+            return False
+        for field in ("watched", "read", "lab", "practice", "favorite", "reviewed"):
+            if not isinstance(record.get(field, False), bool):
+                return False
+        if not isinstance(record.get("note", ""), str):
+            return False
+        if "answer" in record and (type(record["answer"]) is not int or record["answer"] not in range(3)):
+            return False
+    return True
+
+
+class Journal:
+    def __init__(self, path):
+        self.path = path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute("""CREATE TABLE IF NOT EXISTS journal (
+                id INTEGER PRIMARY KEY CHECK (id=1), revision INTEGER NOT NULL, data TEXT NOT NULL
+            )""")
+            db.execute("INSERT OR IGNORE INTO journal VALUES (1, 0, 'null')")
+
+    def read(self):
+        with closing(sqlite3.connect(self.path)) as db:
+            version, raw = db.execute("SELECT revision, data FROM journal WHERE id=1").fetchone()
+        state = json.loads(raw)
+        if state is not None and not valid_state(state):
+            raise ValueError("Invalid journal")
+        return {"revision": version, "state": state}
+
+    def save(self, revision, state):
+        with closing(sqlite3.connect(self.path)) as db, db:
+            result = db.execute(
+                "UPDATE journal SET data=?, revision=revision+1 WHERE id=1 AND revision=?",
+                (json.dumps(state, ensure_ascii=False), revision),
+            )
+            return result.rowcount == 1
+
+
+class StudioHandler(BaseHTTPRequestHandler):
+    def reply(self, status, data, mime="application/json"):
+        body = data if isinstance(data, bytes) else json.dumps(data).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store" if mime == "application/json" else "no-cache")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def allowed(self):
+        hosts = {f"{name}:{self.server.server_port}" for name in ("127.0.0.1", "localhost")}
+        host = self.headers.get("Host")
+        return host in hosts and self.headers.get("Origin", f"http://{host}") == f"http://{host}"
+
+    def do_GET(self):
+        if not self.allowed():
+            return self.reply(403, "Invalid host or origin")
+        path = urlsplit(self.path).path
+        if path == "/api/journal":
+            try:
+                result = self.server.journal.read()
+            except (sqlite3.Error, ValueError):
+                return self.reply(500, "Unable to read journal")
+            return self.reply(200, result)
+        target = (DIST / ("index.html" if path == "/" else path.lstrip("/"))).resolve()
+        if not target.is_relative_to(DIST) or not target.is_file():
+            return self.reply(404, "Not found")
+        self.reply(200, target.read_bytes(), mimetypes.guess_type(target)[0] or "application/octet-stream")
+
+    def do_PUT(self):
+        if not self.allowed():
+            return self.reply(403, "Invalid host or origin")
+        if self.path != "/api/journal":
+            return self.reply(404, "Not found")
+        if self.headers.get_content_type() != "application/json":
+            return self.reply(415, "Expected JSON")
+        try:
+            size = int(self.headers.get("Content-Length", 0))
+            if not 0 < size <= MAX_BYTES:
+                return self.reply(413, "Invalid size")
+            request = json.loads(self.rfile.read(size))
+            revision, state = request["revision"], request["state"]
+            if type(revision) is not int or not 0 <= revision < 2**63-1 or not valid_state(state):
+                raise ValueError
+            if not self.server.journal.save(revision, state):
+                return self.reply(409, "Journal changed in another window")
+        except (ValueError, KeyError, TypeError, RecursionError):
+            return self.reply(400, "Invalid journal request")
+        except sqlite3.Error:
+            return self.reply(500, "Unable to save journal")
+        self.reply(200, {"revision": revision + 1})
+
+
+def create_server(port, db_path):
+    journal = Journal(db_path)
+    server = ThreadingHTTPServer(("127.0.0.1", port), StudioHandler)
+    server.journal = journal
+    return server
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--port", type=int, default=2310)
+    parser.add_argument("--db", type=Path, default=DEFAULT_DB)
+    parser.add_argument("--open", action="store_true", help="Open the local studio in a browser")
+    args = parser.parse_args()
+    if not (DIST / "index.html").is_file():
+        parser.error("Build the frontend with npm run build first.")
+    with create_server(args.port, args.db) as server:
+        address = f"http://127.0.0.1:{server.server_port}"
+        print(f"Systems & AI Studio  {address}   Ctrl+C to stop", flush=True)
+        if args.open:
+            webbrowser.open(address)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass

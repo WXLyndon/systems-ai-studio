@@ -1,0 +1,81 @@
+import http.client
+import json
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+
+from backend.server import Journal, MAX_BYTES, create_server
+
+
+def study(note="test"):
+    return {
+        "lesson": 2, "language": "split", "tab": "concepts",
+        "entries": {
+            "1": {"watched": True},
+            "2": {"note": note, "watched": True, "answer": 0},
+        },
+    }
+
+
+class JournalTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "local" / "test.sqlite"
+        self.server = create_server(0, self.path)
+        worker = threading.Thread(target=self.server.serve_forever, args=(0.02,))
+        worker.start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(worker.join)
+        self.addCleanup(self.server.shutdown)
+
+    def request(self, url="/api/journal", payload=None, headers=None):
+        connection = http.client.HTTPConnection(*self.server.server_address, timeout=3)
+        self.addCleanup(connection.close)
+        method = "GET" if payload is None else "PUT"
+        connection.request(method, url, payload, headers or {})
+        response = connection.getresponse()
+        body = response.read()
+        return response.status, json.loads(body) if response.getheader("Content-Type") == "application/json" else body
+
+    def put(self, data, revision=0):
+        payload = json.dumps({"revision": revision, "state": data})
+        return self.request(payload=payload, headers={"Content-Type": "application/json"})
+
+    def test_first_open_save_and_reopen(self):
+        self.assertEqual(self.request(), (200, {"revision": 0, "state": None}))
+        first = study("笔记\n第二行 🧠 <script>test</script>")
+        self.assertEqual(self.put(first), (200, {"revision": 1}))
+        self.assertEqual(Journal(self.path).read(), {"state": first, "revision": 1})
+        second = study("")
+        second["tab"] = "quiz"
+        self.assertEqual(self.put(second, 1), (200, {"revision": 2}))
+        self.assertEqual(self.request()[1], {"state": second, "revision": 2})
+
+    def test_old_window_cannot_replace_new_notes(self):
+        first = study("newest note")
+        self.assertEqual(self.put(first)[0], 200)
+        self.assertEqual(self.put(study("stale note"))[0], 409)
+        self.assertEqual(self.request()[1]["state"], first)
+
+    def test_invalid_input_leaves_state_untouched(self):
+        for malformed in [
+            None, {}, {**study(), "entries": []}, {**study(), "tab": "unknown"},
+            {**study(), "lesson": False}, study(42), {**study(), "entries":{"2":{"answer":4}}},
+        ]:
+            with self.subTest(data=malformed):
+                self.assertEqual(self.put(malformed)[0], 400)
+        self.assertEqual(self.request(payload="bad", headers={"Content-Type":"application/json"})[0], 400)
+        self.assertEqual(self.request(payload="{}", headers={"Content-Type":"text/plain"})[0], 415)
+        self.assertEqual(self.request(payload="{}", headers={
+            "Content-Type":"application/json", "Content-Length":str(MAX_BYTES+1)})[0], 413)
+        self.assertEqual(self.request()[1]["revision"], 0)
+
+    def test_server_boundaries(self):
+        self.assertEqual(self.server.server_address[0], "127.0.0.1")
+        self.assertEqual(self.request(headers={"Host": "unexpected.example"})[0], 403)
+        self.assertEqual(self.request(payload="{}", headers={"Origin":"https://other.example"})[0], 403)
+        for path in ("/../README.md", "/%2e%2e/README.md", "/local/studio.sqlite", "/.git/config"):
+            self.assertEqual(self.request(url=path)[0], 404)
+        self.assertEqual(self.request()[1]["revision"], 0)

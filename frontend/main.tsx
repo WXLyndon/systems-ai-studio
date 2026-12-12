@@ -1,0 +1,197 @@
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { createRoot } from 'react-dom/client'
+import { Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Languages, Maximize, Minimize, NotebookPen, PanelLeft, Video } from 'lucide-react'
+import { groups, lessons } from '../content/cs231n/lessons'
+import { loadJournal, useJournal, type Language, type Snapshot, type Tab } from './journal'
+import { Reader, tabs, type LessonView } from './Reader'
+import { Sidebar } from './Sidebar'
+import { Notes, download } from './Notes'
+import './studio.css'
+
+const languages = {stack:'中英对照',split:'左右对照',zh:'中文', en:'English'}
+const shortLabels = {
+  lecture:['Video','视频'], concepts:['Ideas','概念'], visualizer:['Lab','实验'],
+  assignment:['Task','作业'], quiz:['Quiz','自测'], review:['Review','复习'],
+}
+const core = lessons.filter(l => groups.some(g=>!('optional' in g) && g.ids.some(id=>id===l.id)))
+const narrow = '(max-width: 1119px)'
+type Side = 'left' | 'right'
+
+function App({start}: {start: Snapshot}) {
+  const {study,save,status,retry} = useJournal(start)
+  const {lesson:id, language, entries, tab} = study
+  const index = lessons.findIndex(l=>l.id===id)
+  const lesson = lessons[index]
+  const entry = entries[id] ?? {}
+  const en = language==='en'
+  const bilingual = language==='stack'||language==='split'
+  const [mobile,setMobile] = useState(()=>matchMedia(narrow).matches)
+  const [drawer,setDrawer] = useState<Side>()
+  const [panes,setPanes] = useState({left:true,right:true})
+  const [focus,setFocus] = useState(false)
+  const [menu,setMenu] = useState(false)
+  const [widths,setWidths] = useState<Partial<Record<Side,number>>>({})
+  const languagePicker = useRef<HTMLDivElement>(null)
+  const scroll = useRef<HTMLDivElement>(null)
+  const overlay = mobile || focus
+  const show = (side: Side) => overlay ? drawer===side : panes[side]
+  const videos = core.filter(l=>entries[l.id]?.watched).length
+
+  useEffect(()=>{
+    const media = matchMedia(narrow)
+    const change = ()=>{setMobile(media.matches);setDrawer(undefined);setWidths({})}
+    const escape = (event: KeyboardEvent)=>{
+      if (event.key !== 'Escape') return
+      if (menu) setMenu(false)
+      else if (drawer) setDrawer(undefined)
+      else setFocus(false)
+    }
+    const outside = (e: PointerEvent)=>{
+      if (!languagePicker.current?.contains(e.target as Node)) setMenu(false)
+    }
+    document.addEventListener('pointerdown',outside)
+    document.addEventListener('keydown',escape)
+    media.addEventListener('change',change)
+    return ()=>{
+      document.removeEventListener('pointerdown',outside)
+      document.removeEventListener('keydown',escape)
+      media.removeEventListener('change',change)
+    }
+  },[drawer,menu])
+
+  useEffect(()=>{
+    document.title = `L${id} · ${lesson.title[0]} | Systems & AI Studio`
+    document.documentElement.lang = en?'en':'zh-CN'
+  },[id,en,lesson])
+  useEffect(()=>{
+    scroll.current?.scrollTo(0,0)
+    document.querySelector('.tabs [aria-current]')?.scrollIntoView({block:'nearest',inline:'nearest'})
+  }, [id,tab])
+  useEffect(()=>{
+    document.querySelector('.catalog [aria-current]')?.scrollIntoView({block:'nearest'})
+  }, [id, drawer, panes.left])
+
+  function changePanel(side:Side, open=!show(side)) {
+    if (overlay) setDrawer(open?side:undefined)
+    else setPanes({...panes,[side]:open})
+  }
+  function select(n:number) {
+    save({...study,lesson:n})
+    setDrawer(undefined)
+  }
+  function go(t:Tab) {
+    save({...study,tab:t})
+    setDrawer(undefined)
+  }
+  function toggleFocus() {
+    setFocus(!focus)
+    setDrawer(undefined)
+  }
+  const patch: LessonView['patch'] = changes=>save({...study,entries:{...entries,[id]:{...entry,...changes}}})
+  function capture(text:string) {
+    patch({note: (entry.note ? entry.note + '\n\n':'') + '> '+text.replaceAll('\n','\n> ')+'\n'})
+    changePanel('right',true)
+    requestAnimationFrame(()=>{
+      const editor = document.getElementById('notes') as HTMLTextAreaElement
+      editor?.focus()
+      editor?.setSelectionRange(editor.value.length,editor.value.length)
+      if (editor) editor.scrollTop = editor.scrollHeight
+    })
+  }
+
+  function handle(side:Side) {
+    if (overlay) return null
+    return <div className={`resize ${side}`} aria-hidden="true"
+      onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)}
+      onDoubleClick={()=>setWidths({...widths,[side]:undefined})}
+      onPointerMove={e=>{
+        if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
+        const x = side==='left'? e.clientX : window.innerWidth-e.clientX
+        const low = side==='left'?228:255
+        setWidths({...widths,[side]: Math.round(Math.min(Math.max(x,low),Math.min(low+160,window.innerWidth*0.255)))})
+      }}/>
+  }
+
+  const view = {lesson,entry,language,tab,go,patch,capture}
+  const outline = en?'Course outline':'课程目录'
+  const notes = en?'Notebook':'笔记'
+  const favorite = entry.favorite?(en?'Remove bookmark':'取消收藏'):(en?'Bookmark':'收藏本讲')
+  const mode = focus?(en?'Exit focus':'退出专注模式'):(en?'Focus mode':'专注模式')
+  const currentGroup = groups.find(g=>g.ids.some(n=>n===id))!
+  return <div className="studio" style={{'--left':widths.left?widths.left+'px':undefined,'--right':widths.right?widths.right+'px':undefined} as CSSProperties}>
+    <header className="topbar" inert={!!drawer}>
+      {!show('left') && <button className="icon" aria-label={outline} title={outline} onClick={()=>changePanel('left')}><PanelLeft/></button>}
+      <div className="logo"><img src="/studio.svg" alt=""/><strong>Systems &amp; AI <span>Studio</span></strong></div>
+      <div className="crumb"><span>CS231n</span><ChevronRight size={14}/> Lecture {String(id).padStart(2,'0')}</div>
+      <div className="top-actions">
+        <div className="progress" title={en?'Core videos watched':'主线课程视频已看'}>
+          <Video size={16}/><span>{en?'Videos':'视频进度'}</span>
+          <div className="bar"><i style={{width:videos/core.length*100+'%'}}/></div>
+          <b>{videos}<span> / {core.length}</span></b>
+        </div>
+        <div className="picker" ref={languagePicker}>
+          <button className="secondary" aria-label={en?'Reading language':'阅读语言'} aria-expanded={menu} onClick={()=>setMenu(!menu)}>
+            <Languages/><span>{languages[language]}</span><ChevronDown/>
+          </button>
+          {menu && <div className="menu">
+            {(Object.keys(languages) as Language[]).map(key=>
+              <button key={key} aria-pressed={language===key} onClick={()=>{save({...study,language:key});setMenu(false)}}>
+                {languages[key]}{key===language && <Check size={15}/>}
+              </button>)}
+          </div>}
+        </div>
+        <button className="secondary notes-toggle" aria-label={notes} aria-pressed={show('right')} onClick={()=>changePanel('right')}><NotebookPen/><span>{notes}</span></button>
+        <button className="icon focus" aria-label={mode} title={mode} aria-pressed={focus} onClick={toggleFocus}>{focus?<Minimize/>:<Maximize/>}</button>
+      </div>
+    </header>
+    {(status==='conflict'||status==='failed') && <div className="warning" role="alert">
+      {status==='conflict'?'另一个窗口已保存更新。请先导出本窗口的记录，再刷新页面。':'本地保存失败，请检查服务和可用空间。'}
+      <button onClick={()=>download('studio-draft.json',JSON.stringify(study,null,2))}>导出当前记录</button>
+      {status==='failed' && <button onClick={retry}>重试</button>}
+    </div>}
+    <div className="workspace">
+      {drawer && <button aria-label={en?'Dismiss':'关闭侧栏'} className="shade" onClick={()=>setDrawer(undefined)}/>}
+      {show('left') && <aside className={`outline panel ${overlay?'floating':''}`}>
+        <Sidebar study={study} close={()=>changePanel('left',false)} select={select}/>
+        {handle('left')}
+      </aside>}
+      <main inert={!!drawer}>
+        <nav className="tabs" aria-label={en?'Lesson activities':'学习页签'}>
+          {tabs.map(t=><button key={t.id} onClick={()=>go(t.id)} aria-label={en?t.en:t.label} aria-current={tab===t.id?'page':undefined}>
+            <t.icon size={16}/><span>{en?t.en:t.label}</span><span className="short">{shortLabels[t.id][en?0:1]}</span>
+          </button>)}
+        </nav>
+        <div className="scroll" ref={scroll}>
+          <article>
+            <div className="row lecture-id">
+              <div><span className="eyebrow">LECTURE {String(id).padStart(2,'0')}</span><i/>{currentGroup.name[en?0:1]}</div>
+              <div className="lecture-controls">
+                <button className="icon" aria-label={favorite} title={favorite} aria-pressed={!!entry.favorite} onClick={()=>patch({favorite:!entry.favorite})}><Bookmark fill={entry.favorite?'currentColor':'none'}/></button>
+                <button className="icon" disabled={index===0} aria-label={en?'Previous lecture':'上一讲'} title={en?'Previous lecture':'上一讲'} onClick={()=>select(lessons[index-1].id)}><ChevronLeft/></button>
+                <button className="icon" disabled={index===lessons.length-1} aria-label={en?'Next lecture':'下一讲'} title={en?'Next lecture':'下一讲'} onClick={()=>select(lessons[index+1].id)}><ChevronRight/></button>
+              </div>
+            </div>
+            <h1>{lesson.title[language==='zh'?1:0]}</h1>
+            {bilingual && <div className="subtitle">{lesson.title[1]}</div>}
+            <Reader key={id} {...view}/>
+          </article>
+        </div>
+      </main>
+      {show('right') && <aside className={`journal panel ${overlay?'floating':''}`}>
+        {handle('right')}
+        <Notes key={id} view={view} status={status} close={()=>changePanel('right',false)}/>
+      </aside>}
+    </div>
+  </div>
+}
+
+const root = createRoot(document.getElementById('root')!)
+async function start() {
+  try {
+    const snapshot = await loadJournal()
+    root.render(<App start={snapshot}/>)
+  } catch {
+    root.render(<div className="startup">无法打开本地学习记录。请检查本地服务，确认数据库可读。<button className="primary" onClick={start}>重试</button></div>)
+  }
+}
+void start()
