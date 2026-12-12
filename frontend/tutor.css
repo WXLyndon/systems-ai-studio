@@ -1,0 +1,57 @@
+.journal.tutoring { padding:0; overflow:hidden; min-width:290px }
+.floating.journal.tutoring { width:min(395px,95vw); min-width:0 }
+.tutor { display:flex; flex-direction:column; min-height:0; height:100%; font-size:13px; color:var(--copy); overflow:auto; --pad:clamp(13px,1.25vw,20px) }
+.tutor-head,.tutor-bottom { flex:none; padding:14px var(--pad) }
+.tutor-head { display:grid; gap:10px; grid-template-columns:minmax(0,1fr); border-bottom:1px solid var(--border) }
+.tutor-head h3 { color:var(--text) }
+.tutor-head h3 svg { color:var(--accent) }
+.tutor-head h3 span { color:var(--mint); background:#16302c; border:1px solid #235149; font:12px var(--mono); padding:3px 6px; border-radius:5px }
+.tutor-row { display:flex; gap:8px; align-items:center }
+.tutor-row .icon { background:var(--card); border:1px solid var(--border); height:34px; width:34px }
+.tutor select { border:1px solid #343a46; color:var(--copy); font:inherit; width:100%; min-width:0; border-radius:7px; background:var(--page); height:34px; padding:0 6px; text-overflow:ellipsis }
+.tutor-row select+select { flex:0 0 33% }
+.tutor-feed { flex:1; min-height:94px; overflow:auto; overflow-anchor:none; padding:var(--pad); overflow-wrap:anywhere }
+.tutor-intro { margin-top:10px }
+.tutor-intro h3 { font-size:19px; margin:8px 0 6px; color:var(--text) }
+.tutor-intro p { color:var(--muted); line-height:1.8 }
+.tutor-intro button { color:var(--copy); background:var(--card); padding:12px; border-radius:9px; text-align:left; white-space:normal; margin-top:16px; line-height:1.65; border:1px solid #323946; align-items:flex-start }
+.tutor-intro svg { color:var(--accent); margin-top:2px }
+.tutor-intro button:hover { border-color:#975233 }
+.exchange+.exchange { margin-top:24px }
+.tutor-question { color:var(--text); padding:10px 13px; border-radius:10px 10px 2px 10px; background:#33241f; border:1px solid #613f32; white-space:pre-wrap; line-height:1.7; width:fit-content; max-width:96%; margin-left:auto }
+.tutor-meta { display:flex; align-items:center; justify-content:space-between; margin:17px 0 7px; font-size:12px; font-weight:500; color:var(--muted) }
+.tutor-meta button { color:var(--mint); gap:4px; padding:3px }
+.tutor-meta button:hover { text-decoration:underline }
+.tutor-answer { white-space:pre-wrap; color:var(--copy); font-size:14px; line-height:1.8; overflow-wrap:anywhere }
+.tutor-answer strong { color:var(--text) }
+.tutor-answer code { font:13px/1.7 var(--mono); color:#ffb297; background:#242733; border-radius:5px; padding:2px 4px }
+.tutor-answer pre { margin:9px 0; padding:10px; overflow:auto; border-radius:7px; background:var(--page); white-space:pre }
+.tutor-answer pre code { padding:0; color:var(--copy); background:none }
+.tutor-math { display:inline-block; max-width:100%; overflow-x:auto; vertical-align:middle; font-size:13px }
+.tutor-math .katex-display { margin:5px 0 }
+.tutor-bottom { border-top:1px solid var(--border); background:var(--panel); padding-top:12px }
+.preview-toggle { display:flex; width:100%; gap:6px; font-size:12px; margin-bottom:10px }
+.preview-toggle span { margin-left:auto; color:var(--muted); overflow:hidden; text-overflow:ellipsis }
+.preview-toggle:hover,.preview-toggle[aria-expanded=true] { color:var(--accent) }
+.preview-toggle[aria-expanded=true] svg:last-child { transform:rotate(180deg) }
+.tutor-preview { font-size:12px; margin-bottom:10px; max-height:35dvh; overflow:auto }
+.sources { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:3px 0 10px }
+.sources label { display:flex; align-items:center; gap:7px; cursor:pointer }
+.sources input { accent-color:var(--sun) }
+.sources label:has(:disabled) { color:var(--dim); cursor:default }
+.tutor-preview pre { background:var(--page); margin:6px 0; padding:10px; border-radius:6px; white-space:pre-wrap; overflow-wrap:anywhere; max-height:145px; overflow:auto; font:12px/1.65 var(--mono) }
+.tutor-preview p { color:var(--muted) }
+.tutor-chips { display:flex; gap:5px; flex-wrap:wrap; margin-bottom:9px }
+.tutor-chips button { background:#262b36; padding:3px 6px; border-radius:5px; font-size:11px; gap:3px }
+.tutor-editor,.tutor-preview textarea { background:var(--page); border:1px solid #373e4e; border-radius:10px; padding:10px }
+.tutor-editor:focus-within,.tutor-preview textarea:focus { border-color:#be6742 }
+.tutor textarea { width:100%; resize:vertical; min-height:52px; max-height:20vh; line-height:1.6 }
+.tutor-editor .row { margin:5px 0 0 }
+.tutor-editor small { font-size:11px; color:var(--muted) }
+.tutor-editor button { height:30px; padding:0 9px; font-size:12px; gap:5px }
+.tutor-error,.tutor-bottom>p { color:#ffb297; margin-bottom:10px; font-size:12px }
+.tutor-error button { text-decoration:underline; margin-left:6px }
+@media (max-height:680px) {
+  .tutor-head,.tutor-bottom { padding-top:7px; padding-bottom:7px; gap:6px }
+  .tutor-preview { max-height:24dvh }
+}

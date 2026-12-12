@@ -267,3 +267,17 @@ h1 { font-size:clamp(27px,4.5cqw,38px); font-weight:670; letter-spacing:-.036em;
   .lecture-id>div:first-child { font-size:0 }
   .lecture-id i { display:none }
 }
+
+@media (max-width:1220px) {
+  .topbar .progress>span,.tutor-toggle span { display:none }
+}
+@media (max-width:960px) {
+  .topbar .progress { display:none }
+}
+@media (max-width:445px) {
+  .topbar .logo span { display:none }
+}
+@media (max-width:365px) {
+  .topbar .logo { font-size:13px }
+  .topbar .top-actions { gap:4px }
+}

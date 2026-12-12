@@ -1,0 +1,267 @@
+import { useEffect, useRef, useState } from 'react'
+import { ArrowUp, Bot, ChevronDown, FilePlus2, Lightbulb, PanelRightClose, Plus, SlidersHorizontal, Square, X } from 'lucide-react'
+import type { LessonView } from './Reader'
+import { sections as l2 } from '../content/cs231n/l2/sections'
+import { sections as l3 } from '../content/cs231n/l3/sections'
+import { sections as l4 } from '../content/cs231n/l4/sections'
+import { questions as q2 } from '../content/cs231n/l2/practice'
+import { questions as q3 } from '../content/cs231n/l3/practice'
+import { questions as q4 } from '../content/cs231n/l4/practice'
+import { attachments, check, defaults, labels, modes, post, references, stream, uuid,
+  type History, type Mode, type Source } from './tutorChat'
+import { TutorAnswer } from './TutorAnswer'
+import './tutor.css'
+
+const errors:Record<string,string[]> = {
+  missing:['Codex CLI not found. Check PATH, then reload.','找不到本机 Codex CLI，请检查启动环境后重试。'],
+  login:['Sign in to Codex with ChatGPT, then retry.','请先在本机 Codex 使用 ChatGPT 登录，再重试。'],
+  blocked:['Tutor stopped because a tool or permission was requested.','只读教学限制已阻止工具或权限请求。'],
+  busy:['Another answer is in progress. Please retry shortly.','另一个回答正在生成，稍后再试。'],
+  stale:['This chat changed in another window. Reload it before sending.','会话已经更新，请重新载入再提问。'],
+  cancelled:['Stopped. This turn was not saved.','已停止。本轮未存档。'],
+  timeout:['Timed out. Try a shorter question.','等待超时，请稍后重试或缩短问题。'],
+  limit:['Codex usage limit reached. Try again later.','Codex 当前额度或速率受限，请稍后再试。'],
+  storage:['Cannot read or save chat history. Check local storage.','对话记录读写失败，请检查本机存储。'],
+  network:['Connection lost. Check the local service and reload the chat.','连接中断，请检查本地服务后重新载入会话。'],
+  restart:['Restart the local studio to enable the tutor.','请重启本地学习平台以启用助教。'],
+  length:['Too long. Shorten the context or ask for a shorter answer.','内容过长，请精简上下文或要求简短回答。'],
+  provider:['Codex did not finish. Check login, connection and CLI version.','Codex 未完成回答，请检查登录、网络和 CLI 版本。'],
+}
+
+type Props = {view:LessonView; selected:string; clear:()=>void; close:()=>void}
+type Pending = {request:string; controller:AbortController}
+
+export default function Tutor({view,selected,clear,close}:Props) {
+  const {lesson,entry,capture,language} = view
+  const en = language==='en'
+  const t = (zh:string,english:string)=>en?english:zh
+  const [history,setHistory] = useState<History>()
+  const [target,setTarget] = useState({id:''})
+  const [draft,setDraft] = useState('')
+  const [code,setCode] = useState('')
+  const [enabled,setEnabled] = useState(defaults)
+  const [mode,setMode] = useState<Mode>('explain')
+  const [level,setLevel] = useState(1)
+  const [reply,setReply] = useState(en?'en':'zh')
+  const replyLanguage = mode==='interview'?'en':reply
+  const [error,setError] = useState('')
+  const [pending,setPending] = useState(false)
+  const [stopping,setStopping] = useState(false)
+  const [partial,setPartial] = useState('')
+  const [preview,setPreview] = useState(false)
+  const feed = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLTextAreaElement>(null)
+  const active = useRef<Pending|null>(null)
+  const follow = useRef(true)
+  const turns = history?.turns??[]
+  const id = lesson.id
+  const chapter = id===2 ? [l2[entry.l2Section??0],q2,entry.l2Answers] as const
+    : id===3 ? [l3[entry.l3Section??0],q3,entry.l3Answers] as const
+    : id===4 ? [l4[entry.l4Section??0],q4,entry.l4Answers] as const : undefined
+  const topic = (chapter?.[0]?.label??lesson.topic)[en?0:1]
+  const sources = references(lesson,entry,chapter?.[0],chapter?.[1]??[],chapter?.[2],selected,code,turns)
+  const items = attachments(sources,enabled)
+  const context = items.join('\n\n')
+  const over = context.length>32000 || draft.length>4000
+  const canSend = history?.available && !pending && !over && draft.trim() && (!enabled.code || code.trim())
+  const newChat = t('新建对话','New chat')
+  const closeTitle = t('收起助教','Close tutor')
+  const saveTitle = t('存到笔记','Save to notes')
+  const languageTitle = t('回答语言','Reply language')
+  const modeTitle = t('教学模式','Teaching mode')
+
+  useEffect(()=>{
+    const controller = new AbortController()
+    const query = new URLSearchParams({lesson:String(id),session:target.id})
+    setHistory(undefined)
+    setError('')
+    follow.current = true
+    fetch('/api/tutor?'+query,{signal:controller.signal}).then(check)
+      .then(r=>r.json()).then((data:History)=>{
+        if (!controller.signal.aborted) {
+          setHistory(data)
+          if (!data.available) setError('missing')
+        }
+      }).catch(e=>{if (!controller.signal.aborted) setError(e.message in errors?e.message:'network')})
+    return ()=>controller.abort()
+  },[id,target])
+
+  useEffect(()=>{
+    function dispose() {
+      const job = active.current
+      if (!job) return
+      active.current = null
+      void post('cancel',{request:job.request}).catch(()=>job.controller.abort())
+      job.controller.abort()
+    }
+    window.addEventListener('pagehide',dispose)
+    return ()=>{window.removeEventListener('pagehide',dispose);dispose()}
+  },[])
+
+  useEffect(()=>{
+    const node = feed.current
+    if (node && follow.current) node.scrollTop = node.scrollHeight
+  },[history,pending,partial,preview])
+
+  function switchChat(session:string) {
+    setTarget({id:session})
+    setEnabled(defaults)
+    setPreview(false)
+    setDraft('')
+    setCode('')
+    setLevel(1)
+    clear()
+  }
+
+  async function stop() {
+    const job = active.current
+    if (!job || stopping) return
+    setStopping(true)
+    try {
+      const result = await (await post('cancel',{request:job.request})).json()
+      if (!result.cancelled) job.controller.abort()
+    } catch {
+      job.controller.abort()
+    }
+  }
+
+  async function ask() {
+    if (!canSend || !history || active.current) return
+    const job = {request:uuid(),controller:new AbortController()}
+    active.current = job
+    const session = history.session??uuid()
+    const question = draft.trim()
+    const data = {lesson:id,session,request:job.request,mode,language:replyLanguage,
+      level,question,context,previous:turns.at(-1)?.request??null}
+    follow.current = true
+    setPreview(false)
+    setPending(true)
+    setError('')
+    let answer = ''
+    try {
+      const response = await post('ask',data,job.controller.signal)
+      await stream(response,delta=>{
+        answer += delta
+        setPartial(answer)
+      })
+      const title = history.sessions.find(s=>s.session===session)?.title??question.slice(0,56)
+      setHistory({...history,session,
+        sessions:[{session,title,count:turns.length+1},...history.sessions.filter(s=>s.session!==session)],
+        turns:[...turns,{request:job.request,question,mode,answer}]})
+      setDraft('')
+      setCode('')
+      setEnabled({...enabled,code:false,notes:false,quiz:false})
+      clear()
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : ''
+      setError(reason in errors ? reason : 'network')
+    } finally {
+      active.current = null
+      setPartial('')
+      setPending(false)
+      setStopping(false)
+    }
+  }
+
+  const sessionTitle = t('本讲对话','Lecture chats')
+  const hintTitle = t('提示等级','Hint level')
+  const attached = (Object.keys(labels) as Source[]).filter(k=>enabled[k] && sources[k].trim())
+  return <div className="tutor">
+    <div className="tutor-head">
+      <div className="row">
+        <h3><Bot size={19}/>{t('AI 助教','AI tutor')}<span>Codex</span></h3>
+        <button className="icon" onClick={close} aria-label={closeTitle} title={closeTitle}><PanelRightClose/></button>
+      </div>
+      <div className="tutor-row">
+        <select aria-label={sessionTitle} value={history?.session??''} disabled={!history || pending}
+          onChange={e=>switchChat(e.target.value)}>
+          {!turns.length && <option value={history?.session??''}>L{id} · {newChat}</option>}
+          {history?.sessions.map(s=><option key={s.session} value={s.session}>L{id} · {s.title} ({s.count})</option>)}
+        </select>
+        <button className="icon" aria-label={newChat} title={newChat} disabled={!turns.length || pending}
+          onClick={()=>switchChat(uuid())}><Plus/></button>
+      </div>
+      <div className="tutor-row">
+        <select aria-label={modeTitle} disabled={pending} value={mode} onChange={e=>setMode(e.target.value as Mode)}>
+          {Object.entries(modes).map(([key,m])=><option key={key} value={key}>{en?m[0]:m[1]+' · '+m[0]}</option>)}
+        </select>
+        <select aria-label={languageTitle} disabled={pending || mode==='interview'} value={replyLanguage}
+          onChange={e=>setReply(e.target.value)}>
+          <option value="zh">中文</option><option value="both">{t('中英对照','Bilingual')}</option><option value="en">English</option>
+        </select>
+      </div>
+      {mode==='hint' && <select aria-label={hintTitle} value={level} disabled={pending} onChange={e=>setLevel(+e.target.value)}>
+        <option value={1}>1 · {t('指个方向','Direction')}</option>
+        <option value={2}>2 · {t('关键关系','Key relationship')}</option>
+        <option value={3}>3 · {t('示例起步','Partial example')}</option>
+      </select>}
+    </div>
+    <div className="tutor-feed" ref={feed} role="log" aria-label={sessionTitle}
+      onScroll={e=>{const n=e.currentTarget; follow.current=n.scrollHeight-n.scrollTop-n.clientHeight<56}}>
+      {!history && !error && <p role="status">{t('读取对话…','Loading…')}</p>}
+      {history && !turns.length && !pending && <div className="tutor-intro">
+        <div className="eyebrow">CS231n / L{String(id).padStart(2,'0')}</div>
+        <h3>{topic}</h3>
+        <p>{t('选中正文就可以引用。试试从这个问题开始。','Select a passage to refer to it, or start with this question.')}</p>
+        <button onClick={()=>{setDraft(modes[mode][en?2:3]);input.current?.focus()}}>
+          <Lightbulb size={16}/>{modes[mode][en?2:3]}</button>
+      </div>}
+      {turns.map(turn=><div className="exchange" key={turn.request}>
+        <p className="tutor-question">{turn.question}</p>
+        <div className="tutor-meta">Codex · {modes[turn.mode][en?0:1]}
+          <button disabled={pending} onClick={()=>capture(turn.answer)}><FilePlus2 size={14}/>{saveTitle}</button>
+        </div>
+        <TutorAnswer text={turn.answer}/>
+      </div>)}
+      {pending && <div className="exchange">
+        <p className="tutor-question">{draft}</p>
+        <div className="tutor-meta" role="status">Codex · {partial?t('正在回答…','Responding…'):t('正在思考…','Thinking…')}</div>
+        <div className="tutor-answer">{partial}</div>
+      </div>}
+    </div>
+    <div className="tutor-bottom">
+      {error && <div className="tutor-error" role="alert">{errors[error][en?0:1]}
+        {(!history || ['stale','missing','network'].includes(error)) &&
+          <button onClick={()=>setTarget({id:history?.session??target.id})}>{t('重新载入','Reload')}</button>}
+      </div>}
+      <button className="preview-toggle" aria-expanded={preview} disabled={pending}
+        onClick={()=>setPreview(!preview)}>
+        <SlidersHorizontal size={15}/>{t('上下文预览','Preview context')} · {items.length}
+        <span>L{id} · {topic}</span><ChevronDown size={15}/>
+      </button>
+      {preview && <div className="tutor-preview">
+        <div className="sources">
+          {(Object.keys(labels) as Source[]).map(k=><label key={k}>
+            <input type="checkbox" disabled={!sources[k] && k!=='code'} checked={enabled[k] && (!!sources[k] || k==='code')}
+              onChange={e=>setEnabled({...enabled,[k]:e.target.checked})}/>{labels[k][en?0:1]}
+          </label>)}
+        </div>
+        {enabled.code && <textarea value={code} onChange={e=>setCode(e.target.value)} aria-label={t('粘贴作业代码','Paste code')}
+          placeholder={t('只粘贴必要片段，请移除密钥。','Paste a snippet without secrets.')}/>}
+        <p>{t('发送的学习内容','Study content to send')} · {context.length} / 32000</p>
+        <pre tabIndex={0}>{context || t('无附加内容','No attachments')}{'\n\n'}{draft.trim()}</pre>
+        <p>{t('笔记、代码和答题记录仅本次附加。最近 6 轮问答可能引用其中的内容，可取消勾选「最近对话」。','Notes, code and quiz opt-ins reset after sending. The last 6 turns may quote them. Uncheck Recent chat to exclude them.')}</p>
+      </div>}
+      {!preview && !pending && attached.some(k=>!['lecture','concept'].includes(k)) &&
+        <div className="tutor-chips">{attached.filter(k=>!['lecture','concept'].includes(k)).map(k=>
+          <button key={k} title={sources[k].slice(0,120)} onClick={()=>k==='selection'?clear():setEnabled({...enabled,[k]:false})}>
+            {labels[k][en?0:1]}<X size={12}/></button>)}</div>}
+      {!preview && enabled.code && !code.trim() && <p>{t('请展开预览粘贴代码，或取消勾选作业代码。','Open the preview to paste code or deselect it.')}</p>}
+      {over && <p role="alert">{errors.length[en?0:1]}</p>}
+      <div className="tutor-editor">
+        <textarea ref={input} value={draft} onChange={e=>setDraft(e.target.value)} readOnly={pending}
+          aria-label={t('向助教提问','Ask the tutor')} placeholder={t('输入问题，⌘ / Ctrl + Enter 发送','Ask a question · ⌘ / Ctrl + Enter')}
+          onKeyDown={e=>{if ((e.ctrlKey || e.metaKey) && e.key==='Enter' && !e.nativeEvent.isComposing) {
+            e.preventDefault()
+            void ask()
+          }}}/>
+        <div className="row">
+          <small>{pending?t('收起面板会停止回答','Closing stops the reply'):t('只读 · 发送至 Codex 云端','Read-only · Codex cloud')}</small>
+          {pending ? <button className="secondary" disabled={stopping} onClick={stop}>
+            <Square size={13}/>{t('停止','Stop')}</button> :
+            <button className="primary" disabled={!canSend} onClick={ask}>{t('发送','Send')}<ArrowUp/></button>}
+        </div>
+      </div>
+    </div>
+  </div>
+}

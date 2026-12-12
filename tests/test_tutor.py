@@ -1,0 +1,180 @@
+import http.client
+import json
+import sys
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from backend import codex, tutor
+from backend.server import create_server
+
+
+def question(**fields):
+    return dict({"lesson": 3, "session": "b"*32, "request": "a"*32, "previous": None,
+                 "mode": "derive", "language": "both", "question": "求导", "context": "private snippet"},
+                **fields)
+
+
+class TutorTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.db = Path(folder.name) / "test.sqlite"
+        self.server = create_server(0, self.db)
+        worker = threading.Thread(target=self.server.serve_forever, args=(.02,))
+        worker.start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(worker.join)
+        self.addCleanup(self.server.shutdown)
+        self.origin = f"http://127.0.0.1:{self.server.server_port}"
+        # Tests must never reach the installed Codex or a real account.
+        mock = patch.object(codex, "answer", side_effect=lambda *_: (s for s in ["2", "w"]))
+        self.answer = mock.start()
+        self.addCleanup(mock.stop)
+
+    def request(self, route, data=None, origin=None, mime="application/json"):
+        conn = http.client.HTTPConnection(*self.server.server_address, timeout=4)
+        self.addCleanup(conn.close)
+        headers = {"Content-Type": mime, "Origin": self.origin if origin is None else origin}
+        conn.request("GET" if data is None else "POST", "/api/tutor"+route,
+                     None if data is None else json.dumps(data), headers)
+        return conn.getresponse()
+
+    def ask(self, **fields):
+        response = self.request("/ask", question(**fields))
+        self.assertEqual(response.status, 200)
+        return [json.loads(line) for line in response]
+
+    def history(self, lesson=3, session=""):
+        return json.load(self.request(f"?lesson={lesson}&session={session}"))
+
+    def test_sessions_are_local_complete_and_lecture_scoped(self):
+        events = self.ask()
+        self.assertEqual([e["type"] for e in events], ["start", "delta", "delta", "done"])
+        self.assertEqual("".join(e["text"] for e in events), "2w")
+        self.assertIn("private snippet", self.answer.call_args.args[1])
+        self.ask(request="c"*32, previous="a"*32, question="继续")
+        self.ask(session="d"*32, request="e"*32, question="其他")
+        history = self.history()
+        self.assertEqual([s["count"] for s in history["sessions"]], [1, 2])
+        self.assertEqual(history["sessions"][1]["title"], "求导")
+        self.assertEqual(history["turns"][0]["question"], "其他")
+        original = self.history(session="b"*32)
+        self.assertEqual([t["question"] for t in original["turns"]], ["求导", "继续"])
+        self.assertNotIn("private snippet", str(original))
+        self.assertEqual(self.history(4, "b"*32)["turns"], [])
+        self.assertEqual(self.request("/ask", question(lesson=4, request="1"*32, previous="c"*32)).status, 409)
+        self.assertEqual(self.request("/ask", question(request="2"*32, previous="a"*32)).status, 409)
+        self.assertEqual(self.request("/ask", question()).status, 409)
+        self.assertEqual(self.server.journal.read(), {"revision": 0, "state": None})
+        self.assertNotIn(b"private snippet", self.db.with_suffix(".tutor.sqlite").read_bytes())
+
+    def test_cancel_during_stream_and_retry(self):
+        def slow(_, __, stop):
+            yield "片段"
+            stop.wait(3)
+            yield "晚到的内容"
+        self.answer.side_effect = slow
+        response = self.request("/ask", question())
+        self.assertEqual(json.loads(response.readline())["type"], "start")
+        self.assertEqual(json.loads(response.readline())["text"], "片段")
+        self.assertEqual(self.request("/ask", question(request="c"*32)).status, 409)
+        self.assertFalse(json.load(self.request("/cancel", {"request": "c"*32}))["cancelled"])
+        self.assertTrue(json.load(self.request("/cancel", {"request": "a"*32}))["cancelled"])
+        self.assertEqual(json.loads(response.read()), {"type": "error", "text": "cancelled"})
+        self.assertEqual(self.history()["sessions"], [])
+        self.answer.side_effect = lambda *_: (s for s in ["retry"])
+        self.assertEqual(self.ask()[-1]["type"], "done")
+
+    def test_error_never_saves_partial_and_does_not_lock(self):
+        def failing(*_):
+            yield "partial"
+            raise codex.failure("401 secret detail")
+        self.answer.side_effect = failing
+        self.assertEqual(self.ask()[-1], {"type": "error", "text": "login"})
+        self.answer.side_effect = lambda *_: (s for s in [])
+        self.assertEqual(self.ask()[-1]["text"], "provider")
+        self.assertEqual(self.history()["turns"], [])
+        self.assertIsNone(self.server.tutor.active)
+
+    def test_bad_requests_cannot_start_provider(self):
+        for origin in ("http://other.site", "null", ""):
+            self.assertEqual(self.request("/ask", question(), origin=origin).status, 403)
+        self.assertEqual(self.request("/ask", question(), mime="text/plain").status, 415)
+        self.assertEqual(self.request("/ask", question(context="a"*270000)).status, 413)
+        for fields in ({"question": "  "}, {"question": "x"*4001}, {"context": "x"*32001},
+                       {"lesson": True}, {"lesson": 9}, {"mode": "run"}, {"mode": "hint", "level": 4},
+                       {"session": "../../"}, {"request": "bad"}, {"language": ["zh"]}):
+            with self.subTest(fields=list(fields)):
+                self.assertEqual(self.request("/ask", question(**fields)).status, 400)
+        self.answer.assert_not_called()
+
+    def test_storage_unavailable_leaves_journal_usable(self):
+        self.db.with_suffix(".tutor.sqlite").mkdir()
+        self.assertEqual(self.request("?lesson=3").status, 500)
+        self.assertEqual(self.request("/ask", question()).status, 500)
+        self.assertIsNone(self.server.journal.read()["state"])
+        self.answer.assert_not_called()
+
+
+class AdapterTests(unittest.TestCase):
+    def test_modes_and_levels(self):
+        prompts = {tutor.prompt(question(mode=m, level=1))[0] for m in tutor.MODES}
+        self.assertEqual(len(prompts), 7)
+        for n in [1, 2, 3]:
+            self.assertIn(f"level {n}", tutor.prompt(question(mode="hint", level=n))[0])
+
+    def run_protocol(self, scenario):
+        fake = r"""
+import json,sys
+def read(method):
+    r = json.loads(input())
+    assert r['method'] == method
+    return r['params']
+def send(**args):
+    print(json.dumps(args),flush=True)
+def reply(i,**args):
+    send(id=i,result=args)
+scenario=sys.argv[1]
+read('initialize')
+reply(1)
+read('initialized')
+read('account/read')
+reply(2,account={'type':'apiKey' if scenario=='login' else 'chatgpt'})
+read('config/read')
+reply(3,config={'mcp_servers':{'example':{'enabled':True}}})
+thread=read('thread/start')
+assert thread['config']['mcp_servers']=={'example':{'enabled':False}}
+assert thread['ephemeral'] and thread['environments']==[] and thread['sandbox']=='read-only'
+reply(4,thread={'id':'t'},sandbox={'type':'readOnly','networkAccess':scenario=='unsafe'},
+      modelProvider='openai',approvalPolicy='never')
+assert read('mcpServerStatus/list')['threadId']=='t'
+reply(5,data=[{'tools':{'external':{}} if scenario=='tools' else {}}])
+turn=read('turn/start')
+assert turn['threadId']=='t' and turn['environments']==[]
+reply(6,turn={'id':'a'})
+if scenario=='request':
+    send(id=100,method='item/commandExecution/requestApproval',params={})
+if scenario=='timeout':
+    assert read('turn/interrupt')==dict(threadId='t',turnId='a')
+    sys.exit()
+send(method='item/agentMessage/delta',params=dict(threadId='wrong',turnId='a',delta='no'))
+send(method='item/agentMessage/delta',params=dict(threadId='t',turnId='a',delta='yes'))
+send(method='item/completed',params=dict(threadId='t',turnId='a',item={'type':'agentMessage','text':'yes!'}))
+send(method='turn/completed',params=dict(threadId='t',turn={'id':'a','status':'completed'}))
+"""
+        with patch.object(codex, "command", return_value=[sys.executable, "-c", fake, scenario]):
+            return list(codex.answer("test", "question", threading.Event(), timeout=.55 if scenario=="timeout" else 3))
+
+    def test_stdio_protocol_and_safety(self):
+        self.assertEqual(self.run_protocol("ok"), ["yes", "!"])
+        for case, code in (("login", "login"), ("unsafe", "blocked"), ("request", "blocked"),
+                           ("tools", "blocked"), ("timeout", "timeout")):
+            with self.subTest(case=case), self.assertRaisesRegex(codex.TutorError, code):
+                self.run_protocol(case)
+
+    def test_no_cli(self):
+        with patch.object(codex, "executable", return_value=None), self.assertRaisesRegex(codex.TutorError, "missing"):
+            list(codex.answer("test", "question", threading.Event()))

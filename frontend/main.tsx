@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Languages, Maximize, Minimize, NotebookPen, PanelLeft, Video } from 'lucide-react'
+import { Bot, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Languages, Maximize, Minimize, NotebookPen, PanelLeft, Video } from 'lucide-react'
 import { groups, lessons } from '../content/cs231n/lessons'
 import { loadJournal, useJournal, type Language, type Snapshot, type Tab } from './journal'
 import { Reader, tabs, type LessonView } from './Reader'
@@ -8,6 +8,7 @@ import { Sidebar } from './Sidebar'
 import { Notes, download } from './Notes'
 import './studio.css'
 
+const Tutor = lazy(()=>import('./Tutor'))
 const languages = {stack:'中英对照',split:'左右对照',zh:'中文', en:'English'}
 const shortLabels = {
   lecture:['Video','视频'], concepts:['Ideas','概念'], visualizer:['Lab','实验'],
@@ -28,6 +29,8 @@ function App({start}: {start: Snapshot}) {
   const [mobile,setMobile] = useState(()=>matchMedia(narrow).matches)
   const [drawer,setDrawer] = useState<Side>()
   const [panes,setPanes] = useState({left:true,right:true})
+  const [tutoring,setTutoring] = useState(false)
+  const [passage,setPassage] = useState('')
   const [focus,setFocus] = useState(false)
   const [menu,setMenu] = useState(false)
   const [widths,setWidths] = useState<Partial<Record<Side,number>>>({})
@@ -35,6 +38,7 @@ function App({start}: {start: Snapshot}) {
   const scroll = useRef<HTMLDivElement>(null)
   const overlay = mobile || focus
   const show = (side: Side) => overlay ? drawer===side : panes[side]
+  const tutorVisible = show('right') && tutoring
   const videos = core.filter(l=>entries[l.id]?.watched).length
 
   useEffect(()=>{
@@ -71,6 +75,30 @@ function App({start}: {start: Snapshot}) {
     document.querySelector('.catalog [aria-current]')?.scrollIntoView({block:'nearest'})
   }, [id, drawer, panes.left])
 
+  useEffect(()=>{
+    setPassage('')
+  },[id,tab,entry.l2Section,entry.l3Section,entry.l4Section])
+  useEffect(()=>{
+    if (!tutorVisible) setPassage('')
+  },[tutorVisible])
+  useEffect(()=>{
+    function selectText() {
+      const selection = window.getSelection()
+      if (!selection?.rangeCount || selection.isCollapsed) return
+      const range = selection.getRangeAt(0)
+      const article = scroll.current?.querySelector('article')
+      if (!article?.contains(range.commonAncestorContainer)) return
+      const text = selection.toString().trim()
+      if (text) setPassage(text)
+    }
+    document.addEventListener('selectionchange',selectText)
+    return ()=>document.removeEventListener('selectionchange',selectText)
+  },[])
+
+  function toggleRight(ai:boolean) {
+    setTutoring(ai)
+    changePanel('right',!show('right') || tutoring!==ai)
+  }
   function changePanel(side:Side, open=!show(side)) {
     if (overlay) setDrawer(open?side:undefined)
     else setPanes({...panes,[side]:open})
@@ -89,6 +117,7 @@ function App({start}: {start: Snapshot}) {
   }
   const patch: LessonView['patch'] = changes=>save({...study,entries:{...entries,[id]:{...entry,...changes}}})
   function capture(text:string) {
+    setTutoring(false)
     patch({note: (entry.note ? entry.note + '\n\n':'') + '> '+text.replaceAll('\n','\n> ')+'\n'})
     changePanel('right',true)
     requestAnimationFrame(()=>{
@@ -115,10 +144,11 @@ function App({start}: {start: Snapshot}) {
   const view = {lesson,entry,language,tab,go,patch,capture}
   const outline = en?'Course outline':'课程目录'
   const notes = en?'Notebook':'笔记'
+  const tutor = en?'AI tutor':'AI 助教'
   const favorite = entry.favorite?(en?'Remove bookmark':'取消收藏'):(en?'Bookmark':'收藏本讲')
   const mode = focus?(en?'Exit focus':'退出专注模式'):(en?'Focus mode':'专注模式')
   const currentGroup = groups.find(g=>g.ids.some(n=>n===id))!
-  return <div className="studio" style={{'--left':widths.left?widths.left+'px':undefined,'--right':widths.right?widths.right+'px':undefined} as CSSProperties}>
+  return <div className="studio" style={{'--left':widths.left?widths.left+'px':undefined,'--right':widths.right?widths.right+'px':tutoring?'clamp(325px,26vw,440px)':undefined} as CSSProperties}>
     <header className="topbar" inert={!!drawer}>
       {!show('left') && <button className="icon" aria-label={outline} title={outline} onClick={()=>changePanel('left')}><PanelLeft/></button>}
       <div className="logo"><img src="/studio.svg" alt=""/><strong>Systems &amp; AI <span>Studio</span></strong></div>
@@ -140,7 +170,8 @@ function App({start}: {start: Snapshot}) {
               </button>)}
           </div>}
         </div>
-        <button className="secondary notes-toggle" aria-label={notes} aria-pressed={show('right')} onClick={()=>changePanel('right')}><NotebookPen/><span>{notes}</span></button>
+        <button className="secondary notes-toggle" aria-label={notes} aria-pressed={show('right') && !tutoring} onClick={()=>toggleRight(false)}><NotebookPen/><span>{notes}</span></button>
+        <button className="secondary notes-toggle tutor-toggle" aria-label={tutor} title={tutor} aria-pressed={tutorVisible} onClick={()=>toggleRight(true)}><Bot/><span>{tutor}</span></button>
         <button className="icon focus" aria-label={mode} title={mode} aria-pressed={focus} onClick={toggleFocus}>{focus?<Minimize/>:<Maximize/>}</button>
       </div>
     </header>
@@ -177,9 +208,12 @@ function App({start}: {start: Snapshot}) {
           </article>
         </div>
       </main>
-      {show('right') && <aside className={`journal panel ${overlay?'floating':''}`}>
+      {show('right') && <aside className={`journal panel ${overlay?'floating':''} ${tutoring?'tutoring':''}`}>
         {handle('right')}
-        <Notes key={id} view={view} status={status} close={()=>changePanel('right',false)}/>
+        {tutoring ? <Suspense fallback={<p role="status">Codex…</p>}>
+          <Tutor key={id} view={view} selected={passage}
+            clear={()=>setPassage('')} close={()=>changePanel('right',false)}/>
+        </Suspense> : <Notes key={id} view={view} status={status} close={()=>changePanel('right',false)}/>}
       </aside>}
     </div>
   </div>

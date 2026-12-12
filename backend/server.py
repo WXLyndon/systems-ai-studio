@@ -7,7 +7,12 @@ import webbrowser
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
+
+if __package__:
+    from . import tutor
+else:
+    import tutor
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
@@ -114,10 +119,62 @@ class StudioHandler(BaseHTTPRequestHandler):
             except (sqlite3.Error, ValueError):
                 return self.reply(500, "Unable to read journal")
             return self.reply(200, result)
+        if path == "/api/tutor/status":
+            return self.reply(200, {"available": bool(tutor.codex.executable())})
+        if path == "/api/tutor":
+            try:
+                query = parse_qs(urlsplit(self.path).query)
+                data = self.server.tutor.history(int(query["lesson"][0]), query.get("session", [None])[0])
+            except (KeyError, ValueError):
+                return self.reply(400, "invalid")
+            except sqlite3.Error:
+                return self.reply(500, "storage")
+            return self.reply(200, data)
         target = (DIST / ("index.html" if path == "/" else path.lstrip("/"))).resolve()
         if not target.is_relative_to(DIST) or not target.is_file():
             return self.reply(404, "Not found")
         self.reply(200, target.read_bytes(), mimetypes.guess_type(target)[0] or "application/octet-stream")
+
+    def do_POST(self):
+        if not self.allowed() or not self.headers.get("Origin"):
+            return self.reply(403, "origin")
+        if self.path not in ("/api/tutor/ask", "/api/tutor/cancel"):
+            return self.reply(404, "invalid")
+        if self.headers.get_content_type() != "application/json":
+            return self.reply(415, "invalid")
+        service = self.server.tutor
+        try:
+            size = int(self.headers.get("Content-Length", 0))
+            if not 0 < size <= 256 * 1024:
+                return self.reply(413, "length")
+            data = json.loads(self.rfile.read(size))
+            if self.path == "/api/tutor/cancel":
+                if not tutor.valid_id(data["request"]):
+                    raise ValueError
+                return self.reply(200, {"cancelled": service.cancel(data["request"])})
+            args = tutor.prompt(data)
+            stop = service.begin(data)
+        except (ValueError, KeyError, TypeError, RecursionError):
+            return self.reply(400, "invalid")
+        except tutor.codex.TutorError as exc:
+            return self.reply(409, str(exc))
+        except sqlite3.Error:
+            return self.reply(500, "storage")
+
+        def emit(kind, text=""):
+            if kind == "start":
+                self.send_response(200)
+                self.send_header("Content-Type", "application/x-ndjson")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+            self.wfile.write((json.dumps({"type": kind, "text": text}) + "\n").encode())
+            self.wfile.flush()
+
+        try:
+            service.stream(data, args, stop, emit)
+        except OSError:
+            stop.set()  # browser disconnected
 
     def do_PUT(self):
         if not self.allowed():
@@ -147,6 +204,7 @@ def create_server(port, db_path):
     journal = Journal(db_path)
     server = ThreadingHTTPServer(("127.0.0.1", port), StudioHandler)
     server.journal = journal
+    server.tutor = tutor.Tutor(db_path.with_suffix(".tutor.sqlite"))
     return server
 
 
