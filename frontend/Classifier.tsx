@@ -1,27 +1,14 @@
 import { useState } from 'react'
+import { distribution, initialWeight, linear } from './l2/model'
 import { Cat, Dog, Plane, RotateCcw, Move } from 'lucide-react'
 
 const classes = [
-  { name: '猫', en: 'Cat', icon: Cat, color: '#72aaff', wx: -1.4, wy: 0.8, center: [104, 83] },
-  { name: '飞机', en: 'Plane', icon: Plane, color: '#43dbc0', wx: 1.35, wy: 0.65, center: [344, 86] },
-  { name: '狗', en: 'Dog', icon: Dog, color: '#ff925e', wx: 0, wy: -1.5, center: [221, 188] },
+  { name: '猫', en: 'Cat', icon: Cat, color: '#72aaff', center: [104, 83] },
+  { name: '飞机', en: 'Plane', icon: Plane, color: '#43dbc0', center: [344, 86] },
+  { name: '狗', en: 'Dog', icon: Dog, color: '#ff925e', center: [221, 188] },
 ]
-const origin = [220, 110]
 const start = { x: 154, y: 104 }
 const clamp = (n: number, max: number) => Math.max(12, Math.min(n, max - 12))
-
-// For each pair the boundary satisfies (wi − wj) · (x − origin) = 0.
-const [a, b, c] = classes
-const topX = origin[0] - origin[1] * (a.wy - b.wy) / (a.wx - b.wx)
-const bottomY = (item: typeof a, x: number) =>
-  origin[1] + (x - origin[0]) * (item.wx - c.wx) / (item.wy - c.wy)
-const junction = '220,110'
-const top = `${topX},0`, left = `0,${bottomY(a,0)}`, right = `440,${bottomY(b,440)}`
-const zones = [
-  `0,0 ${top} ${junction} ${left}`,
-  `${top} 440,0 ${right} ${junction}`,
-  `${left} ${junction} ${right} 440,240 0,240`,
-]
 
 // Deterministic toy samples keep the feature plane stable while the query moves.
 function makePoints() {
@@ -38,11 +25,11 @@ const samples = makePoints()
 
 export function Classifier({ english, details = false }: { english: boolean; details?: boolean }) {
   const [point, setPoint] = useState(start)
-  const scores = classes.map(k => (k.wx*(point.x-origin[0]) + k.wy*(origin[1]-point.y))/95)
-  const maximum = Math.max(...scores)
-  const exp = scores.map(n => Math.exp(n - maximum))
-  const probabilities = exp.map(v => 100 * v / exp.reduce((sum, n) => sum+n, 0))
-  const best = scores.indexOf(maximum)
+  const [weight, setWeight] = useState(initialWeight)
+  const [bias, setBias] = useState(0)
+  const {scores, x, y, zones, edges} = linear(point,weight,bias)
+  const probabilities = distribution(scores,0).probabilities.map(p=>100*p)
+  const best = scores.indexOf(Math.max(...scores))
   const label = english ? 'Move the white point' : '拖动白点，观察分类变化'
   const reset = english ? 'Reset' : '重置'
   function move(e: React.PointerEvent<SVGSVGElement>) {
@@ -51,7 +38,8 @@ export function Classifier({ english, details = false }: { english: boolean; det
     const p = new DOMPoint(e.clientX,e.clientY).matrixTransform(inverse)
     setPoint({ x: clamp(p.x,440), y: clamp(p.y,240) })
   }
-  return <figure className="classifier">
+  return <div className="linear-plot">
+  <figure className="classifier">
     <svg className="plane" viewBox="0 0 440 240" preserveAspectRatio="none"
       aria-label={english ? 'Feature plane. Move with the arrow keys.' : '特征平面，可用方向键移动样本'} role="group" tabIndex={0}
       onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); move(e) }}
@@ -73,7 +61,7 @@ export function Classifier({ english, details = false }: { english: boolean; det
       </defs>
       {zones.map((pts,i) => <polygon key={i} points={pts} fill={`url(#region${i})`}/>)}
       <rect width="440" height="240" fill="url(#grid)"/>
-      <path d={`M${top} L${junction} L${left} M${junction} L${right}`} stroke="#cbd3df" strokeDasharray="5 5" opacity=".69" strokeWidth="1.3" fill="none"/>
+      <path d={edges} stroke="#cbd3df" strokeDasharray="5 5" opacity=".69" strokeWidth="1.3" fill="none"/>
       {samples.map(({color, r, cx, cy},i) => <g key={i} fill={color}>
         <circle cx={cx} cy={cy} r={r+2.6} opacity=".11"/>
         <circle cx={cx} cy={cy} r={r} stroke="#fff" strokeOpacity=".36" strokeWidth=".6"/>
@@ -84,7 +72,7 @@ export function Classifier({ english, details = false }: { english: boolean; det
       </g>
     </svg>
     <figcaption>
-      <div className="prob-title">{english ? 'Class probabilities' : '类别概率'}<button title={reset} aria-label={reset} onClick={() => setPoint(start)}><RotateCcw size={14}/></button></div>
+      <div className="prob-title">{english ? 'Class probabilities' : '类别概率'}<button title={reset} aria-label={reset} onClick={() => {setPoint(start); setWeight(initialWeight); setBias(0)}}><RotateCcw size={14}/></button></div>
       {classes.map(({name,en,icon: Icon,color},i) => <div className="prob" key={name}>
         <div><Icon size={15} style={{color}}/>{english ? en : name}
           {details && <small>s = {scores[i].toFixed(2)}</small>}
@@ -94,4 +82,19 @@ export function Classifier({ english, details = false }: { english: boolean; det
       <small><Move size={13}/>{label}</small>
     </figcaption>
   </figure>
+  {details && <div className="linear-controls">
+    <div className="row metrics">
+      <span>x = [{x.toFixed(2)}, {y.toFixed(2)}]</span>
+      <span>s = [{scores.map(s=>s.toFixed(2)).join(', ')}]</span>
+    </div>
+    <label className="l4-slider">{english?'Cat weight':'猫的权重'} w₁
+      <input type="range" min="-2" max="-0.4" step="0.05" value={weight} onChange={e=>setWeight(e.target.valueAsNumber)}/>
+      <b>{weight.toFixed(2)}</b>
+    </label>
+    <label className="l4-slider">{english?'Cat bias':'猫的偏置'} b
+      <input type="range" min="-0.7" max="0.7" step="0.05" value={bias} onChange={e=>setBias(e.target.valueAsNumber)}/>
+      <b>{bias.toFixed(2)}</b>
+    </label>
+  </div>}
+  </div>
 }

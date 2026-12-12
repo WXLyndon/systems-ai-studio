@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { RotateCcw } from 'lucide-react'
-import { Classifier } from './Classifier'
 import type { Pair } from '../content/cs231n/lessons'
 
 type Experiment = {
@@ -12,8 +11,6 @@ type Experiment = {
 const labs: Record<number, Experiment> = {
   1: { label: ['Image width', '图像宽度'], range: [8,128,8,32], equation: 'H = 32, C = 3',
     calculate: w => [['32 × W × 3', 32*w*3]] },
-  3: { label: ['Learning rate', '学习率'], range: [0,1.2,0.05,0.15], equation: 'L(w) = w²,  w₀ = 3',
-    calculate: rate => Array.from({length:6},(_,t) => [`L${t}`, (3 * (1 - 2*rate)**t)**2]) },
   5: { label: ['Stride', '步幅'], range: [1,5,1,1], equation: 'H = 12, K = 3, P = 0',
     calculate: s => [['H out',Math.floor(9/s)+1]] },
   6: { label: ['Residual slope', '残差分支斜率'], range: [-2,2,0.1,0.2], equation: 'y = x + F(x)',
@@ -32,7 +29,6 @@ const labs: Record<number, Experiment> = {
 export function ExperimentPanel({id, english}: {id: number; english: boolean}) {
   const model = labs[id]
   const [n, setN] = useState(model?.range[3])
-  if (id === 2) return <Classifier english={english} details/>
   const [min,max,step,init] = model.range
   const results = model.calculate(n)
   const scale = Math.max(1, ...results.map(([,value]) => Math.abs(value)), ...model.calculate(max).map(([,value]) => Math.abs(value)))

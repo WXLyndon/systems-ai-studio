@@ -1,0 +1,117 @@
+import { useRef, useState } from 'react'
+import { ArrowLeft, ArrowRight, Check, Code2, Copy, Download, Lightbulb, NotebookPen } from 'lucide-react'
+import type { Pair } from '../content/cs231n/lessons'
+import type { ChapterSection } from '../content/cs231n/chapter'
+import type { LessonView } from './Reader'
+import type { Language } from './journal'
+import { compact, Formula, Parallel } from './lessonUI'
+import { download } from './Notes'
+import './l4/lecture.css'
+
+type Cell = {title:string; source:string; notes:string}
+type Notebook = {file:string; script:string; python:string; cells:Cell[]}
+
+export function makeNotebook(file:string, script:string, python:string, notes:(i:number)=>string):Notebook {
+  const cells = python.trim().split(/^# %% /m).slice(1).map((part,i)=>{
+    const [title,...lines] = part.split('\n')
+    return {title,source:lines.join('\n').trim(),notes:notes(i)}
+  })
+  return {file,script,python,cells}
+}
+
+function notebook({cells,file}:Notebook) {
+  const content = cells.flatMap(({title,source,notes},i)=>[
+    {cell_type:'markdown',metadata:{},source:`## ${i+1}. ${title}\n\n${notes}`},
+    {cell_type:'code',metadata:{},execution_count:null,outputs:[],source},
+  ])
+  const doc = {nbformat:4,nbformat_minor:4,metadata:{kernelspec:{display_name:'Python 3',language:'python',name:'python3'}},cells:content}
+  download(file,JSON.stringify(doc,null,2))
+}
+
+export function NotebookButton({en,book}: {en:boolean; book:Notebook}) {
+  return <button className="secondary" onClick={()=>notebook(book)}><Download/>{en?'Download notebook':'下载完整 Notebook'}</button>
+}
+
+export function CodeCell({id,en,book}: {id:number; en:boolean; book:Notebook}) {
+  const [copied,setCopied] = useState<'ok'|'manual'>()
+  const {cells} = book
+  const {source,title} = cells[id]
+  async function copy() {
+    try { await navigator.clipboard.writeText(source); setCopied('ok') }
+    catch { setCopied('manual') }
+  }
+  return <div className="code-cell">
+    <div className="row"><span><Code2 size={16}/> {id+1}/{cells.length} · {title}</span>
+      <button onClick={copy}>{copied==='ok'?<Check size={14}/>:<Copy size={14}/>}{copied==='ok'?(en?'Copied':'已复制'):(en?'Copy':'复制')}</button>
+    </div>
+    {copied==='manual' && <p role="alert">{en?'Select the code below to copy it manually.':'请选中下方代码手动复制。'}</p>}
+    <pre tabIndex={0}><code>{source.split('\n').map((line,i)=><span key={i} className={line.trimStart().startsWith('#')?'comment':''}>{line}{'\n'}</span>)}</code></pre>
+  </div>
+}
+
+export function CodeDownloads({book,en,id}: {book:Notebook; en:boolean; id?:number}) {
+  return <>
+    <div className="code-controls">
+      <NotebookButton book={book} en={en}/>
+      <button className="secondary" onClick={()=>download(book.script,book.python)}><Download/>{en?'Full Python file':'完整 Python 文件'}</button>
+    </div>
+    {id!==undefined && id>0 && <p className="guide">{en?'Run cells 1 through '+(id+1)+' in the same session.':'请在同一个会话中从第 1 个单元格运行到第 '+(id+1)+' 个。'}</p>}
+  </>
+}
+
+export function Title({text,language}: {text:Pair;language:Language}) {
+  return <h2>{language==='zh'||language==='en'?compact(text,language):<>{text[0]}<span>{text[1]}</span></>}</h2>
+}
+
+const twoDigits = (n:number) => String(n).padStart(2,'0')
+
+export function Guide({language, patch, entry, capture, sections, field, illustration, afterBlock, extra}: LessonView & {
+  sections: ChapterSection[]
+  field: 'l2Section' | 'l3Section' | 'l4Section'
+  illustration?: (index:number) => React.ReactNode
+  afterBlock?: (section:number, block:number) => React.ReactNode
+  extra?: (index:number) => React.ReactNode
+}) {
+  const idx = entry[field] ?? 0
+  const section = sections[idx]
+  const en = language==='en'
+  const nav = useRef<HTMLElement>(null)
+  function select(i:number) {
+    patch({[field]:i})
+    nav.current?.scrollIntoView({block:'start'})
+  }
+  function excerpt() {
+    const texts = [section.heading, section.intro, section.tip].map(pair=>
+      language==='en'||language==='zh'?compact(pair,language):pair.join('\n'))
+    capture(texts.join('\n\n'))
+  }
+  return <>
+    <nav ref={nav} className="l4-index" aria-label={en?'Chapter sections':'本讲小节'}>
+      {sections.map((s,i)=><button key={i} aria-current={idx===i?'step':undefined} onClick={()=>select(i)}>
+        <span>{twoDigits(i+1)}</span>{compact(s.label,language)}
+      </button>)}
+    </nav>
+    <section className="l4-section" key={idx}>
+      <div className="row">
+        <span className="eyebrow">SECTION {twoDigits(idx+1)} / {twoDigits(sections.length)}</span>
+        <button className="excerpt" onClick={excerpt}><NotebookPen size={15}/>{en?'Save summary':'摘录本节要点'}</button>
+      </div>
+      <Title text={section.heading} language={language}/>
+      <Parallel text={section.intro} language={language}/>
+      {illustration?.(idx)}
+      {section.blocks.map(({text,math},i)=><div className="l4-block" key={i}>
+        {math && <Formula expression={math}/>}
+        <Parallel text={text} language={language}/>
+        {afterBlock?.(idx,i)}
+      </div>)}
+      <div className="takeaway"><h3><Lightbulb size={16}/>{en?'Check your understanding':'停下来想一想'}</h3>
+        <Parallel text={section.tip} language={language}/>
+      </div>
+      {extra?.(idx)}
+    </section>
+    <div className="row section-pages">
+      {idx>0 && <button className="secondary" onClick={()=>select(idx-1)}><ArrowLeft/>{en?'Previous':'上一节'}</button>}
+      {idx<sections.length-1 && <button className="primary" onClick={()=>select(idx+1)}>{en?'Next':'下一节'} · {compact(sections[idx+1].label,language)}<ArrowRight/></button>}
+    </div>
+  </>
+}

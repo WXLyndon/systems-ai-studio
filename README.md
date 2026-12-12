@@ -2,7 +2,7 @@
 
 个人双语学习平台，先用 CS231n 补深度学习基础，后续扩展到 Stanford CS336 和 MIT 6.5840。
 
-平台包含 9 讲主线和 2 讲选修。Milestone 2 将 L4 扩展成完整双语章节，其他讲保留导读、实验、练习和单题自测。AI 助教属于后续开发范围。
+平台包含 9 讲主线和 2 讲选修。L2、L3、L4 已扩展成完整双语章节，其他讲保留导读、实验、练习和单题自测。AI 助教属于后续开发范围。
 
 ## 启动和停止
 
@@ -17,14 +17,31 @@ npm start
 
 - `npm start` 检查 TypeScript 类型、构建前端并启动本机服务。修改源码后用它重新构建。
 - `npm run serve` 或 `python3 -m backend.server` 只启动已有构建。端口占用时可以运行 `python3 -m backend.server --port 2311 --open`。
-- `npm test` 检查 L4 公式、计算与双语内容，并用临时数据库和随机回环端口测试读写、版本冲突和无效输入。
+- `npm test` 检查 L2、L3、L4 的公式、计算与双语内容，并用临时数据库和随机回环端口测试读写、版本冲突和无效输入。
 
 ## 第一次学习
 
-1. 从 L2「核心概念」开始，拖动分类图里的白点，或聚焦图表后按方向键。切换到「交互实验」查看原始分数与概率。
-2. 顶栏的语言菜单可选英文、中文、上下对照或左右对照。点击「摘录到笔记」会追加当前语言的概念段落。右侧支持编辑和导出本讲 Markdown 笔记。
+1. 从 L2「核心概念」开始，拖动分类图里的白点，或聚焦图表后按方向键。切换到「交互实验 → 线性边界」查看原始分数与概率。
+2. 顶栏的语言菜单可选英文、中文、上下对照或左右对照。点击「摘录本节要点」或「摘录到笔记」会按当前语言追加内容。右侧支持编辑和导出本讲 Markdown 笔记。
 3. L1 和 L2 初始只勾选视频。顶部进度只统计 9 讲主线的视频。右侧按讲记录六项任务，自测答对后自动勾选，重答会清除本题通过状态。Colab 练习完成后手动勾选。
 4. 桌面可收起两侧面板、拖动分隔线调整宽度或双击分隔线恢复默认宽度。手机宽度使用左上角目录按钮和右上角笔记按钮。
+
+## L2 · 图像分类与线性分类器
+
+1. 对照 [L2 视频](https://www.youtube.com/watch?v=pdqofxJeBN8)、[课件](https://cs231n.stanford.edu/slides/2025/lecture_2.pdf)、[近邻分类笔记](https://cs231n.github.io/classification/)与[线性分类笔记](https://cs231n.github.io/linear-classify/)。看过视频后，如果能说明如何选 k，可以从第 04 节开始。
+2. 「核心概念」前 3 节复习分类、近邻与数据划分。第 04–09 节用同一批样本推导线性打分、Softmax、交叉熵、梯度与数值稳定性。在第 04 和 08 节点击矩阵中的结果，检查点积的行与列。第 10 节用 NumPy、中心差分和 PyTorch 交叉验证。平台会记住当前小节。
+3. 「交互实验」包含近邻投票、线性边界、Softmax 温度、交叉熵与梯度。尝试在原点切换 L1/L2，固定输入调偏置，给全部分数加 1,000，最后测试只换标签时损失和梯度的变化。
+4. 「编程作业」对应 [2026 A1](https://cs231n.github.io/assignments2026/assignment1/)。自学时可选做 Q1 的向量化部分，重点完成 Q2。下载独立示例 Notebook，上传到 Colab 并在 CPU 依次执行三格。也可在已有 NumPy 和 PyTorch 的环境中运行 `python3 content/cs231n/l2/classification.py`。网页不依赖这两个库。
+5. 预期平均损失约为 0.907606，`dW[1, 0]` 约为 −0.212395。将标签从 `[0, 1]` 改成 `[0, 2]` 后重新运行全部单元格，平均损失应降到约 0.407606。
+6. 10 题全部答对后自测通过。旧版单题答案会保留，点击「开始新版自测」后原答案计入第 1 题。10 张复习卡的掌握标记独立保存，复习完成状态手动确认。
+
+## L3 · 正则化与优化
+
+1. 建议先看 [L3 公开课](https://www.youtube.com/watch?v=dyNGd06MWn4)，对照[课件](https://cs231n.stanford.edu/slides/2025/lecture_3.pdf)、[优化笔记](https://cs231n.github.io/optimization-1/)与[训练笔记](https://cs231n.github.io/neural-networks-3/)。第 01–02 节从 L2 的两个样本开始，加上 λ‖W‖²/2 后检查一项梯度。第 03–04 节比较学习率和批大小的影响。第 05–08 节看动量、自适应步长、AdamW 与调度。第 09–10 节分析训练曲线，并用代码复现。
+2. 「交互实验」有四项。把共享权重调到零，检查数据损失是否保持不变。试试学习率 0.5、0.8、1 和 1.1。比较优化器第 1、2、12 步的坐标。用 4 步预热、20 步总长度，检查余弦衰减在第 12 步是否给出 0.055。
+3. 「编程作业」先用自己的 [A1 Q2](https://cs231n.github.io/assignments2026/assignment1/) 比较两种学习率，固定初始权重、样本顺序和正则强度。Q3、Q5 等 L4 学完再做。下载的独立示例可在 Colab 的 CPU 会话中顺序执行，也可在已有 NumPy 和 PyTorch 的环境中运行 `python3 content/cs231n/l3/optimization.py`。
+4. 第一格用 λ = 0.1、η = 0.1，目标值应从 1.157606 降到 1.071466。第二格比较两个学习率下十次更新的目标值和验证准确率。第三格在二维二次函数上对照 NumPy 和 PyTorch，验证 SGD、Momentum、RMSprop、Adam、AdamW 的每一步。学习率相同时的轨迹只能用来理解更新机制。
+5. 10 道自测全部答对后通过。10 张复习卡独立保存掌握情况。准备进入 L4 时，试着解释梯度如何得到、优化器如何使用它、什么时候清空旧梯度。
 
 ## L4 · 神经网络与反向传播
 
@@ -36,6 +53,21 @@ npm start
 6. 「自测」共八题，支持单题重答，全部答对后通过。旧版 L4 的单题记录会保留，选择开始新版后原答案计入第一题。复习卡的掌握标记单独保存，复习完成状态由你手动确认。
 
 双语内容和示例代码在 `content/cs231n/l4/`。可视化计算位于 `frontend/l4/model.ts`。三段代码以 `# %%` 分隔，网页示例、Python 下载和 Notebook 从同一份源文件生成。
+
+## L2–L4 验收清单
+
+| 检查项 | L2 | L3 | L4 |
+| --- | --- | --- | --- |
+| 双语小节 / 自测题 / 复习卡 | 10 / 10 / 10 | 10 / 10 / 10 | 8 / 8 / 8 |
+| 交互实验 | 近邻、线性边界、Softmax、交叉熵 | 正则化、梯度下降、优化器、调度 | 计算图、激活函数、权重更新 |
+| 可复算的核心结果 | 平均交叉熵 0.907606 | 正则化后一步更新 1.071466 | 初始损失 0.313262、17 个梯度 |
+| A1 自学安排 | Q1 选做、Q2 重点 | Q2 对照实验 | Q3、Q5 |
+
+- 每讲六个页签都能使用，视频按需加载，课件、课程笔记与对应作业入口可定位。搜索可用中英文主题词，例如 Softmax、预热、自动求导。
+- 逐节检查英文、中文、上下对照、左右对照。切换语言保留当前小节。公式能渲染，长公式和代码在自己的区域内滚动。桌面及窄屏上检查按钮与图表。
+- 用已知输入和极端值验证交互图。核对网页代码、下载的 Python 和 Notebook 代码一致，逐讲在独立 CPU 会话顺序运行三个单元格。
+- 用临时数据库验证新用户从 L2 开始。旧版单题在选择开始新版后计入第 1 题。检查错题重答、全对通过、卡片掌握与取消、摘录笔记、刷新续读及三讲记录互不影响。
+- 运行 `npm test` 和 `npm run build`。浏览器操作、外部资源与 Notebook 执行另行检查。
 
 ## 记录和备份
 
@@ -50,7 +82,8 @@ npm start
 | 视频 | 学习重点 | 动手练习 |
 | --- | --- | --- |
 | L1–2 · Introduction & Linear Classification | 线性分类、Softmax、交叉熵 | [A1 Q2](https://cs231n.github.io/assignments2026/assignment1/) · 实现数值稳定的 Softmax 分类器 |
-| [L3](https://www.youtube.com/watch?v=dyNGd06MWn4)–[L4](https://www.youtube.com/watch?v=25zD5qJHYsk) · Optimization & Backpropagation | 正则化、优化器、链式法则 | A1 Q3、Q5 · 手写多层感知机并检查梯度 |
+| [L3](https://www.youtube.com/watch?v=dyNGd06MWn4) · Regularization & Optimization | 正则化、优化器、学习率调度 | A1 Q2 · 固定初始权重做学习率对比 |
+| [L4](https://www.youtube.com/watch?v=25zD5qJHYsk) · Neural Networks & Backpropagation | 非线性、链式法则、矩阵反传 | A1 Q3、Q5 · 手写多层感知机并检查梯度 |
 | [L5](https://www.youtube.com/watch?v=f3g1zGdxptI)–[L6](https://www.youtube.com/watch?v=aVJy4O5TOk8) · CNNs | 卷积、归一化、残差连接 | [A2 Q1–4](https://cs231n.github.io/assignments2026/assignment2/) · 选做卷积核心部分，独立完成 PyTorch 训练和验证 |
 | [L7](https://www.youtube.com/watch?v=kG2lAPBF7zA)–[L8](https://www.youtube.com/watch?v=RQowiOF_FvQ) · Sequence Models & Attention | 序列建模、Q/K/V、多头注意力 | [A3 Q1](https://cs231n.github.io/assignments2026/assignment3/) · 实现注意力，验证因果掩码 |
 | [L11](https://www.youtube.com/watch?v=9MvD-XsowsE) · Distributed Training | 并行策略、显存、激活检查点 | 估算一个小模型的训练显存，解释计算与通信的取舍 |

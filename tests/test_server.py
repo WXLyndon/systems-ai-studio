@@ -59,6 +59,45 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(self.put(study("stale note"))[0], 409)
         self.assertEqual(self.request()[1]["state"], first)
 
+    def test_l2_upgrade_preserves_notes_and_l4(self):
+        state = study("my notes")
+        state["entries"]["4"] = {"l4Known": [7], "l4Answers": {"2": 1}}
+        self.assertEqual(self.put(state)[0], 200)
+        state["entries"]["2"].update(l2Section=9, l2Known=[0, 9], l2Answers={"0": 0, "9": 2})
+        self.assertEqual(self.put(state, 1)[0], 200)
+        for field, value in [
+            ("l2Section", 10), ("l2Section", True), ("l2Section", -1),
+            ("l2Known", [False]), ("l2Known", [0, 0]), ("l2Known", [10]),
+            ("l2Answers", {"10": 0}), ("l2Answers", {"1": -1}), ("l2Answers", {"1": True}),
+            ("l2Answers", {"01": 1}), ("l2Answers", []),
+        ]:
+            with self.subTest(field=field, value=value):
+                bad = self.request()[1]["state"]
+                bad["entries"]["2"][field] = value
+                self.assertEqual(self.put(bad, 2)[0], 400)
+        self.assertEqual(Journal(self.path).read(), {"state": state, "revision": 2})
+
+    def test_l3_upgrade_keeps_both_neighboring_chapters(self):
+        state = study("L2 notes")
+        state["lesson"] = 3
+        state["entries"]["2"].update(l2Section=9, l2Known=[9], l2Answers={"0": 1})
+        state["entries"]["3"] = {"answer": 2, "note": "L3 notes", "watched": False}
+        state["entries"]["4"] = {"l4Section": 7, "l4Known": [6, 7], "l4Answers": {"7": 0}}
+        self.assertEqual(self.put(state)[0], 200)
+        state["entries"]["3"].update(l3Section=9, l3Known=[0, 9], l3Answers={"0": 2, "9": 1})
+        self.assertEqual(self.put(state, 1)[0], 200)
+        for field, value in [
+            ("l3Section", 10), ("l3Section", -1), ("l3Section", False),
+            ("l3Known", [0, 0]), ("l3Known", [True]), ("l3Known", [10]),
+            ("l3Answers", {"10": 1}), ("l3Answers", {"0": 3}),
+            ("l3Answers", {"1": False}), ("l3Answers", {"01": 0}),
+        ]:
+            with self.subTest(field=field, value=value):
+                bad = self.request()[1]["state"]
+                bad["entries"]["3"][field] = value
+                self.assertEqual(self.put(bad, 2)[0], 400)
+        self.assertEqual(Journal(self.path).read(), {"state": state, "revision": 2})
+
     def test_l4_preserves_legacy_answers_and_rejects_invalid_updates(self):
         legacy = study()
         legacy["lesson"] = 4

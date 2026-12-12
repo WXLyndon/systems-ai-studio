@@ -14,9 +14,26 @@ DIST = ROOT / "dist"
 DEFAULT_DB = ROOT / "local" / "studio.sqlite"
 MAX_BYTES = 2 * 1024 * 1024
 TABS = ("lecture", "concepts", "visualizer", "assignment", "quiz", "review")
-L4_SECTIONS = range(8)
-L4_QUESTIONS = {str(i) for i in range(8)}
-L4_CARDS = range(8)
+# Each current chapter has one question and one recall card per section.
+CHAPTER_LENGTHS = {"l2": 10, "l3": 10, "l4": 8}
+
+
+def valid_chapter(record, prefix, size):
+    indices = range(size)
+    section = record.get(prefix + "Section", 0)
+    answers = record.get(prefix + "Answers", {})
+    known = record.get(prefix + "Known", [])
+    if type(section) is not int or section not in indices:
+        return False
+    keys = {str(i) for i in indices}
+    if not isinstance(answers, dict) or any(
+        k not in keys or type(v) is not int or v not in range(3)
+        for k, v in answers.items()
+    ):
+        return False
+    if not isinstance(known, list) or any(type(i) is not int or i not in indices for i in known):
+        return False
+    return len(set(known)) == len(known)
 
 
 def valid_state(state):
@@ -37,19 +54,7 @@ def valid_state(state):
             return False
         if "answer" in record and (type(record["answer"]) is not int or record["answer"] not in range(3)):
             return False
-        section = record.get("l4Section", 0)
-        answers = record.get("l4Answers", {})
-        known = record.get("l4Known", [])
-        if type(section) is not int or section not in L4_SECTIONS:
-            return False
-        if not isinstance(answers, dict) or any(
-            k not in L4_QUESTIONS or type(v) is not int or v not in range(3)
-            for k, v in answers.items()
-        ):
-            return False
-        if not isinstance(known, list) or any(type(i) is not int or i not in L4_CARDS for i in known):
-            return False
-        if len(set(known)) != len(known):
+        if not all(valid_chapter(record, prefix, size) for prefix, size in CHAPTER_LENGTHS.items()):
             return False
     return True
 

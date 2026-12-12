@@ -4,6 +4,7 @@ export interface Lesson {
   title: Pair
   video: string
   topic: Pair
+  keywords?: Pair
   lead: Pair
   formula: string
   example: Pair
@@ -37,6 +38,8 @@ export const lessons: Lesson[] = [
   {
     id: 2, title: ['Image Classification', '图像分类与线性分类器'], video: 'pdqofxJeBN8',
     topic: ['Linear classification', '线性分类'],
+    keywords: ['k-NN KNN train validation test splits geometry logits Softmax temperature cross-entropy LogSumExp gradient NumPy PyTorch',
+      '近邻投票 训练集 验证集 测试集 数据划分 线性打分 三种视角 决策边界 温度 交叉熵 梯度推导 数值稳定 代码验证'],
     lead: ['A linear classifier assigns a score to each class by taking a weighted sum of the input features and adding a bias. The class with the highest score wins.',
       '线性分类器把输入特征加权求和，再加上偏置，得到每个类别的分数。得分最高的类别就是模型的预测。'],
     formula: String.raw`\mathbf{s} = W\mathbf{x} + \mathbf{b},\qquad \hat{y}=\arg\max_{k}\,s_k`,
@@ -51,19 +54,23 @@ export const lessons: Lesson[] = [
   {
     id: 3, title: ['Regularization & Optimization', '正则化与优化'], video: 'dyNGd06MWn4',
     topic: ['Gradient descent', '梯度下降'],
+    keywords: ['penalty gradient check step size learning rate mini-batch SGD Momentum Nesterov AdaGrad RMSprop AdamW warmup cosine schedule diagnosis NumPy PyTorch',
+      '惩罚项 梯度检查 学习率 小批量 动量 自适应步长 权重衰减 预热 余弦衰减 学习率调度 训练诊断 代码验证'],
     lead: ['A gradient points in the direction of steepest local increase. Gradient descent takes a step in the opposite direction. The learning rate sets the step size.',
       '梯度指向函数在当前位置上升最快的方向。梯度下降沿反方向更新参数，学习率决定这一步走多远。'],
     formula: String.raw`w_{t+1}=w_t-\eta\,\nabla L(w_t)`,
     example: ['For L(w) = w² and w = 3, the gradient is 6. At a learning rate of 0.1 the new weight is 2.4. A rate above 1 increases the loss for this particular function.',
       '取 L(w) = w²，w = 3，梯度为 6。学习率为 0.1 时，新权重是 2.4。对于这个函数，学习率超过 1 会让非零初始点的损失增大。'],
     task: ['Compare two learning rates with identical initialization. Record the first ten training losses and compare validation accuracy.',
-      '从相同初始权重出发，比较两种学习率。记录前十步训练损失，再比较验证准确率。'], assignment: [1,'Q5'],
+      '从相同初始权重出发，比较两种学习率。记录前十步训练损失，再比较验证准确率。'], assignment: [1,'Q2'],
     quiz: { ask: ['If w = 4, the gradient is −2 and the learning rate is 0.1, what is the new w?', 'w = 4，梯度为 −2，学习率为 0.1，新权重是多少？'], choices: ['3.8','4.0','4.2'], correct: 2,
       why: ['Subtracting a negative step increases w by 0.2.', '4 − 0.1 × (−2) = 4.2，负梯度让参数增大。'] },
   },
   {
     id: 4, title: ['Neural Networks & Backpropagation', '神经网络与反向传播'], video: '25zD5qJHYsk',
     topic: ['The chain rule', '链式法则'],
+    keywords: ['MLP computational graph activations ReLU Sigmoid Tanh matrices affine layer Jacobian two layers NumPy PyTorch autograd gradient check',
+      '网络结构 多层感知机 计算图 激活函数 矩阵反传 全连接层 雅可比矩阵 两层网络 自动求导 梯度检查 中心差分'],
     lead: ['Backpropagation passes gradients from the loss toward the inputs. At each scalar operation, multiply the incoming gradient by the local derivative.',
       '反向传播从损失向输入传递梯度。在每个标量运算节点，将上游梯度乘以该节点对应的局部导数。'],
     formula: String.raw`q=x+y,\quad f=qz,\qquad\frac{\partial f}{\partial x}=\frac{\partial f}{\partial q}\frac{\partial q}{\partial x}=z`,

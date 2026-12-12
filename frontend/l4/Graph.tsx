@@ -21,7 +21,7 @@ function stepsFor(input: Inputs, skip: boolean): Step[] {
     caption:['Reuse x through the shortcut. It now influences f along two paths.', '捷径再次使用 x。现在有两条路径会把 x 的影响传给 f。']})
   steps.push({active:['f'],backward:true,equation:'∂f/∂f = 1',
     caption:['Seed the output with one. The output increases by one per unit increase in itself.', '从输出端的 1 开始。输出对自身的导数为 1。']})
-  if (skip) steps.push({active:['m','x'],backward:true,equation:'∂f/∂m = 1     Δx (direct) = 1',
+  if (skip) steps.push({active:['m','x'],backward:true,equation:'∂f/∂m = 1     (∂f/∂x)direct = 1',
     caption:['Addition sends one to each input. The shortcut gives x a partial contribution. The other path is still pending.', '加法给两个输入各传回 1。此时 x 只收到捷径的一份贡献，还有另一条路径没有算完。']})
   steps.push({active:['q','z'],backward:true,equation:`∂f/∂q = 1 × (${z})     ∂f/∂z = 1 × (${q})`,
     caption:['At the product, each gradient is scaled by the other factor. Read the cached values from the forward pass.', '经过乘法节点时，每个梯度都要乘上另一个因子。用的是前向传播存下的值。']})
@@ -84,7 +84,7 @@ function Diagram({input,skip,step,steps}: {input:Inputs;skip:boolean;step:number
       return <g key={node} data-node={node} transform={`translate(${x} ${y})`} textAnchor="middle">
         <rect x="-50" y="-35" width="100" height="70" rx="12" fill={bright?(current.backward?'#35251f':'#113330'):'#191e29'} stroke={bright?highlight:'#364051'} strokeWidth="1.5"/>
         <text y="-6" fill={visible?'#ecf1fc':'#959fb2'} fontSize="16" fontWeight="600">{node} = {visible?v[node]:'?'}</text>
-        <text y="19" fill={grad?'#ffad7c':'#8491a6'} fontSize="14">{partial?'x ↦ +1':`∂f/∂${node} = ${grad?g[node]:'?'}`}</text>
+        <text y="19" fill={grad?'#ffad7c':'#8491a6'} fontSize="14">{partial?'∂f/∂x ↤ +1':`∂f/∂${node} = ${grad?g[node]:'?'}`}</text>
       </g>
     })}
   </svg>

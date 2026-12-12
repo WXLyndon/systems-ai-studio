@@ -11,7 +11,7 @@ export function Sidebar({study, select, close}: {study: Study;select:(id:number)
   const en = study.language==='en'
   const search = query.toLowerCase().trim()
   const visible = lessons.filter(l => (!stars || study.entries[l.id]?.favorite)
-    && [`L${l.id}`, `Lecture ${String(l.id).padStart(2,'0')}`, ...l.title, ...l.topic].join(' ').toLowerCase().includes(search))
+    && [`L${l.id}`, `Lecture ${String(l.id).padStart(2,'0')}`, ...l.title, ...l.topic, ...(l.keywords ?? [])].join(' ').toLowerCase().includes(search))
   const starLabel = en ? 'Favorites only' : '只看收藏'
   return <>
     <div className="catalog-top">
@@ -21,7 +21,7 @@ export function Sidebar({study, select, close}: {study: Study;select:(id:number)
       <h2>Deep Learning for<br/>Computer Vision</h2>
       <div className="search-row">
         <label className="search"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)}
-          placeholder={en?'Search lessons':'搜索课程或知识点'} aria-label={en?'Search lessons':'搜索课程或知识点'}/>
+          placeholder={en?'Search lessons or topics':'搜索课程或知识点'} aria-label={en?'Search lessons':'搜索课程或知识点'}/>
           {query && <button aria-label={en?'Clear search':'清空搜索'} onClick={()=>setQuery('')}><X size={14}/></button>}
         </label>
         <button className="icon filter" aria-pressed={stars} title={starLabel} aria-label={starLabel} onClick={()=>setStars(!stars)}><Bookmark fill={stars?'currentColor':'none'}/></button>

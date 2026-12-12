@@ -3,7 +3,6 @@ import { ArrowRight, BookOpen, Check, CirclePlay, ClipboardList, Code2, FileText
 import { type Lesson } from '../content/cs231n/lessons'
 import { type Tab, type Entry, completed, type Language } from './journal'
 import { compact, Parallel, Formula, Resource } from './lessonUI'
-import { Classifier } from './Classifier'
 import { ExperimentPanel } from './Experiments'
 
 export const tabs = [
@@ -22,6 +21,8 @@ export type LessonView = {
   capture: (text: string) => void
 }
 
+const LectureTwo = lazy(() => import('./l2/LectureTwo'))
+const LectureThree = lazy(() => import('./l3/LectureThree'))
 const LectureFour = lazy(() => import('./l4/LectureFour'))
 
 function Lecture({lesson, language}: LessonView) {
@@ -42,6 +43,14 @@ function Lecture({lesson, language}: LessonView) {
       {lesson.id===1 && <Resource href={slides+'_part_2.pdf'}><FileText/>Slides II</Resource>}
       <Resource href="https://cs231n.stanford.edu/2025/schedule.html"><BookOpen/>{en?'Course schedule':'课程表与阅读材料'}</Resource>
     </div>
+    {lesson.id===2 && <div className="resources">
+      <Resource href="https://cs231n.github.io/classification/"><BookOpen/>{en?'k-NN and validation':'近邻分类与验证集'}</Resource>
+      <Resource href="https://cs231n.github.io/linear-classify/"><BookOpen/>{en?'Linear classifiers and Softmax':'线性分类与 Softmax'}</Resource>
+    </div>}
+    {lesson.id===3 && <div className="resources">
+      <Resource href="https://cs231n.github.io/optimization-1/"><BookOpen/>{en?'Gradients and optimization':'梯度与优化'}</Resource>
+      <Resource href="https://cs231n.github.io/neural-networks-3/"><BookOpen/>{en?'Training and monitoring':'训练与诊断'}</Resource>
+    </div>}
     {lesson.id===4 && <div className="resources">
       <Resource href="https://cs231n.github.io/optimization-2/"><BookOpen/>{en?'Backpropagation notes':'反向传播笔记'}</Resource>
       <Resource href="https://cs231n.github.io/neural-networks-1/"><BookOpen/>{en?'Network architecture':'网络结构与激活'}</Resource>
@@ -91,6 +100,8 @@ function Recall({lesson,language}: LessonView) {
 function Activity(props: LessonView) {
   const {lesson, language, tab, capture} = props
   if (tab === 'lecture') return <Lecture {...props}/>
+  if (lesson.id === 2) return <Suspense fallback="…"><LectureTwo {...props}/></Suspense>
+  if (lesson.id === 3) return <Suspense fallback="…"><LectureThree {...props}/></Suspense>
   if (lesson.id === 4) return <Suspense fallback="…"><LectureFour {...props}/></Suspense>
 
   const en = language === 'en'
@@ -99,7 +110,6 @@ function Activity(props: LessonView) {
   const topic = <h2>{mono ? compact(lesson.topic,language) : <>{lesson.topic[0]}<span>{lesson.topic[1]}</span></>}</h2>
   return <>
     {tab === 'concepts' && <>
-      {lesson.id===2 && <Classifier english={en}/>}
       <div className="section-head">
         {topic}
         <button className="excerpt" onClick={()=>capture((mono ? compact(lesson.lead,language) : lesson.lead.join('\n')))}>
@@ -115,9 +125,7 @@ function Activity(props: LessonView) {
     {tab === 'visualizer' && <>
       {topic}
       <ExperimentPanel key={lesson.id} id={lesson.id} english={en}/>
-      <Parallel language={language} text={lesson.id===2?
-        ['Move the point across a dashed line. At the boundary, the two largest scores are equal. The bars show Softmax probabilities for this two-dimensional model.',
-        '把白点拖过虚线。穿过边界时，两个最高分相等。横条显示这个二维模型通过 Softmax 计算的类别概率。']:lesson.example}/>
+      <Parallel language={language} text={lesson.example}/>
       <Formula expression={lesson.formula}/>
     </>}
     {tab==='assignment' && <>
@@ -142,7 +150,7 @@ export function Reader(props: LessonView) {
   const active = tabs[idx]
   const next = tabs[idx+1]
   const done = completed(entry,lesson)[idx]
-  const action = lesson.id===4 && tab==='concepts' ? '已读完本讲概念' : active.action
+  const action = [2,3,4].includes(lesson.id) && tab==='concepts' ? '已读完本讲概念' : active.action
   return <div className="reader">
     <Activity {...props}/>
     <footer className="reader-actions">

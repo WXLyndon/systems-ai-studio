@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { lessons, type Lesson } from '../content/cs231n/lessons'
-import { questions } from '../content/cs231n/l4/practice'
+import { questions as l2Questions } from '../content/cs231n/l2/practice'
+import { questions as l3Questions } from '../content/cs231n/l3/practice'
+import { questions as l4Questions } from '../content/cs231n/l4/practice'
 
 export type Language = 'en' | 'zh' | 'stack' | 'split'
 export type Tab = 'lecture' | 'concepts' | 'visualizer' | 'assignment' | 'quiz' | 'review'
@@ -13,6 +15,12 @@ export interface Entry {
   practice?: boolean
   answer?: number
   reviewed?: boolean
+  l2Section?: number
+  l2Answers?: Record<number, number>
+  l2Known?: number[]
+  l3Section?: number
+  l3Answers?: Record<number, number>
+  l3Known?: number[]
   l4Section?: number
   l4Answers?: Record<number, number>
   l4Known?: number[]
@@ -29,8 +37,11 @@ export const initial: Study = {
   lesson: 2, tab: 'concepts', language: 'stack', entries: { 1: { watched: true }, 2: { watched: true } },
 }
 export function completed(entry: Entry, lesson: Lesson) {
-  const passed = lesson.id === 4 && entry.l4Answers
-    ? questions.every((q,i)=>entry.l4Answers?.[i] === q.correct)
+  const chapter = lesson.id===2 ? {answers:entry.l2Answers, questions:l2Questions}
+    : lesson.id===3 ? {answers:entry.l3Answers, questions:l3Questions}
+    : lesson.id===4 ? {answers:entry.l4Answers, questions:l4Questions} : undefined
+  const passed = chapter?.answers
+    ? chapter.questions.every((q,i)=>chapter.answers?.[i] === q.correct)
     : entry.answer === lesson.quiz.correct
   return [!!entry.watched, !!entry.read, !!entry.lab, !!entry.practice, passed, !!entry.reviewed]
 }
