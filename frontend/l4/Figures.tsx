@@ -1,0 +1,90 @@
+import { useState } from 'react'
+import { activate, network, weightExperiment, type Activation } from './model'
+import type { Language } from '../journal'
+import { Parallel } from '../lessonUI'
+
+export function Network({english,delta=0}: {english: boolean; delta?:number}) {
+  const [row, setRow] = useState(0)
+  const {x, h, a, scores, probabilities, loss} = network(row,delta)
+  const xs = [81,286,491]
+  const ys = [[92,190],[57,141,225],[92,190]]
+  const layers = [x,h,scores]
+  const colors = ['#87baff','#49dcca','#ff9868']
+  const captions = english ? ['Input','Hidden · ReLU','Logits'] : ['输入','隐藏层 · ReLU','输出分数']
+  return <figure className="l4-board network">
+    <div className="row">
+      <strong>MLP <span>2 → 3 → 2</span></strong>
+      <div className="l4-switch">{[0,1].map(i=><button key={i} aria-pressed={row===i}
+        onClick={()=>setRow(i)}>{english?'Sample':'样本'} {i+1}</button>)}</div>
+    </div>
+    <svg viewBox="0 0 580 272" role="img" aria-label={english?'Two inputs, three ReLU units and two class scores':'两个输入、三个 ReLU 单元和两个分类分数'}>
+      {xs.slice(0,2).map((cx,k)=>ys[k].map((cy,i)=>ys[k+1].map((ty,j)=>{
+        const disabled = h[k===0?j:i]===0
+        const zero = k===1 && ((i===1 && j===0) || (i!==1 && j===1))
+        return <line key={`${k}-${i}-${j}`} x1={cx} y1={cy} x2={xs[k+1]} y2={ty}
+          stroke={disabled||zero?'#485266':colors[k]} strokeDasharray={disabled||zero?'4 5':undefined}
+          strokeWidth={disabled||zero?1.2:1.8} opacity=".72"/>
+      })))}
+      {layers.map((values,k)=><g key={k} textAnchor="middle">
+        <text x={xs[k]} y="19" fill={colors[k]} fontSize="14">{captions[k]}</text>
+        {values.map((value,j)=>{
+          const dim = k===1 && !value
+          const col = dim ? '#788398':colors[k]
+          return <g key={j} transform={`translate(${xs[k]}, ${ys[k][j]})`}>
+            <rect x="-38" y="-19" width="76" height="38" rx="15" fill="#171d29" stroke={col} strokeWidth="1.6"/>
+            <text y="6" fontFamily="var(--mono)" fontSize="18" fill={dim?'#a4aebf':'#fff'}>{Number(value.toFixed(3))}</text>
+            {k===1 && <text y="37" fill="#b6bfce" fontSize="13">a = {a[j]}</text>}
+            {k===2 && <text y="41" fill={colors[k]} fontSize="16">{(probabilities[j]*100).toFixed(1)}%</text>}
+          </g>
+        })}
+      </g>)}
+    </svg>
+    <div className="row network-key">
+      <span>{english?'Dashed · zero contribution':'虚线 · 被截断或权重为零'}</span>
+      <b>y = {row}　ℓ = {loss.toFixed(6)}</b>
+    </div>
+  </figure>
+}
+
+export function Activations({english}: {english:boolean}) {
+  const [kind,setKind] = useState<Activation>('ReLU')
+  const [x,setX] = useState(1)
+  const {value,slope} = activate(kind,x)
+  const sx = (v:number)=>280+v*50
+  const sy = (v:number)=>kind==='ReLU'?181-v*31:113-v*82
+  const path = Array.from({length:201},(_,i)=>{
+    const n = i/20-5
+    return `${i?'L':'M'}${sx(n)},${sy(activate(kind,n).value)}`
+  }).join(' ')
+  return <figure className="l4-board curves">
+    <div className="l4-switch">{(['ReLU','Sigmoid','Tanh'] as const).map(k=><button key={k} aria-pressed={kind===k} onClick={()=>setKind(k)}>{k}</button>)}</div>
+    <svg viewBox="0 0 560 235" role="img" aria-label={kind}>
+      <path d={`M20 ${sy(0)}H540 M280 10V210`} stroke="#758094" strokeWidth="1"/>
+      {[-5,-3,-1,0,1,3,5].map(n=><text key={n} x={sx(n)} y="229" fill="#a5b0c1" fontSize="15" textAnchor="middle">{n}</text>)}
+      <path d={path} stroke="#51dbca" fill="none" strokeWidth="3.2"/>
+      <path d={`M${sx(x)} ${sy(0)}V${sy(value)}`} stroke="#9dabbe" strokeDasharray="4 4"/>
+      {slope!==null && <path d={`M${sx(x-1.6)} ${sy(value-slope*1.6)}L${sx(x+1.6)} ${sy(value+slope*1.6)}`} stroke="#ffa069" strokeWidth="2.2"/>}
+      <circle cx={sx(x)} cy={sy(value)} r="6" fill="#fff" stroke="#ff8b57" strokeWidth="3"/>
+    </svg>
+    <label className="l4-slider">x <input type="range" aria-label="x" min="-5" max="5" step=".1" value={x} onChange={e=>setX(+e.target.value)}/><b>{x.toFixed(1)}</b></label>
+    <div className="row metrics"><span>f(x) = {value.toFixed(4)}</span>
+      <span>f′(x) {slope===null?(english?'undefined':'不存在'):'= '+slope.toFixed(4)}</span>
+    </div>
+  </figure>
+}
+
+export function SingleUpdate({language}: {language:Language}) {
+  const [rate,setRate] = useState(0.1)
+  const result = weightExperiment(rate)
+  return <>
+    <section className="l4-board">
+      <div className="row"><strong>W₂[2, 0]</strong><code>∂L/∂w = {result.grad.toFixed(6)}</code></div>
+      <label className="l4-slider">η<input type="range" min="0" max="2" step=".05" value={rate}
+        aria-label={language==='en'?'Learning rate':'学习率'} onChange={e=>setRate(+e.target.value)}/><b>{rate.toFixed(2)}</b></label>
+      <div className="row metrics"><span>w　{result.old} → {result.updated.toFixed(5)}</span><span>L　{result.before.toFixed(5)} → {result.after.toFixed(5)}</span></div>
+    </section>
+    <Parallel language={language} text={['Move the learning rate to preview one SGD step from the original weights. Only W₂[2, 0] changes. Its negative gradient raises the correct logit of sample 1. Sample 2 has zero in this hidden unit.',
+    '拖动学习率，预览从初始权重出发的一步 SGD。只更新 W₂[2, 0]。负梯度使样本 1 的正确类别分数上升。样本 2 在这个隐藏单元上的输出为零，不受影响。']}/>
+    <Network english={language==='en'} delta={result.updated-result.old}/>
+  </>
+}

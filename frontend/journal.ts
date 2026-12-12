@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { lessons, type Lesson } from '../content/cs231n/lessons'
+import { questions } from '../content/cs231n/l4/practice'
 
 export type Language = 'en' | 'zh' | 'stack' | 'split'
 export type Tab = 'lecture' | 'concepts' | 'visualizer' | 'assignment' | 'quiz' | 'review'
@@ -12,6 +13,9 @@ export interface Entry {
   practice?: boolean
   answer?: number
   reviewed?: boolean
+  l4Section?: number
+  l4Answers?: Record<number, number>
+  l4Known?: number[]
 }
 export interface Study {
   lesson: number
@@ -24,9 +28,12 @@ export type SaveStatus = 'saved' | 'saving' | 'failed' | 'conflict'
 export const initial: Study = {
   lesson: 2, tab: 'concepts', language: 'stack', entries: { 1: { watched: true }, 2: { watched: true } },
 }
-export const completed = (entry: Entry, lesson: Lesson) => [
-  !!entry.watched, !!entry.read, !!entry.lab, !!entry.practice, entry.answer === lesson.quiz.correct, !!entry.reviewed,
-]
+export function completed(entry: Entry, lesson: Lesson) {
+  const passed = lesson.id === 4 && entry.l4Answers
+    ? questions.every((q,i)=>entry.l4Answers?.[i] === q.correct)
+    : entry.answer === lesson.quiz.correct
+  return [!!entry.watched, !!entry.read, !!entry.lab, !!entry.practice, passed, !!entry.reviewed]
+}
 
 export async function loadJournal(): Promise<Snapshot> {
   const response = await fetch('/api/journal', { cache: 'no-store' })

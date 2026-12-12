@@ -7,7 +7,7 @@
     "start": "npm run build && python3 -m backend.server",
     "serve": "python3 -m backend.server",
     "build": "tsc --noEmit && vite build",
-    "test": "python3 -m unittest discover -s tests -v"
+    "test": "node --experimental-strip-types --test tests/*.test.mjs && python3 -m unittest discover -s tests -v"
   },
   "dependencies": {
     "katex": "^0.19.1",

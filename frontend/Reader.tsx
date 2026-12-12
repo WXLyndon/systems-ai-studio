@@ -1,7 +1,8 @@
 import { lazy, Suspense, useState } from 'react'
-import { ArrowRight, BookOpen, Check, CirclePlay, ClipboardList, Code2, ExternalLink, FileText, FlaskConical, Lightbulb, NotebookPen, RotateCcw, SquareArrowOutUpRight, Video } from 'lucide-react'
-import { type Lesson, type Pair } from '../content/cs231n/lessons'
+import { ArrowRight, BookOpen, Check, CirclePlay, ClipboardList, Code2, FileText, FlaskConical, Lightbulb, NotebookPen, RotateCcw, SquareArrowOutUpRight, Video } from 'lucide-react'
+import { type Lesson } from '../content/cs231n/lessons'
 import { type Tab, type Entry, completed, type Language } from './journal'
+import { compact, Parallel, Formula, Resource } from './lessonUI'
 import { Classifier } from './Classifier'
 import { ExperimentPanel } from './Experiments'
 
@@ -21,27 +22,7 @@ export type LessonView = {
   capture: (text: string) => void
 }
 
-export function Parallel({text, language}: {text: Pair; language: Language}) {
-  return <div className={`pair ${language}`}>
-    {language !== 'zh' && <p lang="en">{text[0]}</p>}
-    {language !== 'en' && <p lang="zh-CN">{text[1]}</p>}
-  </div>
-}
-
-export function compact(text: Pair, language: Language) {
-  return text[language==='en'?0:1]
-}
-
-const MathBlock = lazy(() => import('./MathBlock'))
-function Formula({lesson}: {lesson: Lesson}) {
-  return <div className="formula"><Suspense fallback="…">
-    <MathBlock expression={lesson.formula}/>
-  </Suspense></div>
-}
-
-function Resource({href, children}: {href: string; children: React.ReactNode}) {
-  return <a className="resource" target="_blank" href={href} rel="noreferrer">{children}<ExternalLink size={15}/></a>
-}
+const LectureFour = lazy(() => import('./l4/LectureFour'))
 
 function Lecture({lesson, language}: LessonView) {
   const [playing, setPlaying] = useState(false)
@@ -61,6 +42,11 @@ function Lecture({lesson, language}: LessonView) {
       {lesson.id===1 && <Resource href={slides+'_part_2.pdf'}><FileText/>Slides II</Resource>}
       <Resource href="https://cs231n.stanford.edu/2025/schedule.html"><BookOpen/>{en?'Course schedule':'课程表与阅读材料'}</Resource>
     </div>
+    {lesson.id===4 && <div className="resources">
+      <Resource href="https://cs231n.github.io/optimization-2/"><BookOpen/>{en?'Backpropagation notes':'反向传播笔记'}</Resource>
+      <Resource href="https://cs231n.github.io/neural-networks-1/"><BookOpen/>{en?'Network architecture':'网络结构与激活'}</Resource>
+      <Resource href="https://cs231n.github.io/neural-networks-3/"><BookOpen/>{en?'Gradient checks':'梯度检查指南'}</Resource>
+    </div>}
     <h2>{en?'Watch for':'带着问题看视频'}</h2>
     <Parallel text={lesson.quiz.ask} language={language}/>
   </>
@@ -98,22 +84,20 @@ function Recall({lesson,language}: LessonView) {
       `用自己的话解释「${lesson.topic[1]}」，试着写出公式，再举一个具体的例子。`,
     ]}/>
     <button className="secondary reveal" aria-expanded={open} onClick={()=>setOpen(!open)}><Lightbulb/>{open?(en?'Hide':'收起提示'):(en?'Check your explanation':'展开要点核对')}</button>
-    {open && <><Formula lesson={lesson}/><Parallel text={lesson.example} language={language}/></>}
+    {open && <><Formula expression={lesson.formula}/><Parallel text={lesson.example} language={language}/></>}
   </>
 }
 
-export function Reader(props: LessonView) {
-  const {lesson,language,entry,tab,go,patch,capture} = props
+function Activity(props: LessonView) {
+  const {lesson, language, tab, capture} = props
+  if (tab === 'lecture') return <Lecture {...props}/>
+  if (lesson.id === 4) return <Suspense fallback="…"><LectureFour {...props}/></Suspense>
+
   const en = language === 'en'
   const mono = en || language === 'zh'
-  const idx = tabs.findIndex(t=>t.id===tab)
-  const active = tabs[idx]
-  const next = tabs[idx+1]
-  const done = completed(entry,lesson)[idx]
   const assignment = lesson.assignment
   const topic = <h2>{mono ? compact(lesson.topic,language) : <>{lesson.topic[0]}<span>{lesson.topic[1]}</span></>}</h2>
-  return <div className="reader">
-    {tab === 'lecture' && <Lecture {...props}/>}
+  return <>
     {tab === 'concepts' && <>
       {lesson.id===2 && <Classifier english={en}/>}
       <div className="section-head">
@@ -123,7 +107,7 @@ export function Reader(props: LessonView) {
         </button>
       </div>
       <Parallel text={lesson.lead} language={language}/>
-      <Formula lesson={lesson}/>
+      <Formula expression={lesson.formula}/>
       <div className="worked"><h3><Lightbulb size={16}/>{en?'Worked example':'数值示例'}</h3>
         <Parallel text={lesson.example} language={language}/>
       </div>
@@ -134,7 +118,7 @@ export function Reader(props: LessonView) {
       <Parallel language={language} text={lesson.id===2?
         ['Move the point across a dashed line. At the boundary, the two largest scores are equal. The bars show Softmax probabilities for this two-dimensional model.',
         '把白点拖过虚线。穿过边界时，两个最高分相等。横条显示这个二维模型通过 Softmax 计算的类别概率。']:lesson.example}/>
-      <Formula lesson={lesson}/>
+      <Formula expression={lesson.formula}/>
     </>}
     {tab==='assignment' && <>
       <h2>{assignment ? `Assignment ${assignment[0]} · ${assignment[1]}` : (en?'Independent practice':'独立练习')}</h2>
@@ -148,9 +132,22 @@ export function Reader(props: LessonView) {
     </>}
     {tab==='quiz' && <Quiz {...props}/>}
     {tab==='review' && <Recall {...props}/>}
+  </>
+}
+
+export function Reader(props: LessonView) {
+  const {lesson, language, entry, tab, go, patch} = props
+  const en = language === 'en'
+  const idx = tabs.findIndex(t=>t.id===tab)
+  const active = tabs[idx]
+  const next = tabs[idx+1]
+  const done = completed(entry,lesson)[idx]
+  const action = lesson.id===4 && tab==='concepts' ? '已读完本讲概念' : active.action
+  return <div className="reader">
+    <Activity {...props}/>
     <footer className="reader-actions">
       {active.id !== 'quiz' && <button aria-pressed={done} className={done?'finished':'primary'} onClick={()=>patch({[active.field]:!done})}>
-        <Check/>{done?(en?'Completed · Undo':'已完成 · 撤销'):(en?'Mark complete':active.action)}
+        <Check/>{done?(en?'Completed · Undo':'已完成 · 撤销'):(en?'Mark complete':action)}
       </button>}
       {next && <button className="secondary" aria-label={en?'Next activity: '+next.en:'下一项 · '+next.label} onClick={()=>go(next.id)}>{en?next.en:next.label}<ArrowRight/></button>}
     </footer>

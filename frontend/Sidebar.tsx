@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Bookmark, Check, ChevronDown, CirclePlay, PanelLeftClose, Search, X } from 'lucide-react'
 import { groups, lessons } from '../content/cs231n/lessons'
 import { completed, type Study } from './journal'
-import { compact } from './Reader'
+import { compact } from './lessonUI'
 
 export function Sidebar({study, select, close}: {study: Study;select:(id:number)=>void;close:()=>void}) {
   const [query,setQuery] = useState('')

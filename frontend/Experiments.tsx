@@ -14,8 +14,6 @@ const labs: Record<number, Experiment> = {
     calculate: w => [['32 × W × 3', 32*w*3]] },
   3: { label: ['Learning rate', '学习率'], range: [0,1.2,0.05,0.15], equation: 'L(w) = w²,  w₀ = 3',
     calculate: rate => Array.from({length:6},(_,t) => [`L${t}`, (3 * (1 - 2*rate)**t)**2]) },
-  4: { label: ['Multiplier z', '乘数 z'], range: [-8,8,1,-4], equation: 'x = −2, y = 5, f = (x + y)z',
-    calculate: z => [['f',3*z], ['∂f/∂x',z], ['∂f/∂y',z], ['∂f/∂z',3]] },
   5: { label: ['Stride', '步幅'], range: [1,5,1,1], equation: 'H = 12, K = 3, P = 0',
     calculate: s => [['H out',Math.floor(9/s)+1]] },
   6: { label: ['Residual slope', '残差分支斜率'], range: [-2,2,0.1,0.2], equation: 'y = x + F(x)',

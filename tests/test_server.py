@@ -59,6 +59,25 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(self.put(study("stale note"))[0], 409)
         self.assertEqual(self.request()[1]["state"], first)
 
+    def test_l4_preserves_legacy_answers_and_rejects_invalid_updates(self):
+        legacy = study()
+        legacy["lesson"] = 4
+        legacy["entries"]["4"] = {"answer": 0, "note": "链式法则"}
+        self.assertEqual(self.put(legacy)[0], 200)
+        upgraded = self.request()[1]["state"]
+        upgraded["entries"]["4"].update(l4Section=7, l4Known=[7, 2], l4Answers={"0": 0, "7": 1})
+        self.assertEqual(self.put(upgraded, 1)[0], 200)
+        for field, value in [
+            ("l4Section", -1), ("l4Section", 8), ("l4Section", False),
+            ("l4Known", [1, 1]), ("l4Known", [8]), ("l4Known", "1"),
+            ("l4Answers", {"1": True}), ("l4Answers", {"8": 0}), ("l4Answers", {"0": 3}),
+        ]:
+            with self.subTest(field=field, value=value):
+                bad = self.request()[1]["state"]
+                bad["entries"]["4"][field] = value
+                self.assertEqual(self.put(bad, 2)[0], 400)
+        self.assertEqual(Journal(self.path).read(), {"state": upgraded, "revision": 2})
+
     def test_invalid_input_leaves_state_untouched(self):
         for malformed in [
             None, {}, {**study(), "entries": []}, {**study(), "tab": "unknown"},
