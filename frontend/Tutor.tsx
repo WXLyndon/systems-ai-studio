@@ -122,6 +122,15 @@ export default function Tutor({view,selected,clear,close,scope,item,drafts,repor
     return ()=>controller.abort()
   },[id,target,drafts])
 
+  // A hidden panel unmounts as soon as the stream ends. Acknowledge a
+  // failure only once the matching conversation can actually display it.
+  useLayoutEffect(()=>{
+    if (visible && !pending && history?.available) {
+      const unread=drafts.takeError(id,history.session)
+      if (unread) setError(unread)
+    }
+  },[visible,pending,history,drafts,id])
+
   useLayoutEffect(()=>{
     if (!pending) return
     reportPending(id)
@@ -181,6 +190,7 @@ export default function Tutor({view,selected,clear,close,scope,item,drafts,repor
     const job = {request:uuid(),controller:new AbortController()}
     active.current = job
     const session = history.session
+    drafts.takeError(id,session)
     const question = draft.trim()
     const data = {lesson:id,session,request:job.request,mode,language:replyLanguage,
       level,question,context:current,previous:turns.at(-1)?.request??null}
@@ -206,8 +216,10 @@ export default function Tutor({view,selected,clear,close,scope,item,drafts,repor
         turns:[...turns,{request:job.request,question,mode,answer}]})
       edit({question:'',code:enabled.code?'':code})
     } catch (e) {
-      const reason = e instanceof Error ? e.message : ''
-      setError(reason in errors ? reason : 'network')
+      if (active.current!==job || job.controller.signal.aborted) return
+      const reason = e instanceof Error && Object.hasOwn(errors,e.message) ? e.message : 'network'
+      if (reason!=='cancelled') drafts.rememberError(id,session,reason)
+      setError(reason)
     } finally {
       active.current = null
       setPartial('')

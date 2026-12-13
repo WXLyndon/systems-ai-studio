@@ -4,6 +4,18 @@ export type Draft = {question:string; code:string}
 export class TutorDrafts {
   private current = new Map<number,string>()
   private byLesson = new Map<number,Map<string,Draft>>()
+  private unread = new Map<string,string>()
+
+  rememberError(lesson:number,session:string,reason:string) {
+    this.unread.set(lesson+'/'+session,reason)
+  }
+
+  takeError(lesson:number,session:string) {
+    const key=lesson+'/'+session
+    const reason=this.unread.get(key)
+    this.unread.delete(key)
+    return reason
+  }
 
   selected(lesson:number) {
     return this.current.get(lesson) ?? ''
@@ -17,7 +29,10 @@ export class TutorDrafts {
   save(lesson:number,session:string,draft:Draft) {
     const drafts = this.byLesson.get(lesson) ?? new Map<string,Draft>()
     if (draft.question || draft.code) drafts.set(session,draft)
-    else drafts.delete(session)
+    else {
+      drafts.delete(session)
+      this.takeError(lesson,session)
+    }
     this.byLesson.set(lesson,drafts)
   }
 

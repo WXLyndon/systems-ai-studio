@@ -78,6 +78,22 @@ test('drafts are separated by lecture, session and page lifetime',()=>{
   assert.deepEqual(new TutorDrafts().select(2,'new'),blank)
 })
 
+test('unread failures follow one chat until shown or its draft is cleared',()=>{
+  const drafts=new TutorDrafts()
+  const draft={question:'What failed?',code:'x = 1'}
+  drafts.save(2,'a',draft)
+  drafts.rememberError(2,'a','timeout')
+  drafts.rememberError(2,'b','limit')
+  assert.equal(drafts.takeError(3,'a'),undefined)
+  assert.equal(drafts.takeError(2,'b'),'limit')
+  assert.deepEqual(drafts.select(2,'a'),draft)
+  assert.equal(drafts.takeError(2,'a'),'timeout')
+  assert.equal(drafts.takeError(2,'a'),undefined)
+  drafts.rememberError(2,'a','network')
+  drafts.save(2,'a',{question:'',code:''})
+  assert.equal(drafts.takeError(2,'a'),undefined)
+})
+
 function response(lines) {
   const bytes=new TextEncoder().encode(lines.map(e=>JSON.stringify(e)+'\n').join(''))
   return new Response(new ReadableStream({start(controller){
