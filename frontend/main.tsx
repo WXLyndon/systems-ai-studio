@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Bot, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Languages, Maximize, Minimize, NotebookPen, PanelLeft, Video } from 'lucide-react'
 import { groups, lessons } from '../content/cs231n/lessons'
@@ -6,9 +6,13 @@ import { loadJournal, useJournal, type Language, type Snapshot, type Tab } from 
 import { Reader, tabs, type LessonView } from './Reader'
 import { Sidebar } from './Sidebar'
 import { Notes, download } from './Notes'
+import { LiveMaterial } from './liveMaterial'
+import { ItemContext, MaterialContext, type StudyItem } from './StudyItem'
+import { TutorDrafts } from './tutorDrafts'
+import { deferred, PanelBoundary } from './PanelBoundary'
 import './studio.css'
 
-const Tutor = lazy(()=>import('./Tutor'))
+const Tutor = deferred(()=>import('./Tutor'))
 const languages = {stack:'中英对照',split:'左右对照',zh:'中文', en:'English'}
 const shortLabels = {
   lecture:['Video','视频'], concepts:['Ideas','概念'], visualizer:['Lab','实验'],
@@ -30,8 +34,15 @@ function App({start}: {start: Snapshot}) {
   const [drawer,setDrawer] = useState<Side>()
   const [panes,setPanes] = useState({left:true,right:true})
   const [tutoring,setTutoring] = useState(false)
+  const [answering,setAnswering] = useState<number>()
   const [passage,setPassage] = useState('')
+  const [material] = useState(()=>new LiveMaterial())
+  const [item,setItem] = useState<StudyItem>()
+  const [drafts] = useState(()=>new TutorDrafts())
+  const scope = [id,tab,entry.l2Section,entry.l3Section,entry.l4Section,entry.l5Section,entry.l6Section,
+    entry.torchOpen,entry.torchSection,item?.kind,item?.index].join('/')
   const [focus,setFocus] = useState(false)
+  const [recovery,setRecovery] = useState(start.recoveredLesson!==undefined || !!start.originalEntries)
   const [menu,setMenu] = useState(false)
   const [widths,setWidths] = useState<Partial<Record<Side,number>>>({})
   const languagePicker = useRef<HTMLDivElement>(null)
@@ -39,6 +50,7 @@ function App({start}: {start: Snapshot}) {
   const overlay = mobile || focus
   const show = (side: Side) => overlay ? drawer===side : panes[side]
   const tutorVisible = show('right') && tutoring
+  const generating = answering===id
   const videos = core.filter(l=>entries[l.id]?.watched).length
 
   useEffect(()=>{
@@ -75,9 +87,16 @@ function App({start}: {start: Snapshot}) {
     document.querySelector('.catalog [aria-current]')?.scrollIntoView({block:'nearest'})
   }, [id, drawer, panes.left,entry.torchOpen,tab])
 
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     setPassage('')
-  },[id,tab,entry.l2Section,entry.l3Section,entry.l4Section,entry.l5Section,entry.l6Section,entry.torchOpen,entry.torchSection])
+    // A reused text node can keep its DOM range when its question changes.
+    // Clear only reader selections, leaving the notes and prompt cursors alone.
+    const selection=window.getSelection()
+    if (selection?.rangeCount && !selection.isCollapsed &&
+        scroll.current?.contains(selection.getRangeAt(0).commonAncestorContainer)) {
+      selection.removeAllRanges()
+    }
+  },[scope])
   useEffect(()=>{
     if (!tutorVisible) setPassage('')
   },[tutorVisible])
@@ -95,7 +114,12 @@ function App({start}: {start: Snapshot}) {
     return ()=>document.removeEventListener('selectionchange',selectText)
   },[])
 
+  function closeTutor() {
+    setAnswering(undefined)
+    changePanel('right',false)
+  }
   function toggleRight(ai:boolean) {
+    if (ai && tutorVisible) return closeTutor()
     setTutoring(ai)
     changePanel('right',!show('right') || tutoring!==ai)
   }
@@ -174,10 +198,27 @@ function App({start}: {start: Snapshot}) {
           </div>}
         </div>
         <button className="secondary notes-toggle" aria-label={notes} aria-pressed={show('right') && !tutoring} onClick={()=>toggleRight(false)}><NotebookPen/><span>{notes}</span></button>
-        <button className="secondary notes-toggle tutor-toggle" aria-label={tutor} title={tutor} aria-pressed={tutorVisible} onClick={()=>toggleRight(true)}><Bot/><span>{tutor}</span></button>
+        <button className="secondary notes-toggle tutor-toggle" aria-label={tutor} aria-pressed={tutorVisible}
+          title={generating?(en?'Generating a reply':'助教正在生成回答'):tutor} onClick={()=>toggleRight(true)}>
+          <Bot/><span>{tutor}</span>
+          {generating && <i className="reply-indicator" role="status" aria-label={en?'Generating a reply':'正在生成回答'}/>}
+        </button>
         <button className="icon focus" aria-label={mode} title={mode} aria-pressed={focus} onClick={toggleFocus}>{focus?<Minimize/>:<Maximize/>}</button>
       </div>
     </header>
+    {recovery && <div className="warning" role="status">
+      {start.recoveredLesson!==undefined && (en
+        ? `L${start.recoveredLesson} is outside the catalog. Opened L${start.state.lesson} with all your records preserved.`
+        : `目录中没有 L${start.recoveredLesson}，已打开 L${start.state.lesson}，原学习记录已保留。`)}
+      {start.originalEntries && (start.conflictingKeys?.length
+        ? en?' Conflicting old entries are preserved separately in the original export.':' 旧记录有重复编号，冲突条目已保留，可导出原始记录查看。'
+        : en?' Restored legacy entry numbers.':' 已识别旧版讲次编号。')}
+      <button onClick={()=>download('studio-original.json',JSON.stringify({...start.state,
+        lesson:start.recoveredLesson??start.state.lesson,entries:start.originalEntries??start.state.entries},null,2))}>
+        {en?'Export original':'导出原始记录'}
+      </button>
+      <button onClick={()=>setRecovery(false)}>{en?'Dismiss':'知道了'}</button>
+    </div>}
     {(status==='conflict'||status==='failed') && <div className="warning" role="alert">
       {status==='conflict'?'另一个窗口已保存更新。请先导出本窗口的记录，再刷新页面。':'本地保存失败，请检查服务和可用空间。'}
       <button onClick={()=>download('studio-draft.json',JSON.stringify(study,null,2))}>导出当前记录</button>
@@ -207,16 +248,25 @@ function App({start}: {start: Snapshot}) {
             </div>
             <h1>{lesson.title[language==='zh'?1:0]}</h1>
             {bilingual && <div className="subtitle">{lesson.title[1]}</div>}
-            <Reader key={id} {...view}/>
+            <PanelBoundary key={id+'-'+tab} en={en}>
+              <MaterialContext.Provider value={material}>
+                <ItemContext.Provider value={setItem}><Reader {...view}/></ItemContext.Provider>
+              </MaterialContext.Provider>
+            </PanelBoundary>
           </article>
         </div>
       </main>
-      {show('right') && <aside className={`journal panel ${overlay?'floating':''} ${tutoring?'tutoring':''}`}>
+      {show('right') && !tutoring && <aside className={`journal panel ${overlay?'floating':''}`}>
         {handle('right')}
-        {tutoring ? <Suspense fallback={<p role="status">Codex…</p>}>
-          <Tutor key={id} view={view} selected={passage}
-            clear={()=>setPassage('')} close={()=>changePanel('right',false)}/>
-        </Suspense> : <Notes key={id} view={view} status={status} close={()=>changePanel('right',false)}/>}
+        <Notes key={id} view={view} status={status} close={()=>changePanel('right',false)}/>
+      </aside>}
+      {(tutorVisible || generating) && <aside hidden={!tutorVisible}
+        className={`journal panel tutoring ${overlay?'floating':''}`}>
+        {handle('right')}
+        <PanelBoundary key={id} en={en} openNotes={()=>setTutoring(false)}>
+          <Tutor view={view} material={material} selected={passage} drafts={drafts} scope={scope} item={item}
+            reportPending={setAnswering} visible={tutorVisible} clear={()=>setPassage('')} close={closeTutor}/>
+        </PanelBoundary>
       </aside>}
     </div>
   </div>

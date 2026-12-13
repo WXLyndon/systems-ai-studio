@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Check, ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react'
 import type { LessonView } from './Reader'
+import { useStudyItem } from './StudyItem'
 import { Parallel } from './lessonUI'
 import type { Card, Question } from '../content/cs231n/chapter'
 
@@ -21,6 +22,7 @@ export function Test({entry,patch,language,questions,field}: LessonView & {
   const first = questions.findIndex((_,i)=>!correct(i))
   const [index,setIndex] = useState(first===-1?0:first)
   const q = questions[index]
+  useStudyItem('quiz',index,q.ask,q.options)
   const score = questions.filter((_,i)=>correct(i)).length
   const answered = answers[index] !== undefined
   if (entry.answer!==undefined && !entry[field]) return <div className="l4-board">
@@ -75,6 +77,7 @@ export function Review({entry,patch,language,cards,field}: LessonView & {
   const known=entry[field] ?? []
   const [index,setIndex] = useState(()=>Math.max(0,cards.findIndex((_,i)=>!known.includes(i))))
   const [open,setOpen] = useState(false)
+  useStudyItem('card',index,cards[index].front)
   function jump(i:number) {setIndex((i+cards.length)%cards.length);setOpen(false)}
   function grade(mastered:boolean) {
     const list = known.filter(i=>i!==index)

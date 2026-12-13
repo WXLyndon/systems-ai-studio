@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useMaterial } from './StudyItem'
 import { distribution, initialWeight, linear } from './l2/model'
 import { Cat, Dog, Plane, RotateCcw, Move } from 'lucide-react'
 
@@ -30,6 +31,7 @@ export function Classifier({ english, details = false }: { english: boolean; det
   const {scores, x, y, zones, edges} = linear(point,weight,bias)
   const probabilities = distribution(scores,0).probabilities.map(p=>100*p)
   const best = scores.indexOf(Math.max(...scores))
+  useMaterial(`Linear s=Wx+b. Compare the boundaries. x=[${x.toFixed(2)}, ${y.toFixed(2)}], w₁=${weight}, b=${bias}, scores=[${scores.map(s=>s.toFixed(2)).join(", ")}]`)
   const label = english ? 'Move the white point' : '拖动白点，观察分类变化'
   const reset = english ? 'Reset' : '重置'
   function move(e: React.PointerEvent<SVGSVGElement>) {

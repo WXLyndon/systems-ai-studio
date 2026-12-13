@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useMaterial } from '../StudyItem'
 import { Move, RotateCcw } from 'lucide-react'
 import { distribution, examples, logits, neighbors, type Metric } from './model'
 
@@ -34,6 +35,7 @@ export function Neighbors({en}:{en:boolean}) {
   const [point,setPoint] = useState({x:0,y:0})
   const region = useMemo(()=>decisionRegion(k,metric),[k,metric])
   const {nearest,a,b,winner} = neighbors(point,k,metric)
+  useMaterial(`k-NN: ${metric}, k=${k}, point=(${point.x.toFixed(2)}, ${point.y.toFixed(2)}), votes A=${a}, B=${b}`)
   const hint = en?'Move the query with the arrow keys or drag it.':'拖动白点或按方向键移动查询点。'
   function update(x:number,y:number) {
     setPoint({x:clamp(Math.round(x*4)/4,9.5),y:clamp(Math.round(y*4)/4,5)})
@@ -131,6 +133,7 @@ export function Scores({en,lossMode=false}:{en:boolean; lossMode?:boolean}) {
   const [offset,setOffset] = useState(false)
   const scores=base.map(s=>s+(offset?1000:0))
   const {probabilities,gradient,loss,shifted}=distribution(scores,target,temp)
+  useMaterial(`p=softmax(s/T), s=[${scores.join(", ")}], T=${temp}, offset=${offset?1000:0}${lossMode?", ℓ=−log p[y], y="+target:""}`)
   function reset() {
     setBase(defaults)
     setTarget(0)

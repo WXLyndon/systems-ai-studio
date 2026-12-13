@@ -7,6 +7,7 @@ import python from '../../content/cs231n/l3/optimization.py?raw'
 import { CodeCell, CodeDownloads, Guide, makeNotebook, NotebookButton, Title } from '../Chapter'
 import { Review, Test } from '../ChapterPractice'
 import { Parallel, Resource } from '../lessonUI'
+import { useStudyItem } from '../StudyItem'
 import type { LessonView } from '../Reader'
 import { Descent, Penalty, Schedule, Valley } from './Figures'
 import './lecture.css'
@@ -50,18 +51,28 @@ const prompts:Pair[] = [
 function Lab({language}:LessonView) {
   const en=language==='en'
   const [mode,setMode]=useState(0)
+  const names=[['Penalty','正则化'],['Descent','梯度下降'],['Optimizers','优化器对比'],['Schedule','学习率调度']] as const
+  useStudyItem('lab',mode,names[mode],prompts[mode])
   const Figure=[Penalty,Descent,Valley,Schedule][mode]
   return <>
     <div className="lab-modes">
-      {(en?['Penalty','Descent','Optimizers','Schedule']:['正则化','梯度下降','优化器对比','学习率调度']).map((s,i)=>
-        <button key={i} aria-pressed={mode===i} onClick={()=>setMode(i)}>{s}</button>)}
+      {names.map((name,i)=>
+        <button key={i} aria-pressed={mode===i} onClick={()=>setMode(i)}>{name[en?0:1]}</button>)}
     </div>
     <Figure en={en}/>
     <Parallel language={language} text={prompts[mode]}/>
   </>
 }
 
+const tasks = [
+  {name:'Q2 · softmax.ipynb',task:['Use your own working Softmax classifier. Save the initial weights and fix the sample order. Change only the learning rate. Record the objective after each of the first ten updates and measure validation accuracy at the same steps.',
+        '使用你已跑通的 Softmax 分类器。保存初始权重，固定取样顺序，只改变学习率。记录前十次更新后的目标值，在相同步数比较验证准确率。']},
+  {name:'Q3 / Q5',task:['Use two_layer_net.ipynb and FullyConnectedNets.ipynb once the gradients pass their checks. Fit a small fixed batch first. Then compare optimizers with fresh state for each run. Record batch size, rate, update count and validation score in your notes.',
+        '在 two_layer_net.ipynb 和 FullyConnectedNets.ipynb 中，先通过梯度检查，再拟合一个固定的小批次。然后从全新的优化器状态开始每次对比。在笔记中记录批大小、学习率、更新次数和验证成绩。']},
+] as const
+
 function Practice({language}:LessonView) {
+  useStudyItem('assignment',1,['Assignment 1','编程作业 1'],tasks.flatMap(t=>[t.name,...t.task]))
   const en=language==='en'
   return <>
     <Title language={language} text={['Assignment 1 · Run a controlled experiment','用一次对照实验练习调参']}/>
@@ -72,18 +83,16 @@ function Practice({language}:LessonView) {
       <Resource href="https://colab.research.google.com/"><Code2/>{en?'Open Colab':'打开 Colab'}</Resource>
     </div>
     <section className="l4-board">
-      <h3>Q2 · softmax.ipynb · {en?'Do now':'现在练习'}</h3>
-      <Parallel language={language} text={['Use your own working Softmax classifier. Save the initial weights and fix the sample order. Change only the learning rate. Record the objective after each of the first ten updates and measure validation accuracy at the same steps.',
-        '使用你已跑通的 Softmax 分类器。保存初始权重，固定取样顺序，只改变学习率。记录前十次更新后的目标值，在相同步数比较验证准确率。']}/>
+      <h3>{tasks[0].name} · {en?'Do now':'现在练习'}</h3>
+      <Parallel language={language} text={tasks[0].task}/>
       <details><summary>{en?'Hint · Different outcomes':'提示 · 怎么区分步长和正则项的影响'}</summary>
         <Parallel language={language} text={['Check the two initial losses before taking a step. If both runs are stable, keep one rate fixed and vary regularization separately. Compare validation cross-entropy without adding the penalty.',
           '更新前先确认两个初始损失相同。若两组都稳定，选定一个学习率，另做一组只改变正则强度的实验。比较验证交叉熵时不加惩罚项。']}/>
       </details>
     </section>
     <section className="l4-board">
-      <h3>Q3 / Q5 · {en?'After L4':'学完 L4 后再做'}</h3>
-      <Parallel language={language} text={['Use two_layer_net.ipynb and FullyConnectedNets.ipynb once the gradients pass their checks. Fit a small fixed batch first. Then compare optimizers with fresh state for each run. Record batch size, rate, update count and validation score in your notes.',
-        '在 two_layer_net.ipynb 和 FullyConnectedNets.ipynb 中，先通过梯度检查，再拟合一个固定的小批次。然后从全新的优化器状态开始每次对比。在笔记中记录批大小、学习率、更新次数和验证成绩。']}/>
+      <h3>{tasks[1].name} · {en?'After L4':'学完 L4 后再做'}</h3>
+      <Parallel language={language} text={tasks[1].task}/>
       <details><summary>{en?'Hint · First mismatch':'提示 · 第一步就对不上'}</summary>
         <Parallel language={language} text={['Compare the incoming gradient, buffer initialization, step index, ε placement and decay convention. Match one coordinate by hand before looking at a long loss curve.',
           '核对传入梯度、缓冲量初值、步数从几开始、ε 放在哪里，以及衰减约定。先手算对一个坐标，再观察长程损失曲线。']}/>

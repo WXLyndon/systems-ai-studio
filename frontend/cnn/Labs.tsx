@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react'
+import { useMaterial, useStudyItem } from '../StudyItem'
 import type { Language } from '../journal'
 import { Parallel } from '../lessonUI'
 import { convolve, costs, field, initial, kernels, normalization, pool, residual } from './model'
@@ -47,6 +48,7 @@ function WindowLab({language}:Props) {
   const row=Math.floor(position/side), col=position%side
   const dx=col*stride, dy=row*stride
   const pieces = terms(row,col)
+  useMaterial(`Slide the kernel without flipping it. Hout=floor((5+2P−3)/S)+1. S=${stride}, P=${pad}, kernel=${JSON.stringify(kernel)}, window=(${row},${col}), products=[${pieces}]. Sum them and check the output.`)
   const dot = pieces.map(v=>v<0?'('+v+')':String(v)).join(' + ')
   const prev=en?'Previous window':'上一个窗口',next=en?'Next window':'下一个窗口'
   return <section className="l4-board cnn-demo">
@@ -78,6 +80,7 @@ function PoolLab({language}:Props) {
   const [center,setCenter]=useState(0)
   const [show,reveal]=useState(false)
   const {input,output,gradient}=pool(mode===0,center===0)
+  useMaterial(`Overlapping ${mode?"mean":"max"} pools, K=2, S=1, input=${JSON.stringify(input)}. Compare how gradients accumulate at the center for unit upstream gradients.${show?" dX="+JSON.stringify(gradient):""}`)
   return <section className="l4-board cnn-demo">
     <h3>{en?'Overlapping pools':'重叠池化'} · K = 2, S = 1</h3>
     <div className="cnn-controls">
@@ -102,6 +105,7 @@ function FieldLab({language}:Props) {
   const [late,setLate]=useState(0)
   const [d,setD]=useState(1)
   const layers=field(!!late,d)
+  useMaterial(`Compare r′=r+(K−1)dj and j′=jS at fixed output size. Pool ${late?"last":"between convolutions"}, second dilation=${d}. ${layers.map(l=>l.name+" r="+l.span+" j="+l.jump).join(", ")}`)
   return <section className="l4-board cnn-demo">
     <h3>{en?'Receptive field':'感受野'} · 32 × 32</h3>
     <Choices options={en?['Pool between','Pool last']:['中间池化','末尾池化']} value={late} pick={setLate}/>
@@ -120,6 +124,7 @@ function CostLab({language}:Props) {
   const [width,setWidth]=useState(16)
   const [side,setSide]=useState(32)
   const {plain,compressed,ratio,macs}=costs(width,side)
+  useMaterial(`Compare 3×3 with 1×1 → 3×3 → 1×1, no bias. Weights=128w+9w², w=${width}, side=${side}, MACs=${macs}. Double the side at fixed width.`)
   return <section className="l4-board cnn-demo">
     <h3>{en?'Channel bottleneck':'通道瓶颈'} · 64 → {width} → 64</h3>
     <Range label={en?'Width':'瓶颈宽度'} value={width} min={8} max={64} step={8} set={setWidth}/>
@@ -142,6 +147,7 @@ function NormLab({language}:Props) {
   const [running,setRunning]=useState(initial)
   const [count,setCount]=useState(0)
   const {input,used,normalized,next}=normalization(shift,(['BN','LN','eval'] as const)[mode],running)
+  useMaterial(`${["BN train","LN","BN eval"][mode]} NCHW (2,2,1,2), shift B=${shift}, X=${JSON.stringify(input)}, running updates=${count}, running=${JSON.stringify(running)}. Which values affect y(A₀)=(A₀−μ)/√(v+1e−5)? μ=${fmt(used.mean)}, v=${fmt(used.variance)}.`)
   return <section className="l4-board cnn-demo">
     <h3>{en?'Which values affect A₀?':'哪些数会影响 A₀？'} · NCHW (2,2,1,2)</h3>
     <Choices options={['BN train','LN','BN eval']} value={mode} pick={setMode}/>
@@ -166,6 +172,7 @@ function SkipLab({language}:Props) {
   const [slope,setSlope]=useState(-0.3)
   const [gate,setGate]=useState(0)
   const v=residual(x,slope,!!gate)
+  useMaterial(`Trace both gradient paths through ${gate?"ReLU(x+ax)":"x+ax"}. Compare cancellation at a=−1. x=${x}, a=${slope}`)
   return <section className="l4-board cnn-demo">
     <h3>{en?'Two paths, one sum':'两条路径，一个和'}</h3>
     <Choices options={['x + ax','ReLU(x + ax)']} value={gate} pick={setGate}/>
@@ -196,11 +203,13 @@ export const labs = {
 export function Lab({id,language}:{id:5|6;language:Language}) {
   const [i,pick]=useState(0)
   const en=language==='en'
-  const names=id===5?(en?['Convolution','Pooling','Field']:['卷积','池化','感受野'])
-    :(en?['Cost','BN / LN','Residual']:['架构成本','BN / LN','残差路径'])
+  const names=id===5
+    ? [['Convolution','卷积'],['Pooling','池化'],['Field','感受野']] as const
+    : [['Cost','架构成本'],['BN / LN','BN / LN'],['Residual','残差路径']] as const
+  useStudyItem('lab',i,names[i])
   const Experiment=labs[id][i]
   return <>
-    <div className="lab-modes">{names.map((n,j)=><button key={j} aria-pressed={i===j} onClick={()=>pick(j)}>{n}</button>)}</div>
+    <div className="lab-modes">{names.map((n,j)=><button key={j} aria-pressed={i===j} onClick={()=>pick(j)}>{n[en?0:1]}</button>)}</div>
     <Experiment language={language}/>
   </>
 }

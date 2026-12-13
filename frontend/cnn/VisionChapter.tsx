@@ -3,6 +3,7 @@ import { sections as l5 } from '../../content/cs231n/l5/sections'
 import { sections as l6 } from '../../content/cs231n/l6/sections'
 import { questions as q5, cards as c5 } from '../../content/cs231n/l5/practice'
 import { questions as q6, cards as c6 } from '../../content/cs231n/l6/practice'
+import { useMaterial, useStudyItem } from '../StudyItem'
 import { steps, checks } from '../../content/cs231n/l6/workshop'
 import { reviewNotebook } from '../../content/cs231n/resources'
 import conv from '../../content/cs231n/l5/convolution.py?raw'
@@ -68,6 +69,7 @@ const tasks:Record<5|6,{name:string;task:Pair;hint:Pair}[]> = {
 }
 
 function Assignment({id,language}:{id:5|6;language:LessonView['language']}) {
+  useStudyItem('assignment',id,['Assignment 2','编程作业 2'],tasks[id].flatMap(t=>[t.name,...t.task]))
   const en=language==='en'
   return <>
     <Title language={language} text={id===5?['A2 · Convolution and pooling','实现卷积与池化']:['A2 · Normalization and training','归一化与网络训练']}/>
@@ -89,6 +91,7 @@ function Workshop({entry,language,patch,capture}:LessonView) {
   const en=language==='en'
   const index=entry.torchSection??0
   const section=steps[index], q=checks[index]
+  useMaterial([...q.ask,...q.options].join('\n'))
   const progress=entry.torchKnown??[], answers=entry.torchAnswers??{}
   const done=progress.includes(index), correct=answers[index]===q.correct
   function jump(i:number) {

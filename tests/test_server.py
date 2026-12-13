@@ -1,9 +1,14 @@
 import http.client
 import json
+import sqlite3
 import tempfile
 import threading
 import unittest
+from contextlib import closing
 from pathlib import Path
+from unittest.mock import patch
+
+from backend import server
 
 from backend.server import Journal, MAX_BYTES, create_server
 
@@ -136,6 +141,79 @@ class JournalTests(unittest.TestCase):
                 bad["entries"][lesson][field] = value
                 self.assertEqual(self.put(bad, 2)[0], 400)
         self.assertEqual(Journal(self.path).read(), {"revision": 2, "state": state})
+
+    def test_reject_unknown_lecture_but_recover_legacy_pointer_without_writing(self):
+        original = {**study("saved"), "lesson": 9}
+        original["entries"]["9"] = {"note": "preserve archived material"}
+        for lesson in (9, 10, 0, -1, True, 2.0, "2"):
+            with self.subTest(lesson=lesson):
+                self.assertEqual(self.put({**original, "lesson": lesson})[0], 400)
+        self.assertEqual(self.request()[1], {"revision": 0, "state": None})
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("UPDATE journal SET data=?, revision=7 WHERE id=1", (json.dumps(original),))
+        recovered = {**original, "lesson": 2}
+        self.assertEqual(self.request()[1], {"revision": 7, "state": recovered, "recoveredLesson": 9})
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(json.loads(db.execute("SELECT data FROM journal").fetchone()[0]), original)
+        self.assertEqual(self.put(recovered, 6)[0], 409)
+        self.assertEqual(self.put(recovered, 7), (200, {"revision": 8}))
+        self.assertEqual(self.request()[1], {"revision": 8, "state": recovered})
+
+    def test_legacy_recovery_does_not_hide_other_corruption(self):
+        for bad in ({**study(42), "lesson": 9}, {**study(), "lesson": False}):
+            with closing(sqlite3.connect(self.path)) as db, db:
+                db.execute("UPDATE journal SET data=? WHERE id=1", (json.dumps(bad),))
+            self.assertEqual(self.request()[0], 500)
+
+    def test_entry_keys_are_canonical_and_not_limited_to_active_lectures(self):
+        data = study()
+        data["entries"]["0"] = {}
+        data["entries"]["9"] = {"note": "keep"}
+        self.assertEqual(self.put(data)[0], 200)
+        for key in ["02", "00", "２", "1２", "²", "2\n", "-1", ""]:
+            with self.subTest(key=key):
+                bad = {**data, "entries": {**data["entries"], key: {}}}
+                self.assertEqual(self.put(bad, 1)[0], 400)
+        self.assertEqual(self.request()[1]["state"], data)
+
+    def test_read_legacy_keys_and_preserve_collisions_on_edit(self):
+        old = study("original")
+        old["entries"].update({"02": {"note": "second"}, "²": {"note": "third"},
+                               "００３": {"note": "visible"}, "０4": {}, "04": {"note": "ambiguous"}})
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("UPDATE journal SET data=? WHERE id=1", (json.dumps(old),))
+        data = self.request()[1]
+        self.assertEqual(data["originalEntries"], old["entries"])
+        self.assertEqual(set(data["conflictingKeys"]), {"02", "²", "０4", "04"})
+        self.assertEqual(data["state"]["entries"]["3"]["note"], "visible")
+        self.assertEqual(data["state"]["entries"]["2"]["note"], "original")
+        self.assertNotIn("4", data["state"]["entries"])
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(json.loads(db.execute("SELECT data FROM journal").fetchone()[0]), old)
+        data["state"]["entries"]["2"]["note"] = "edited"
+        self.assertEqual(self.put(data["state"])[0], 200)
+        self.assertEqual(self.put(data["state"])[0], 409)
+        after = self.request()[1]
+        self.assertEqual(after["state"], data["state"])
+        for key in data["conflictingKeys"]:
+            self.assertEqual(after["originalEntries"][key], old["entries"][key])
+
+    def test_reopen_only_same_studio_and_database(self):
+        port = self.server.server_port
+        other = self.path.with_name("other.db")
+        args = ["studio", "--open", "--port", str(port), "--db", str(self.path)]
+        with patch.object(server.webbrowser, "open") as browser, patch.object(server, "DIST", self.path.parent):
+            (self.path.parent / "index.html").write_text("test")
+            with patch("sys.argv", args):
+                server.main()
+            browser.assert_called_once_with(f"http://127.0.0.1:{port}/")
+            browser.reset_mock()
+            with patch("sys.argv", args[:-1] + [str(other)]), patch("sys.stderr"), self.assertRaises(SystemExit):
+                server.main()
+            browser.assert_not_called()
+            self.assertFalse(other.exists())
+            with patch.object(server.StudioHandler, "do_GET", lambda handler: handler.reply(200, {"app":"other"})):
+                self.assertFalse(server.running_studio(port, self.path))
 
     def test_invalid_input_leaves_state_untouched(self):
         for malformed in [

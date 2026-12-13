@@ -1,4 +1,6 @@
-import { lazy, Suspense, useState } from 'react'
+import { useState } from 'react'
+import { useStudyItem } from './StudyItem'
+import { deferred } from './PanelBoundary'
 import { ArrowRight, BookOpen, Check, CirclePlay, ClipboardList, Code2, FileText, FlaskConical, Lightbulb, NotebookPen, RotateCcw, SquareArrowOutUpRight, Video } from 'lucide-react'
 import { readings, schedule, slides } from '../content/cs231n/resources'
 import { type Lesson } from '../content/cs231n/lessons'
@@ -22,10 +24,10 @@ export type LessonView = {
   capture: (text: string) => void
 }
 
-const LectureTwo = lazy(() => import('./l2/LectureTwo'))
-const LectureThree = lazy(() => import('./l3/LectureThree'))
-const LectureFour = lazy(() => import('./l4/LectureFour'))
-const VisionChapter = lazy(() => import('./cnn/VisionChapter'))
+const LectureTwo = deferred(() => import('./l2/LectureTwo'))
+const LectureThree = deferred(() => import('./l3/LectureThree'))
+const LectureFour = deferred(() => import('./l4/LectureFour'))
+const VisionChapter = deferred(() => import('./cnn/VisionChapter'))
 
 function Lecture({lesson, language}: LessonView) {
   const en = language === 'en'
@@ -57,6 +59,7 @@ function Lecture({lesson, language}: LessonView) {
 
 function Quiz({lesson, entry, language, patch}: LessonView) {
   const {quiz} = lesson
+  useStudyItem('quiz',0,quiz.ask,quiz.choices)
   const done = entry.answer !== undefined
   const correct = entry.answer === quiz.correct
   const en = language === 'en'
@@ -94,11 +97,11 @@ function Recall({lesson,language}: LessonView) {
 function Activity(props: LessonView) {
   const {lesson, language, tab, capture} = props
   if (tab === 'lecture') return <Lecture {...props}/>
-  if (lesson.id === 2) return <Suspense fallback="…"><LectureTwo {...props}/></Suspense>
-  if (lesson.id === 3) return <Suspense fallback="…"><LectureThree {...props}/></Suspense>
-  if (lesson.id === 4) return <Suspense fallback="…"><LectureFour {...props}/></Suspense>
+  if (lesson.id === 2) return <LectureTwo {...props}/>
+  if (lesson.id === 3) return <LectureThree {...props}/>
+  if (lesson.id === 4) return <LectureFour {...props}/>
 
-  if (lesson.id===5 || lesson.id===6) return <Suspense fallback="…"><VisionChapter {...props}/></Suspense>
+  if (lesson.id===5 || lesson.id===6) return <VisionChapter {...props}/>
 
   const en = language === 'en'
   const mono = en || language === 'zh'

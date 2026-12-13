@@ -1,8 +1,13 @@
 """Single-user, same-origin server for the compiled studio and its study journal."""
 import argparse
+import errno
+import hashlib
+import http.client
 import json
 import mimetypes
+import re
 import sqlite3
+import unicodedata
 import webbrowser
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -17,6 +22,7 @@ else:
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
 DEFAULT_DB = ROOT / "local" / "studio.sqlite"
+DEFAULT_LESSON = 2
 MAX_BYTES = 2 * 1024 * 1024
 TABS = ("lecture", "concepts", "visualizer", "assignment", "quiz", "review")
 # Each current chapter has one question and one recall card per section.
@@ -41,8 +47,32 @@ def valid_chapter(record, prefix, size):
     return len(set(known)) == len(known)
 
 
-def valid_state(state):
-    if not isinstance(state, dict) or type(state.get("lesson")) is not int:
+ENTRY_ID = re.compile(r"0|[1-9][0-9]*")
+
+
+def legacy_entries(entries):
+    # Older versions accepted all str.isdigit keys. Promote only unambiguous
+    # aliases and keep conflicting records under their original keys on disk.
+    canonical = {k: v for k, v in entries.items() if ENTRY_ID.fullmatch(k)}
+    aliases = {}
+    for key in entries:
+        if key in canonical:
+            continue
+        if not key.isdigit():
+            raise ValueError("Invalid entry key")
+        digits = "".join(str(unicodedata.digit(c)) for c in key)
+        aliases.setdefault(digits.lstrip("0") or "0", []).append(key)
+    conflicts = {}
+    for target, keys in aliases.items():
+        if target in canonical or len(keys) > 1:
+            conflicts.update((k, entries[k]) for k in keys)
+        else:
+            canonical[target] = entries[keys[0]]
+    return canonical, conflicts
+
+
+def valid_state(state, *, legacy=False):
+    if not isinstance(state, dict) or not tutor.valid_lesson(state.get("lesson")):
         return False
     if state.get("tab") not in TABS or state.get("language") not in ("stack", "split", "en", "zh"):
         return False
@@ -50,7 +80,7 @@ def valid_state(state):
     if not isinstance(entries, dict):
         return False
     for key, record in entries.items():
-        if not key.isdigit() or not isinstance(record, dict):
+        if not (key.isdigit() if legacy else ENTRY_ID.fullmatch(key)) or not isinstance(record, dict):
             return False
         for field in ("watched", "read", "lab", "practice", "favorite", "reviewed", "torchOpen"):
             if not isinstance(record.get(field, False), bool):
@@ -78,12 +108,37 @@ class Journal:
         with closing(sqlite3.connect(self.path)) as db:
             version, raw = db.execute("SELECT revision, data FROM journal WHERE id=1").fetchone()
         state = json.loads(raw)
-        if state is not None and not valid_state(state):
-            raise ValueError("Invalid journal")
-        return {"revision": version, "state": state}
+        result = {"revision": version, "state": state}
+        # Old releases accepted any integer as the active lecture. Recover only
+        # the pointer in the response. Keep the original row and all entries.
+        if isinstance(state, dict) and type(state.get("lesson")) is int and not tutor.valid_lesson(state["lesson"]):
+            result["recoveredLesson"] = state["lesson"]
+            result["state"] = {**state, "lesson": DEFAULT_LESSON}
+        if state is not None:
+            if not valid_state(result["state"], legacy=True):
+                raise ValueError("Invalid journal")
+            entries = state["entries"]
+            if any(not ENTRY_ID.fullmatch(key) for key in entries):
+                cleaned, conflicts = legacy_entries(entries)
+                result["originalEntries"] = entries
+                result["conflictingKeys"] = sorted(conflicts)
+                result["state"] = {**result["state"], "entries": cleaned}
+        return result
 
     def save(self, revision, state):
         with closing(sqlite3.connect(self.path)) as db, db:
+            # Clients only receive editable canonical IDs. Reattach hidden
+            # collisions from this exact revision, never from a stale window.
+            row = db.execute("SELECT data FROM journal WHERE id=1 AND revision=?", (revision,)).fetchone()
+            if row is None:
+                return False
+            previous = json.loads(row[0])
+            if previous is not None:
+                if not isinstance(previous, dict) or not isinstance(previous.get("entries"), dict):
+                    raise ValueError("Invalid saved entries")
+                _, conflicts = legacy_entries(previous["entries"])
+                if conflicts:
+                    state = {**state, "entries": {**state["entries"], **conflicts}}
             result = db.execute(
                 "UPDATE journal SET data=?, revision=revision+1 WHERE id=1 AND revision=?",
                 (json.dumps(state, ensure_ascii=False), revision),
@@ -113,6 +168,8 @@ class StudioHandler(BaseHTTPRequestHandler):
         if not self.allowed():
             return self.reply(403, "Invalid host or origin")
         path = urlsplit(self.path).path
+        if path == "/api/studio":
+            return self.reply(200, studio_info(self.server.journal.path))
         if path == "/api/journal":
             try:
                 result = self.server.journal.read()
@@ -200,15 +257,44 @@ class StudioHandler(BaseHTTPRequestHandler):
         self.reply(200, {"revision": revision + 1})
 
 
+def tutor_path(db_path):
+    # Only the built-in journal has a known legacy owner. Custom stems may
+    # already be shared, so keep new filenames separate from all old sidecars.
+    db_path = db_path.resolve()
+    if db_path == DEFAULT_DB.resolve():
+        return DEFAULT_DB.with_suffix(".tutor.sqlite").resolve()
+    return db_path.with_name(db_path.name + ".tutor.sqlite3")
+
+
+def studio_info(db_path):
+    identity = f"{ROOT}\0{db_path.resolve()}".encode()
+    return {"app": "systems-ai-studio", "instance": hashlib.sha256(identity).hexdigest()}
+
+
+def running_studio(port, db_path):
+    # Probe only the loopback listener. Don't follow redirects or read a journal.
+    try:
+        with closing(http.client.HTTPConnection("127.0.0.1", port, timeout=1)) as client:
+            client.request("GET", "/api/studio")
+            reply = client.getresponse()
+            return (reply.status == 200 and reply.getheader("Content-Type") == "application/json"
+                    and json.loads(reply.read(1024)) == studio_info(db_path))
+    except (OSError, http.client.HTTPException, ValueError):
+        return False
+
+
 def create_server(port, db_path):
-    journal = Journal(db_path)
     server = ThreadingHTTPServer(("127.0.0.1", port), StudioHandler)
-    server.journal = journal
-    server.tutor = tutor.Tutor(db_path.with_suffix(".tutor.sqlite"))
+    try:
+        server.journal = Journal(db_path)
+        server.tutor = tutor.Tutor(tutor_path(db_path))
+    except Exception:
+        server.server_close()
+        raise
     return server
 
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=2310)
     parser.add_argument("--db", type=Path, default=DEFAULT_DB)
@@ -216,7 +302,25 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if not (DIST / "index.html").is_file():
         parser.error("Build the frontend with npm run build first.")
-    with create_server(args.port, args.db) as server:
+    if args.open:
+        built = (DIST / "index.html").stat().st_mtime
+        if any(p.stat().st_mtime > built for folder in ("frontend", "content")
+               for p in (ROOT / folder).rglob("*") if p.is_file() and not p.name.startswith(".")):
+            print("前端源码比当前构建新。请运行 npm run build 后刷新页面。", flush=True)
+    try:
+        server = create_server(args.port, args.db)
+    except OSError as exc:
+        if exc.errno != errno.EADDRINUSE:
+            raise
+        if args.open and running_studio(args.port, args.db):
+            webbrowser.open(f"http://127.0.0.1:{args.port}/")
+            return
+        parser.error(f"端口 {args.port} 已被占用，请检查现有服务或使用 --port 指定其他端口。")
+    with server:
+        legacy = args.db.with_suffix(".tutor.sqlite")
+        if legacy.exists() and not server.tutor.path.exists() and legacy.resolve() != server.tutor.path:
+            print(f"检测到旧版对话库 {legacy}，因可能由多个学习库共用，已保留原件。"
+                  f"当前对话库为 {server.tutor.path}，恢复方法见 README。", flush=True)
         address = f"http://127.0.0.1:{server.server_port}"
         print(f"Systems & AI Studio  {address}   Ctrl+C to stop", flush=True)
         if args.open:
@@ -225,3 +329,7 @@ if __name__ == "__main__":
             server.serve_forever()
         except KeyboardInterrupt:
             pass
+
+
+if __name__ == "__main__":
+    main()

@@ -66,6 +66,13 @@ main,.panel { flex-direction:column }
 .shade { position:fixed; inset:0; background:#05070bb5; z-index:6 }
 .floating { position:fixed; inset:0 auto 0 0; z-index:7; width:min(350px,92vw); box-shadow:12px 0 60px #0005 }
 .floating.journal { left:auto; right:0 }
+.journal[hidden] { display:none }
+.reply-indicator { width:8px; height:8px; border-radius:50%; background:var(--mint); box-shadow:0 0 0 3px #53ddc223 }
+.panel-error { margin:18px 0; border:1px solid #674431; border-radius:10px; padding:16px; color:var(--copy) }
+.panel-error strong { color:var(--accent) }
+.panel-error p { margin:8px 0 12px; font-size:13px; line-height:1.7 }
+.panel-error button { margin:4px 8px 0 0 }
+.journal .panel-error { margin:16px; overflow:auto }
 .startup,.warning { padding:18px; text-align:center; color:var(--accent) }
 .startup button, .warning button { margin-left:12px; text-decoration:underline }
 .warning { background:#361a11; padding:9px; font-size:13px; z-index:8 }

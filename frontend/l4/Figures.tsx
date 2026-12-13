@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useMaterial } from '../StudyItem'
 import { activate, network, weightExperiment, type Activation } from './model'
 import type { Language } from '../journal'
 import { Parallel } from '../lessonUI'
@@ -6,6 +7,7 @@ import { Parallel } from '../lessonUI'
 export function Network({english,delta=0}: {english: boolean; delta?:number}) {
   const [row, setRow] = useState(0)
   const {x, h, a, scores, probabilities, loss} = network(row,delta)
+  useMaterial(`Network sample ${row+1}, x=[${x}], logits=[${scores}], loss=${loss.toFixed(6)}`)
   const xs = [81,286,491]
   const ys = [[92,190],[57,141,225],[92,190]]
   const layers = [x,h,scores]
@@ -50,6 +52,7 @@ export function Activations({english}: {english:boolean}) {
   const [kind,setKind] = useState<Activation>('ReLU')
   const [x,setX] = useState(1)
   const {value,slope} = activate(kind,x)
+  useMaterial(`Compare f(x) and its tangent at zero. f=${kind}, x=${x}, f(x)=${value.toFixed(4)}, slope=${slope??"undefined"}`)
   const sx = (v:number)=>280+v*50
   const sy = (v:number)=>kind==='ReLU'?181-v*31:113-v*82
   const path = Array.from({length:201},(_,i)=>{
@@ -76,6 +79,7 @@ export function Activations({english}: {english:boolean}) {
 export function SingleUpdate({language}: {language:Language}) {
   const [rate,setRate] = useState(0.1)
   const result = weightExperiment(rate)
+  useMaterial(`Update only W₂[2,0] in one SGD step. w ← w − η∂L/∂w, η=${rate}, w=${result.old}, ∂L/∂w=${result.grad.toFixed(6)}`)
   return <>
     <section className="l4-board">
       <div className="row"><strong>W₂[2, 0]</strong><code>∂L/∂w = {result.grad.toFixed(6)}</code></div>

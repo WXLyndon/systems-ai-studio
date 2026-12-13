@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useMaterial } from './StudyItem'
 import { RotateCcw } from 'lucide-react'
 import type { Pair } from '../content/cs231n/lessons'
 
@@ -27,6 +28,7 @@ export function ExperimentPanel({id, english}: {id: number; english: boolean}) {
   const [n, setN] = useState(model?.range[3])
   const [min,max,step,init] = model.range
   const results = model.calculate(n)
+  useMaterial(`${model.equation} · ${model.label.join(" / ")} = ${n}\n${results.map(([k,v])=>k+" = "+Number(v.toFixed(4))).join(", ")}`)
   const scale = Math.max(1, ...results.map(([,value]) => Math.abs(value)), ...model.calculate(max).map(([,value]) => Math.abs(value)))
   return <section className="simulation">
     <div className="row"><strong>{model.equation}</strong>

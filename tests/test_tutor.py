@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from backend import codex, tutor
+from backend import codex, server, tutor
 from backend.server import create_server
 
 
@@ -69,7 +69,7 @@ class TutorTests(unittest.TestCase):
         self.assertEqual(self.request("/ask", question(request="2"*32, previous="a"*32)).status, 409)
         self.assertEqual(self.request("/ask", question()).status, 409)
         self.assertEqual(self.server.journal.read(), {"revision": 0, "state": None})
-        self.assertNotIn(b"private snippet", self.db.with_suffix(".tutor.sqlite").read_bytes())
+        self.assertNotIn(b"private snippet", self.server.tutor.path.read_bytes())
 
     def test_cancel_during_stream_and_retry(self):
         def slow(_, __, stop):
@@ -111,8 +111,34 @@ class TutorTests(unittest.TestCase):
                 self.assertEqual(self.request("/ask", question(**fields)).status, 400)
         self.answer.assert_not_called()
 
+    def test_same_stem_different_extensions_keep_chats_separate(self):
+        self.assertEqual(self.ask()[-1]["type"], "done")
+        for name in ("test.db", "test", "test.db.sqlite"):
+            with self.subTest(name=name), create_server(0, self.db.with_name(name)) as other:
+                self.assertNotEqual(other.tutor.path, self.server.tutor.path)
+                self.assertEqual(other.tutor.history(3, None)["turns"], [])
+        with create_server(0, self.db) as reopened:
+            self.assertEqual(reopened.tutor.history(3, None)["turns"][0]["answer"], "2w")
+
+    def test_legacy_chat_kept_for_default_only(self):
+        path = self.db.with_name("study.sqlite")
+        legacy = path.with_suffix(".tutor.sqlite")
+        with patch.object(server, "DEFAULT_DB", path):
+            with create_server(0, path) as default:
+                self.assertEqual(default.tutor.path, legacy.resolve())
+                data = question()
+                default.tutor.stream(data, tutor.prompt(data), default.tutor.begin(data), lambda *_: None)
+            before = legacy.read_bytes()
+            with create_server(0, path.with_suffix(".db")) as custom:
+                self.assertEqual(custom.tutor.history(3, None)["turns"], [])
+            with create_server(0, path) as reopened:
+                self.assertEqual(reopened.tutor.history(3, None)["turns"][0]["question"], "求导")
+        with create_server(0, path) as ambiguous:
+            self.assertEqual(ambiguous.tutor.history(3, None)["turns"], [])
+        self.assertEqual(legacy.read_bytes(), before)
+
     def test_storage_unavailable_leaves_journal_usable(self):
-        self.db.with_suffix(".tutor.sqlite").mkdir()
+        self.server.tutor.path.mkdir()
         self.assertEqual(self.request("?lesson=3").status, 500)
         self.assertEqual(self.request("/ask", question()).status, 500)
         self.assertIsNone(self.server.journal.read()["state"])
@@ -151,9 +177,22 @@ assert thread['ephemeral'] and thread['environments']==[] and thread['sandbox']=
 reply(4,thread={'id':'t'},sandbox={'type':'readOnly','networkAccess':scenario=='unsafe'},
       modelProvider='openai',approvalPolicy='never')
 assert read('mcpServerStatus/list')['threadId']=='t'
-reply(5,data=[{'tools':{'external':{}} if scenario=='tools' else {}}])
+if scenario in ('pages','late_tools','cycle','unverified'):
+    reply(5,data=[{'tools':{}}],nextCursor='second')
+    assert read('mcpServerStatus/list')==dict(cursor='second',threadId='t',detail='toolsAndAuthOnly')
+    reply(5,data=[dict(tools={'x':{}} if scenario=='late_tools' else {},
+                       toolsError='unavailable' if scenario=='unverified' else None)],
+          nextCursor='second' if scenario=='cycle' else None)
+else:
+    reply(5,data=[{'tools':{'external':{}} if scenario=='tools' else {}}])
 turn=read('turn/start')
 assert turn['threadId']=='t' and turn['environments']==[]
+if scenario=='broken':
+    import os,time
+    os.close(0)
+    reply(6,turn={'id':'a'})
+    time.sleep(1)
+    sys.exit()
 reply(6,turn={'id':'a'})
 if scenario=='request':
     send(id=100,method='item/commandExecution/requestApproval',params={})
@@ -166,7 +205,7 @@ send(method='item/completed',params=dict(threadId='t',turnId='a',item={'type':'a
 send(method='turn/completed',params=dict(threadId='t',turn={'id':'a','status':'completed'}))
 """
         with patch.object(codex, "command", return_value=[sys.executable, "-c", fake, scenario]):
-            return list(codex.answer("test", "question", threading.Event(), timeout=.55 if scenario=="timeout" else 3))
+            return list(codex.answer("test", "question", threading.Event(), timeout=.55 if scenario in ("timeout", "broken") else 3))
 
     def test_stdio_protocol_and_safety(self):
         self.assertEqual(self.run_protocol("ok"), ["yes", "!"])
@@ -174,6 +213,16 @@ send(method='turn/completed',params=dict(threadId='t',turn={'id':'a','status':'c
                            ("tools", "blocked"), ("timeout", "timeout")):
             with self.subTest(case=case), self.assertRaisesRegex(codex.TutorError, code):
                 self.run_protocol(case)
+
+    def test_every_mcp_page_must_be_verified(self):
+        self.assertEqual(self.run_protocol("pages"), ["yes", "!"])
+        for case in ("late_tools", "cycle", "unverified"):
+            with self.subTest(case=case), self.assertRaisesRegex(codex.TutorError, "blocked"):
+                self.run_protocol(case)
+
+    def test_timeout_survives_closed_interrupt_pipe(self):
+        with self.assertRaisesRegex(codex.TutorError, "timeout"):
+            self.run_protocol("broken")
 
     def test_no_cli(self):
         with patch.object(codex, "executable", return_value=None), self.assertRaisesRegex(codex.TutorError, "missing"):

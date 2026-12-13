@@ -1,0 +1,38 @@
+export function mathStrict(code:string) {
+  // Unescaped % can silently hide the rest of an equation. Keep commentAtEnd strict.
+  return code==='unicodeTextInMathMode' || code==='newLineInDisplayMode' ? 'ignore' : 'error'
+}
+
+type Inline = {kind:'text'|'math'|'code'|'block'; text:string}
+type Part = Inline | {kind:'bold'; children:Inline[]}
+
+// Protect fenced code, inline code and math before pairing emphasis markers.
+// Only one level of emphasis is supported. Unmatched delimiters stay visible.
+export function answerParts(text:string):Part[] {
+  const parts:Part[]=[]
+  let strong:Inline[]|undefined
+  const literal=(value:string):Inline=>({kind:'text',text:value})
+  function flush() {
+    if (strong) parts.push(literal('**'),...strong)
+    strong=undefined
+  }
+  const tokens=text.split(/(```[^\n]*\n[\s\S]*?```|`[^`\n]+`|\$\$[\s\S]*?\$\$|\$[^$\n]+\$|\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]|\*\*|\n)/)
+  tokens.forEach((part,i)=>{
+    if (!part) return
+    if (i%2===0) (strong??parts).push(literal(part))
+    else if (part==='**') {
+      if (!strong) strong=[]
+      else {
+        if (strong.length) parts.push({kind:'bold',children:strong})
+        else parts.push(literal('****'))
+        strong=undefined
+      }
+    } else if (part==='\n' || part.startsWith('```')) {
+      flush()
+      parts.push(part==='\n'?literal(part):{kind:'block',text:part.slice(part.indexOf('\n')+1,-3).trimEnd()})
+    } else if (part.startsWith('`')) (strong??parts).push({kind:'code',text:part.slice(1,-1)})
+    else (strong??parts).push({kind:'math',text:part})
+  })
+  flush()
+  return parts
+}

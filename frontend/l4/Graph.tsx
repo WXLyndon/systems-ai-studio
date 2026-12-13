@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useMaterial } from '../StudyItem'
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from 'lucide-react'
 import type { Pair } from '../../content/cs231n/lessons'
 import type { Language } from '../journal'
@@ -99,6 +100,7 @@ export function Graph({language}: {language:Language}) {
   const steps = stepsFor(input,skip)
   const current = steps[step]
   const last = steps.length-1
+  useMaterial(`${steps[0].equation}, x=${input.x}, y=${input.y}, z=${input.z}. Step ${step+1}/${steps.length}: ${current.equation}\n${current.caption.join("\n")}`)
   function seek(n:number) {setPlay(false);setStep(n)}
   useEffect(()=>{
     if (!play) return

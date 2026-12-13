@@ -5,6 +5,7 @@ import type { ChapterSection } from '../content/cs231n/chapter'
 import type { LessonView } from './Reader'
 import type { Language } from './journal'
 import { compact, Formula, Parallel } from './lessonUI'
+import { useMaterial } from './StudyItem'
 import { download } from './Notes'
 import './l4/lecture.css'
 
@@ -36,6 +37,7 @@ export function CodeCell({id,en,book}: {id:number; en:boolean; book:Notebook}) {
   const [copied,setCopied] = useState<'ok'|'manual'>()
   const {cells} = book
   const {source,title} = cells[id]
+  useMaterial(`Example ${id+1} · ${title}\n${source}`)
   async function copy() {
     try { await navigator.clipboard.writeText(source); setCopied('ok') }
     catch { setCopied('manual') }

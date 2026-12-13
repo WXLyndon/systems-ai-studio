@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { deferred } from './PanelBoundary'
 import { ExternalLink } from 'lucide-react'
 import type { Pair } from '../content/cs231n/lessons'
 import type { Language } from './journal'
@@ -14,11 +14,9 @@ export function compact(text: Pair, language: Language) {
   return text[language==='en'?0:1]
 }
 
-const MathBlock = lazy(() => import('./MathBlock'))
+const MathBlock = deferred(() => import('./MathBlock'))
 export function Formula({expression}: {expression: string}) {
-  return <div className="formula"><Suspense fallback="…">
-    <MathBlock expression={expression}/>
-  </Suspense></div>
+  return <div className="formula"><MathBlock expression={expression}/></div>
 }
 
 export function Resource({href, children}: {href: string; children: React.ReactNode}) {

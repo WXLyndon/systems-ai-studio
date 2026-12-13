@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+from contextlib import suppress
 
 
 class TutorError(Exception):
@@ -51,6 +52,7 @@ def exchange(proc, cwd, instructions, text, cancelled, timeout):
     deadline = time.monotonic() + timeout
     tick = time.monotonic()
     thread = turn = None
+    cursors = set()  # check every page before turn/start, fail closed on cycles
     buffer = b""
     message = ""
     with selectors.DefaultSelector() as poll:
@@ -59,7 +61,8 @@ def exchange(proc, cwd, instructions, text, cancelled, timeout):
             now = time.monotonic()
             if cancelled.is_set() or now > deadline:
                 if turn:
-                    send("turn/interrupt", {"threadId": thread, "turnId": turn}, 7)
+                    with suppress(OSError):  # the child may already have closed stdin
+                        send("turn/interrupt", {"threadId": thread, "turnId": turn}, 7)
                 raise TutorError("cancelled" if cancelled.is_set() else "timeout")
             if now - tick > 2:
                 yield None  # also detect browser disconnects during startup or reasoning
@@ -104,8 +107,19 @@ def exchange(proc, cwd, instructions, text, cancelled, timeout):
                 thread = result["thread"]["id"]
                 send("mcpServerStatus/list", {"threadId": thread, "detail": "toolsAndAuthOnly"}, 5)
             elif seq == 5:
-                if result.get("nextCursor") or any(server["tools"] for server in result["data"]):
+                servers = result["data"]
+                if not isinstance(servers, list) or any(
+                    server.get("tools") != {} or server.get("toolsError") is not None for server in servers
+                ):
                     raise TutorError("blocked")
+                cursor = result.get("nextCursor")
+                if cursor is not None:
+                    if not isinstance(cursor, str) or not cursor or cursor in cursors:
+                        raise TutorError("blocked")
+                    cursors.add(cursor)
+                    send("mcpServerStatus/list", {"threadId": thread, "detail": "toolsAndAuthOnly",
+                                                  "cursor": cursor}, 5)
+                    continue
                 send("turn/start", {"threadId": thread, "environments": [], "effort": "low",
                                     "input": [{"type": "text", "text": text}]}, 6)
             elif seq == 6:
@@ -142,7 +156,8 @@ def answer(instructions, text, cancelled, timeout=150):
                 try:
                     yield from exchange(proc, cwd, instructions, text, cancelled, timeout)
                 finally:
-                    proc.stdin.close()
+                    with suppress(OSError):
+                        proc.stdin.close()
                     try:
                         proc.wait(timeout=1)
                     except subprocess.TimeoutExpired:

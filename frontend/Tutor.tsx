@@ -1,5 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowUp, Bot, ChevronDown, FilePlus2, Lightbulb, PanelRightClose, Plus, SlidersHorizontal, Square, X } from 'lucide-react'
+import type { LiveMaterial } from './liveMaterial'
+import type { StudyItem } from './StudyItem'
+import type { Draft, TutorDrafts } from './tutorDrafts'
 import type { LessonView } from './Reader'
 import { sections as l2 } from '../content/cs231n/l2/sections'
 import { sections as l3 } from '../content/cs231n/l3/sections'
@@ -12,7 +15,7 @@ import { sections as l6 } from '../content/cs231n/l6/sections'
 import { questions as q5 } from '../content/cs231n/l5/practice'
 import { questions as q6 } from '../content/cs231n/l6/practice'
 import { steps, checks } from '../content/cs231n/l6/workshop'
-import { attachments, check, defaults, labels, modes, post, references, stream, uuid,
+import { attachments, check, defaults, labels, modes, post, references, stream, uuid, withoutPrivate,
   type History, type Mode, type Source } from './tutorChat'
 import { TutorAnswer } from './TutorAnswer'
 import './tutor.css'
@@ -29,21 +32,30 @@ const errors:Record<string,string[]> = {
   storage:['Cannot read or save chat history. Check local storage.','对话记录读写失败，请检查本机存储。'],
   network:['Connection lost. Check the local service and reload the chat.','连接中断，请检查本地服务后重新载入会话。'],
   restart:['Restart the local studio to enable the tutor.','请重启本地学习平台以启用助教。'],
+  changed:['The preview changed. Review it before sending again.','预览内容已变化，请核对后再发送。'],
   length:['Too long. Shorten the context or ask for a shorter answer.','内容过长，请精简上下文或要求简短回答。'],
   provider:['Codex did not finish. Check login, connection and CLI version.','Codex 未完成回答，请检查登录、网络和 CLI 版本。'],
 }
 
-type Props = {view:LessonView; selected:string; clear:()=>void; close:()=>void}
+const noUpdates = () => () => {}
+
+type Props = {
+  material:LiveMaterial
+  view:LessonView; selected:string; clear:()=>void; close:()=>void
+  scope:string; item?:StudyItem; drafts:TutorDrafts
+  reportPending:(id?:number)=>void; visible:boolean
+}
 type Pending = {request:string; controller:AbortController}
 
-export default function Tutor({view,selected,clear,close}:Props) {
+export default function Tutor({view,selected,clear,close,scope,item,drafts,reportPending,visible,material}:Props) {
   const {lesson,entry,capture,language} = view
   const en = language==='en'
   const t = (zh:string,english:string)=>en?english:zh
-  const [history,setHistory] = useState<History>()
-  const [target,setTarget] = useState({id:''})
-  const [draft,setDraft] = useState('')
-  const [code,setCode] = useState('')
+  const id = lesson.id
+  const [history,setHistory] = useState<History & {session:string}>()
+  const [target,setTarget] = useState(()=>({id:drafts.selected(id)}))
+  const [editor,setEditor] = useState<Draft>({question:'',code:''})
+  const {question:draft,code} = editor
   const [enabled,setEnabled] = useState(defaults)
   const [mode,setMode] = useState<Mode>('explain')
   const [level,setLevel] = useState(1)
@@ -59,7 +71,6 @@ export default function Tutor({view,selected,clear,close}:Props) {
   const active = useRef<Pending|null>(null)
   const follow = useRef(true)
   const turns = history?.turns??[]
-  const id = lesson.id
   const chapter = id===2 ? [l2[entry.l2Section??0],q2,entry.l2Answers] as const
     : id===3 ? [l3[entry.l3Section??0],q3,entry.l3Answers] as const
     : id===4 ? [l4[entry.l4Section??0],q4,entry.l4Answers] as const
@@ -67,17 +78,31 @@ export default function Tutor({view,selected,clear,close}:Props) {
     : id===6 && view.tab==='assignment' && entry.torchOpen
       ? [steps[entry.torchSection??0],checks,entry.torchAnswers??{}] as const
     : id===6 ? [l6[entry.l6Section??0],q6,entry.l6Answers] as const : undefined
-  const topic = (chapter?.[0]?.label??lesson.topic)[en?0:1]
-  const sources = references(lesson,entry,chapter?.[0],chapter?.[1]??[],chapter?.[2],selected,code,turns)
-  const items = attachments(sources,enabled)
+  const topic = (item?.label??chapter?.[0]?.label??lesson.topic)[en?0:1]
+  const sources = references(lesson,entry,chapter?.[0],chapter?.[1]??[],chapter?.[2],selected,code,turns,item?.text)
+  // Only the open preview subscribes to the experiment, never the whole studio.
+  const snapshot = useSyncExternalStore(preview && enabled.concept ? material.subscribe : noUpdates,material.read)
+  const items = attachments(sources,enabled,snapshot)
   const context = items.join('\n\n')
-  const over = context.length>32000 || draft.length>4000
+  const over = (preview && context.length>32000) || draft.length>4000
   const canSend = history?.available && !pending && !over && draft.trim() && (!enabled.code || code.trim())
   const newChat = t('新建对话','New chat')
   const closeTitle = t('收起助教','Close tutor')
   const saveTitle = t('存到笔记','Save to notes')
   const languageTitle = t('回答语言','Reply language')
   const modeTitle = t('教学模式','Teaching mode')
+
+  function edit(changes:Partial<Draft>) {
+    if (!history) return
+    const next={...editor,...changes}
+    drafts.save(id,history.session,next)
+    setEditor(next)
+  }
+
+  // Consent belongs to one question and one source, even inside a single lecture.
+  useLayoutEffect(()=>{
+    setEnabled(withoutPrivate)
+  },[scope,sources.notes,sources.quiz])
 
   useEffect(()=>{
     const controller = new AbortController()
@@ -88,12 +113,20 @@ export default function Tutor({view,selected,clear,close}:Props) {
     fetch('/api/tutor?'+query,{signal:controller.signal}).then(check)
       .then(r=>r.json()).then((data:History)=>{
         if (!controller.signal.aborted) {
-          setHistory(data)
+          const session=data.session??uuid()
+          setEditor(drafts.select(id,session))
+          setHistory({...data,session})
           if (!data.available) setError('missing')
         }
       }).catch(e=>{if (!controller.signal.aborted) setError(e.message in errors?e.message:'network')})
     return ()=>controller.abort()
-  },[id,target])
+  },[id,target,drafts])
+
+  useLayoutEffect(()=>{
+    if (!pending) return
+    reportPending(id)
+    return ()=>reportPending(undefined)
+  },[id,pending,reportPending])
 
   useEffect(()=>{
     function dispose() {
@@ -109,15 +142,15 @@ export default function Tutor({view,selected,clear,close}:Props) {
 
   useEffect(()=>{
     const node = feed.current
-    if (node && follow.current) node.scrollTop = node.scrollHeight
-  },[history,pending,partial,preview])
+    if (visible && node && follow.current) node.scrollTop = node.scrollHeight
+  },[history,pending,partial,preview,visible])
 
   function switchChat(session:string) {
+    setHistory(undefined)
     setTarget({id:session})
     setEnabled(defaults)
     setPreview(false)
-    setDraft('')
-    setCode('')
+    setEditor({question:'',code:''})
     setLevel(1)
     clear()
   }
@@ -136,12 +169,25 @@ export default function Tutor({view,selected,clear,close}:Props) {
 
   async function ask() {
     if (!canSend || !history || active.current) return
+    const current = attachments(sources,enabled,material.read()).join('\n\n')
+    if (preview && context!==current) {
+      setError('changed')
+      return
+    }
+    if (current.length>32000) {
+      setPreview(true)
+      return
+    }
     const job = {request:uuid(),controller:new AbortController()}
     active.current = job
-    const session = history.session??uuid()
+    const session = history.session
     const question = draft.trim()
     const data = {lesson:id,session,request:job.request,mode,language:replyLanguage,
-      level,question,context,previous:turns.at(-1)?.request??null}
+      level,question,context:current,previous:turns.at(-1)?.request??null}
+    // Snapshot before dispatch. Retry, cancellation and network errors all
+    // require fresh opt-ins, while the editor keeps unsent text in memory.
+    setEnabled(withoutPrivate)
+    clear()
     follow.current = true
     setPreview(false)
     setPending(true)
@@ -153,14 +199,12 @@ export default function Tutor({view,selected,clear,close}:Props) {
         answer += delta
         setPartial(answer)
       })
+      if (active.current!==job) return
       const title = history.sessions.find(s=>s.session===session)?.title??question.slice(0,56)
       setHistory({...history,session,
         sessions:[{session,title,count:turns.length+1},...history.sessions.filter(s=>s.session!==session)],
         turns:[...turns,{request:job.request,question,mode,answer}]})
-      setDraft('')
-      setCode('')
-      setEnabled({...enabled,code:false,notes:false,quiz:false})
-      clear()
+      edit({question:'',code:enabled.code?'':code})
     } catch (e) {
       const reason = e instanceof Error ? e.message : ''
       setError(reason in errors ? reason : 'network')
@@ -172,6 +216,7 @@ export default function Tutor({view,selected,clear,close}:Props) {
     }
   }
 
+  const unsent = drafts.sessions(id).filter(s=>s!==history?.session && !history?.sessions.some(h=>h.session===s))
   const sessionTitle = t('本讲对话','Lecture chats')
   const hintTitle = t('提示等级','Hint level')
   const attached = (Object.keys(labels) as Source[]).filter(k=>enabled[k] && sources[k].trim())
@@ -185,9 +230,10 @@ export default function Tutor({view,selected,clear,close}:Props) {
         <select aria-label={sessionTitle} value={history?.session??''} disabled={!history || pending}
           onChange={e=>switchChat(e.target.value)}>
           {!turns.length && <option value={history?.session??''}>L{id} · {newChat}</option>}
+          {unsent.map((s,i)=><option key={s} value={s}>L{id} · {t('未发送草稿','Draft')} {i+1}</option>)}
           {history?.sessions.map(s=><option key={s.session} value={s.session}>L{id} · {s.title} ({s.count})</option>)}
         </select>
-        <button className="icon" aria-label={newChat} title={newChat} disabled={!turns.length || pending}
+        <button className="icon" aria-label={newChat} title={newChat} disabled={!history || (!turns.length && !draft && !code) || pending}
           onClick={()=>switchChat(uuid())}><Plus/></button>
       </div>
       <div className="tutor-row">
@@ -212,7 +258,7 @@ export default function Tutor({view,selected,clear,close}:Props) {
         <div className="eyebrow">CS231n / L{String(id).padStart(2,'0')}</div>
         <h3>{topic}</h3>
         <p>{t('选中正文就可以引用。试试从这个问题开始。','Select a passage to refer to it, or start with this question.')}</p>
-        <button onClick={()=>{setDraft(modes[mode][en?2:3]);input.current?.focus()}}>
+        <button onClick={()=>{edit({question:modes[mode][en?2:3]});input.current?.focus()}}>
           <Lightbulb size={16}/>{modes[mode][en?2:3]}</button>
       </div>}
       {turns.map(turn=><div className="exchange" key={turn.request}>
@@ -233,7 +279,7 @@ export default function Tutor({view,selected,clear,close}:Props) {
         {(!history || ['stale','missing','network'].includes(error)) &&
           <button onClick={()=>setTarget({id:history?.session??target.id})}>{t('重新载入','Reload')}</button>}
       </div>}
-      <button className="preview-toggle" aria-expanded={preview} disabled={pending}
+      <button className="preview-toggle" aria-expanded={preview} disabled={pending || !history}
         onClick={()=>setPreview(!preview)}>
         <SlidersHorizontal size={15}/>{t('上下文预览','Preview context')} · {items.length}
         <span>L{id} · {topic}</span><ChevronDown size={15}/>
@@ -245,27 +291,32 @@ export default function Tutor({view,selected,clear,close}:Props) {
               onChange={e=>setEnabled({...enabled,[k]:e.target.checked})}/>{labels[k][en?0:1]}
           </label>)}
         </div>
-        {enabled.code && <textarea value={code} onChange={e=>setCode(e.target.value)} aria-label={t('粘贴作业代码','Paste code')}
+        {enabled.code && <textarea value={code} onChange={e=>edit({code:e.target.value})} aria-label={t('粘贴作业代码','Paste code')}
           placeholder={t('只粘贴必要片段，请移除密钥。','Paste a snippet without secrets.')}/>}
         <p>{t('发送的学习内容','Study content to send')} · {context.length} / 32000</p>
         <pre tabIndex={0}>{context || t('无附加内容','No attachments')}{'\n\n'}{draft.trim()}</pre>
-        <p>{t('笔记、代码和答题记录仅本次附加。最近 6 轮问答可能引用其中的内容，可取消勾选「最近对话」。','Notes, code and quiz opt-ins reset after sending. The last 6 turns may quote them. Uncheck Recent chat to exclude them.')}</p>
+        <p>{t('笔记、代码、答题记录只附加一次，重试时需重新勾选。最近 6 轮问答可能引用其中的内容，可取消勾选「最近对话」。','Notes, code and quiz opt-ins reset after sending. The last 6 turns may quote them. Uncheck Recent chat to exclude them.')}</p>
       </div>}
       {!preview && !pending && attached.some(k=>!['lecture','concept'].includes(k)) &&
         <div className="tutor-chips">{attached.filter(k=>!['lecture','concept'].includes(k)).map(k=>
           <button key={k} title={sources[k].slice(0,120)} onClick={()=>k==='selection'?clear():setEnabled({...enabled,[k]:false})}>
             {labels[k][en?0:1]}<X size={12}/></button>)}</div>}
+      {!pending && history && code && !enabled.code && <div className="saved-snippet">
+        {t('代码草稿未附加','Code draft excluded')}
+        <button onClick={()=>{setPreview(true);setEnabled({...enabled,code:true})}}>{t('附加代码','Attach code')}</button>
+        <button onClick={()=>edit({code:''})}>{t('清除草稿代码','Clear code')}</button>
+      </div>}
       {!preview && enabled.code && !code.trim() && <p>{t('请展开预览粘贴代码，或取消勾选作业代码。','Open the preview to paste code or deselect it.')}</p>}
       {over && <p role="alert">{errors.length[en?0:1]}</p>}
       <div className="tutor-editor">
-        <textarea ref={input} value={draft} onChange={e=>setDraft(e.target.value)} readOnly={pending}
+        <textarea ref={input} value={draft} onChange={e=>edit({question:e.target.value})} readOnly={pending || !history}
           aria-label={t('向助教提问','Ask the tutor')} placeholder={t('输入问题，⌘ / Ctrl + Enter 发送','Ask a question · ⌘ / Ctrl + Enter')}
           onKeyDown={e=>{if ((e.ctrlKey || e.metaKey) && e.key==='Enter' && !e.nativeEvent.isComposing) {
             e.preventDefault()
             void ask()
           }}}/>
         <div className="row">
-          <small>{pending?t('收起面板会停止回答','Closing stops the reply'):t('只读 · 发送至 Codex 云端','Read-only · Codex cloud')}</small>
+          <small>{pending?t('切到笔记可继续，关闭助教会停止','Notes keep the reply running. Closing stops it.'):t('只读 · 发送至 Codex 云端','Read-only · Codex cloud')}</small>
           {pending ? <button className="secondary" disabled={stopping} onClick={stop}>
             <Square size={13}/>{t('停止','Stop')}</button> :
             <button className="primary" disabled={!canSend} onClick={ask}>{t('发送','Send')}<ArrowUp/></button>}

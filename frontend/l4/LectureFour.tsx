@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { BookOpen, Code2, FileText } from 'lucide-react'
 import { sections } from '../../content/cs231n/l4/sections'
 import python from '../../content/cs231n/l4/network.py?raw'
+import { useStudyItem } from '../StudyItem'
 import type { LessonView } from '../Reader'
 import { Parallel, Resource } from '../lessonUI'
 import { CodeCell, CodeDownloads, Guide, makeNotebook, NotebookButton, Title } from '../Chapter'
@@ -33,10 +34,12 @@ function Concepts(props: LessonView) {
 function Lab({language}:LessonView) {
   const en=language==='en'
   const [mode,setMode] = useState(0)
+  const names=[['Graph','计算图'],['Activations','激活函数'],['SGD step','更新权重']] as const
+  useStudyItem('lab',mode,names[mode])
   return <>
     <div className="lab-modes">
-      {(en?['Graph','Activations','SGD step']:['计算图','激活函数','更新权重']).map((s,i)=>
-        <button key={i} aria-pressed={mode===i} onClick={()=>setMode(i)}>{s}</button>)}
+      {names.map((name,i)=>
+        <button key={i} aria-pressed={mode===i} onClick={()=>setMode(i)}>{name[en?0:1]}</button>)}
     </div>
     {mode===0 && <Graph language={language}/>}
     {mode===1 && <>
@@ -48,7 +51,15 @@ function Lab({language}:LessonView) {
   </>
 }
 
+const tasks = [
+  {name:'Q3 · two_layer_net.ipynb',task:['Check the score shape (N, C), the initial loss, then the gradients of W2, b2, W1 and b1. Set regularization to zero first. Compare against log C only when the scores are nearly equal.',
+        '依次检查分数形状 (N, C)、初始损失和 W2、b2、W1、b1 的梯度。先关闭正则项。只有当各类别分数近乎相等时，才用 log C 估计初始损失。']},
+  {name:'Q5 · FullyConnectedNets.ipynb',task:['Add hidden layers one at a time. Check the caches in reverse order. Fit a tiny fixed training batch before tuning on the validation set.',
+        '逐层增加隐藏层，按相反顺序检查缓存。先在固定的小批样本上尝试过拟合，再用验证集调参。']},
+] as const
+
 function Practice({language}:LessonView) {
+  useStudyItem('assignment',1,['Assignment 1','编程作业 1'],tasks.flatMap(t=>[t.name,...t.task]))
   const en=language==='en'
   return <>
     <Title text={['Assignment 1 · Q3 & Q5','从两层网络到多层网络']} language={language}/>
@@ -59,18 +70,16 @@ function Practice({language}:LessonView) {
       <Resource href="https://colab.research.google.com/"><Code2/>{en?'Open Colab':'打开 Colab'}</Resource>
     </div>
     <section className="l4-board">
-      <h3>Q3 · two_layer_net.ipynb</h3>
-      <Parallel language={language} text={['Check the score shape (N, C), the initial loss, then the gradients of W2, b2, W1 and b1. Set regularization to zero first. Compare against log C only when the scores are nearly equal.',
-        '依次检查分数形状 (N, C)、初始损失和 W2、b2、W1、b1 的梯度。先关闭正则项。只有当各类别分数近乎相等时，才用 log C 估计初始损失。']}/>
+      <h3>{tasks[0].name}</h3>
+      <Parallel language={language} text={tasks[0].task}/>
       <details><summary>{en?'Hint for a gradient mismatch':'提示 · 梯度不匹配时'}</summary>
         <Parallel language={language} text={['If the discrepancy is a constant factor N, inspect the reduction. If only the first layer fails, check your ReLU mask and the cached activations.',
           '若梯度总是相差 N 倍，先检查平均操作。若只有第一层不对，检查 ReLU 掩码和前向缓存。']}/>
       </details>
     </section>
     <section className="l4-board">
-      <h3>Q5 · FullyConnectedNets.ipynb</h3>
-      <Parallel language={language} text={['Add hidden layers one at a time. Check the caches in reverse order. Fit a tiny fixed training batch before tuning on the validation set.',
-        '逐层增加隐藏层，按相反顺序检查缓存。先在固定的小批样本上尝试过拟合，再用验证集调参。']}/>
+      <h3>{tasks[1].name}</h3>
+      <Parallel language={language} text={tasks[1].task}/>
       <details><summary>{en?'Hint for regularization':'提示 · 正则项的系数'}</summary>
         <Parallel language={language} text={['Read the specified loss carefully. A penalty λ‖W‖² gives 2λW, whereas ½λ‖W‖² gives λW. Keep the loss and gradient conventions consistent.',
           '先核对题目给出的损失。λ‖W‖² 的导数是 2λW，½λ‖W‖² 的导数是 λW。损失和梯度必须采用同一约定。']}/>

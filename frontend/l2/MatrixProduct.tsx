@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useMaterial } from '../StudyItem'
 import { features, gradients, product, transpose, weights } from './model'
 
 function show(value:number) {
@@ -13,6 +14,7 @@ export function MatrixProduct({en,backward=false}:{en:boolean; backward?:boolean
   const out=product(left,right)
   const names=backward?['Xᵀ','G','dW']:['X','W','S']
   const value=out[row][col]
+  useMaterial(`${names[0]} × ${names[1]}: ${names[2]}[${row}, ${col}] = ${show(value)}`)
   return <figure className="l4-board multiply">
     <div className="matrix-row">
       {[left,right,out].map((matrix,n)=><div className="matrix-set" key={n}>

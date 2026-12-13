@@ -43,7 +43,13 @@ export interface Study {
   language: Language
   entries: Record<number, Entry>
 }
-export interface Snapshot { revision: number; state: Study }
+export interface Snapshot {
+  revision: number
+  state: Study
+  recoveredLesson?: number
+  originalEntries?: Study['entries']
+  conflictingKeys?: string[]
+}
 export type SaveStatus = 'saved' | 'saving' | 'failed' | 'conflict'
 export const initial: Study = {
   lesson: 2, tab: 'concepts', language: 'stack', entries: { 1: { watched: true }, 2: { watched: true } },
@@ -65,7 +71,10 @@ export async function loadJournal(): Promise<Snapshot> {
   if (!response.ok) throw new Error('Cannot open journal')
   const record = await response.json()
   if (record.state === null) record.state = initial
-  if (!lessons.some(l => l.id === record.state.lesson)) throw new Error('Unknown lecture')
+  if (!lessons.some(l => l.id === record.state.lesson)) {
+    if (!Number.isInteger(record.state.lesson)) throw new Error('Invalid lecture')
+    return {...record,recoveredLesson:record.state.lesson,state:{...record.state,lesson:initial.lesson}}
+  }
   return record
 }
 

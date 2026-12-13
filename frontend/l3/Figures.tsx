@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useMaterial } from '../StudyItem'
 import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react'
 import { descent, optimizers, regularized, schedule, totalSteps, trajectory, type Method, type State } from './model'
 
@@ -26,6 +27,7 @@ export function Penalty({en}:{en:boolean}) {
   const [a,setA]=useState(1)
   const [lambda,setLambda]=useState(.1)
   const {data,penalty,total}=regularized(a,lambda)
+  useMaterial(`J = data loss + λ(3a²+2)/2, a=${a}, λ=${lambda}, J=${total.toFixed(6)}`)
   return <figure className="l4-board opt-board penalty">
     <div className="row">
       <strong>{en?'Regularized objective':'带正则项的目标函数'}</strong>
@@ -75,6 +77,7 @@ export function Descent({en,mini=false}:{en:boolean;mini?:boolean}) {
   const [t,setT]=useState(mini?2:1)
   const [start,setStart]=useState(mini?0:3)
   const path=descent(rate,single,start)
+  useMaterial(`w ← w − 2η(w − target). ${single?"Alternating targets +1, −1":"Full batch, target 0"}. w₀=${start}, η=${rate}, step=${t}, w=${path[t].toFixed(5)}`)
   const full=descent(rate,false,start)
   const bound=Math.ceil(Math.max(1,...path.map(Math.abs),...full.map(Math.abs)))
   return <figure className="l4-board opt-board descent">
@@ -107,6 +110,7 @@ export function Valley({en,initial='Momentum'}:{en:boolean;initial?:Method}) {
   const path=trajectory(method,rate)
   const reference=trajectory('SGD',rate)
   const point=path[t]
+  useMaterial(`${method} vs SGD, η=${rate}, step=${t}, u=${point.u.toFixed(4)}, v=${point.v.toFixed(4)}`)
   const sx=(u:number)=>260+62*u
   const sy=(v:number)=>146-53*v
   const coords=(series:State[])=>series.slice(0,t+1).map(p=>`${sx(p.u)},${sy(p.v)}`).join(' ')
@@ -147,6 +151,7 @@ export function Schedule({en}:{en:boolean}) {
   const [warmup,setWarmup]=useState(4)
   const [peak,setPeak]=useState(.1)
   const values=Array.from({length:totalSteps},(_,i)=>schedule(i+1,warmup,peak,.01))
+  useMaterial(`Warmup + cosine, warmup=${warmup}, peak=${peak}, step=${t}/${totalSteps}, η=${values[t-1].toFixed(5)}`)
   return <figure className="l4-board opt-board schedule">
     <div className="row">
       <strong>{en?'Linear warmup + cosine':'线性预热与余弦衰减'}</strong>

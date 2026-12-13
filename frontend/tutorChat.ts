@@ -25,8 +25,12 @@ export const labels = {
 export type Source = keyof typeof labels
 export const defaults = {lecture:true,concept:true,selection:true,history:true,notes:false,code:false,quiz:false}
 
+export function withoutPrivate(enabled:Record<Source,boolean>) {
+  return {...enabled,notes:false,code:false,quiz:false}
+}
+
 export function references(lesson:Lesson, entry:Entry, section:ChapterSection|undefined, questions:Question[],
-                           answers:Entry['l2Answers'], selection:string, code:string, turns:Turn[]) {
+                           answers:Entry['l2Answers'], selection:string, code:string, turns:Turn[], activeText?:string) {
   const quiz = answers ? questions.flatMap((q,i)=>answers[i]===undefined ? [] :
     [q.ask[0]+'\nMy answer: '+q.options[answers[i]]]).join('\n') :
     entry.answer===undefined ? '' : lesson.quiz.ask[0]+'\nMy answer: '+lesson.quiz.choices[entry.answer]
@@ -38,14 +42,15 @@ export function references(lesson:Lesson, entry:Entry, section:ChapterSection|un
   }
   return {
     lecture: [`CS231n L${lesson.id} · ${lesson.title.join(' / ')}`, ...lesson.lead, ...lesson.task].join('\n'),
-    concept: section ? [...section.heading, ...section.intro,
+    concept: activeText ?? (section ? [...section.heading, ...section.intro,
       ...section.blocks.flatMap(b=>[b.math,...b.text]).filter(Boolean),...section.tip].join('\n')
-      : [...lesson.topic, lesson.formula, ...lesson.example].join('\n'),
+      : [...lesson.topic, lesson.formula, ...lesson.example].join('\n')),
     selection, history:recent.join('\n\n'), notes:entry.note??'', code, quiz,
   }
 }
 
-export function attachments(sources:Record<Source,string>, enabled:Record<Source,boolean>) {
+export function attachments(sources:Record<Source,string>, enabled:Record<Source,boolean>, material='') {
+  if (material && enabled.concept) sources={...sources,concept:sources.concept+'\n'+material}
   return (Object.keys(labels) as Source[]).filter(k=>enabled[k] && sources[k].trim())
     .map(k=>`[${labels[k][0]}]\n${sources[k]}`)
 }

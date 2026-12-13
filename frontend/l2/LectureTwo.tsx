@@ -8,6 +8,7 @@ import { CodeCell, CodeDownloads, Guide, makeNotebook, NotebookButton, Title } f
 import { Review, Test } from '../ChapterPractice'
 import { Classifier } from '../Classifier'
 import { Formula, Parallel, Resource } from '../lessonUI'
+import { useStudyItem } from '../StudyItem'
 import type { LessonView } from '../Reader'
 import { Neighbors, Scores } from './Figures'
 import { MatrixProduct } from './MatrixProduct'
@@ -54,10 +55,12 @@ const prompts:Pair[] = [
 function Lab({language}:LessonView) {
   const en=language==='en'
   const [mode,setMode]=useState(0)
+  const names=[['k-NN','近邻投票'],['Linear','线性边界'],['Softmax','Softmax'],['Loss & grad','损失与梯度']] as const
+  useStudyItem('lab',mode,names[mode],prompts[mode])
   return <>
     <div className="lab-modes">
-      {(en?['k-NN','Linear','Softmax','Loss & grad']:['近邻投票','线性边界','Softmax','损失与梯度']).map((s,i)=>
-        <button key={i} aria-pressed={mode===i} onClick={()=>setMode(i)}>{s}</button>)}
+      {names.map((name,i)=>
+        <button key={i} aria-pressed={mode===i} onClick={()=>setMode(i)}>{name[en?0:1]}</button>)}
     </div>
     {mode===0 && <Neighbors en={en}/>}
     {mode===1 && <Classifier english={en} details/>}
@@ -69,7 +72,15 @@ function Lab({language}:LessonView) {
   </>
 }
 
+const tasks = [
+  {name:'Q1 · knn.ipynb',task:['Start with a tiny slice. Compare loop-based distances with a matrix calculation. Check that rows correspond to queries and columns to training samples. Use validation folds to choose k.',
+        '先取一小批数据，对比循环与矩阵计算的距离。每行应对应一个查询，每列对应一个训练样本。用验证折选择 k。']},
+  {name:'Q2 · softmax.ipynb',task:['First disable regularization. Compare the loop and vectorized losses and gradients on the same data. Verify row sums, check a central difference, then restore the penalty using the coefficient in your starter code.',
+        '先关掉正则项。在同一批数据上比较循环版和向量化版的损失、梯度。检查概率与分数梯度的行和，做一次中心差分，再按作业代码中的系数恢复正则项。']},
+] as const
+
 function Practice({language}:LessonView) {
+  useStudyItem('assignment',1,['Assignment 1','编程作业 1'],tasks.flatMap(t=>[t.name,...t.task]))
   const en=language==='en'
   return <>
     <Title text={['Assignment 1 · k-NN & Softmax','先练向量化，再手写分类器']} language={language}/>
@@ -81,9 +92,8 @@ function Practice({language}:LessonView) {
     </div>
     <div className="row metrics"><span>loss ≈ 0.907606</span><span>dW[1, 0] ≈ −0.212395</span></div>
     <section className="l4-board">
-      <h3>Q1 · knn.ipynb · {en?'Selected practice':'选做向量化部分'}</h3>
-      <Parallel language={language} text={['Start with a tiny slice. Compare loop-based distances with a matrix calculation. Check that rows correspond to queries and columns to training samples. Use validation folds to choose k.',
-        '先取一小批数据，对比循环与矩阵计算的距离。每行应对应一个查询，每列对应一个训练样本。用验证折选择 k。']}/>
+      <h3>{tasks[0].name} · {en?'Selected practice':'选做向量化部分'}</h3>
+      <Parallel language={language} text={tasks[0].task}/>
       <details><summary>{en?'Hint · Pairwise distances':'提示 · 如何减少中间数组'}</summary>
         <Formula expression={String.raw`\|x-z\|_2^2=\|x\|^2+\|z\|^2-2x^\mathsf{T}z`}/>
         <Parallel language={language} text={['Use two norm vectors and a matrix product to avoid a queries × training × features array. Inspect small negative squared distances for roundoff before taking a square root.',
@@ -91,9 +101,8 @@ function Practice({language}:LessonView) {
       </details>
     </section>
     <section className="l4-board">
-      <h3>Q2 · softmax.ipynb · {en?'Core exercise':'重点练习'}</h3>
-      <Parallel language={language} text={['First disable regularization. Compare the loop and vectorized losses and gradients on the same data. Verify row sums, check a central difference, then restore the penalty using the coefficient in your starter code.',
-        '先关掉正则项。在同一批数据上比较循环版和向量化版的损失、梯度。检查概率与分数梯度的行和，做一次中心差分，再按作业代码中的系数恢复正则项。']}/>
+      <h3>{tasks[1].name} · {en?'Core exercise':'重点练习'}</h3>
+      <Parallel language={language} text={tasks[1].task}/>
       <details><summary>{en?'Hint · Loss is infinite':'提示 · 损失变成无穷大'}</summary>
         <Parallel language={language} text={['Subtract a per-row maximum and work in log space. Offset different rows by +1000 and −1000. Both their losses and gradients should stay unchanged.',
           '逐行减最大值，在对数空间计算。给不同行分别加 1000 和减 1000，损失和梯度都应保持不变。']}/>

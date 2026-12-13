@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { lessons } from '../content/cs231n/lessons.ts'
 import { questions } from '../content/cs231n/l3/practice.ts'
 import { sections } from '../content/cs231n/l3/sections.ts'
-import { attachments, defaults, modes, references, stream } from '../frontend/tutorChat.ts'
+import { TutorDrafts } from '../frontend/tutorDrafts.ts'
+import { attachments, defaults, modes, references, stream, withoutPrivate } from '../frontend/tutorChat.ts'
 
 const l3 = lessons.find(l=>l.id===3)
 test('the preview includes the current section and excludes notes, code and attempts by default',()=>{
@@ -34,6 +35,47 @@ test('basic lessons, empty fields and limited opt-out conversation history',()=>
   assert.doesNotMatch(refs.history,/q2/)
   assert.doesNotMatch(attachments(refs,{...defaults,history:false}).join(''),/reply8/)
   assert.equal(references(lesson,{},undefined,[],undefined,'','',[{question:'hi',answer:'x'.repeat(17000)}]).history,'')
+})
+
+test('private grants are consumed independently of the request outcome',()=>{
+  const grants={...defaults,history:false,notes:true,code:true,quiz:true}
+  const refs=references(l3,{note:'test note'},sections[0],questions,{0:2},'','pasted code',[])
+  const payload=attachments(refs,grants).join('\n')
+  const next=withoutPrivate(grants)
+  assert.match(payload,/test note/)
+  assert.match(payload,/pasted code/)
+  assert.match(payload,/My answer/)
+  assert.doesNotMatch(attachments(refs,next).join('\n'),/test note|pasted code|My answer/)
+  assert.equal(next.history,false)
+  assert.equal(next.concept,true)
+})
+
+test('a visible exercise replaces the last concept without exposing answers',()=>{
+  const entry={l3Section:4,l3Answers:{1:0}}
+  const active='Question 2\n'+questions[1].ask.join('\n')
+  const refs=references(l3,entry,sections[4],questions,entry.l3Answers,'','',[],active)
+  assert.equal(refs.concept,active)
+  assert.doesNotMatch(attachments(refs,defaults).join('\n'),/My answer/)
+  assert.ok(!refs.concept.includes(questions[1].why[0]))
+  assert.deepEqual(attachments(refs,{...defaults,concept:false}),['[Lecture]\n'+refs.lecture])
+})
+
+test('drafts are separated by lecture, session and page lifetime',()=>{
+  const drafts=new TutorDrafts()
+  const blank={question:'',code:''}
+  assert.deepEqual(drafts.select(2,'saved'),blank)
+  const first={question:'explain',code:'x = 1'}
+  drafts.save(2,'saved',first)
+  assert.deepEqual(drafts.select(2,'new'),blank)
+  drafts.save(2,'new',{question:'another',code:''})
+  assert.deepEqual(drafts.select(3,'saved'),blank)
+  assert.equal(drafts.selected(2),'new')
+  assert.deepEqual(drafts.sessions(2),['saved','new'])
+  assert.deepEqual(drafts.select(2,'saved'),first)
+  drafts.save(2,'saved',blank)
+  assert.deepEqual(drafts.sessions(2),['new'])
+  assert.deepEqual(drafts.select(2,'saved'),blank)
+  assert.deepEqual(new TutorDrafts().select(2,'new'),blank)
 })
 
 function response(lines) {
