@@ -26,19 +26,18 @@ const LectureThree = lazy(() => import('./l3/LectureThree'))
 const LectureFour = lazy(() => import('./l4/LectureFour'))
 
 function Lecture({lesson, language}: LessonView) {
-  const [playing, setPlaying] = useState(false)
   const en = language === 'en'
   const video = `https://www.youtube.com/watch?v=${lesson.video}`
   const slides = `https://cs231n.stanford.edu/slides/2025/lecture_${lesson.id}`
   return <>
-    {playing ? <iframe className="movie" title={lesson.title[0]} src={`https://www.youtube-nocookie.com/embed/${lesson.video}?autoplay=1`} allow="autoplay; fullscreen; picture-in-picture"/>
-      : <button className="movie cover" onClick={() => setPlaying(true)}>
-        <CirclePlay size={54} strokeWidth={1.45}/>
-        <strong>{en?'Play lecture':'播放课程视频'}</strong>
-        <span>Stanford Online · Spring 2025 · YouTube</span>
-      </button>}
+    <div className="lecture-video">
+      <Resource href={video}>
+        <CirclePlay/>
+        <span><strong>{en?'Watch on YouTube':'在 YouTube 观看'}</strong>Stanford Online · Spring 2025</span>
+        <small>{en?'Opens in a new tab':'在新标签页打开'}</small>
+      </Resource>
+    </div>
     <div className="resources">
-      <Resource href={video}><Video/>{en?'Open on YouTube':'在 YouTube 观看'}</Resource>
       <Resource href={`${slides}${lesson.id===1?'_part_1':''}.pdf`}><FileText/>Slides {lesson.id===1?'I':''}</Resource>
       {lesson.id===1 && <Resource href={slides+'_part_2.pdf'}><FileText/>Slides II</Resource>}
       <Resource href="https://cs231n.stanford.edu/2025/schedule.html"><BookOpen/>{en?'Course schedule':'课程表与阅读材料'}</Resource>

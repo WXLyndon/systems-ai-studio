@@ -176,15 +176,17 @@ h1 { font-size:clamp(27px,4.5cqw,38px); font-weight:670; letter-spacing:-.036em;
 .note-meta svg { color:var(--mint) }
 
 /* Activities */
-.movie { display:flex; width:100%; aspect-ratio:16/9; border-radius:12px; border:1px solid var(--border) }
-.cover { gap:13px; flex-direction:column; background:radial-gradient(ellipse at center,#35241e 0,#16181f 67%); color:var(--accent); font-size:17px }
-.cover:hover { border-color:var(--accent) }
-.cover span { color:var(--muted); font-size:13px }
 .resources { display:grid; grid-template-columns:repeat(auto-fit,minmax(194px,1fr)); gap:10px; margin:20px 0 30px }
 .resource { padding:15px; color:var(--copy); font-size:13px; display:flex; align-items:center; gap:10px; background:var(--panel); border:1px solid var(--border); border-radius:9px }
 .resource:hover { border-color:var(--accent) }
 .resource svg:first-child { width:18px; color:var(--accent) }
 .resource svg:last-child { color:var(--dim); margin-left:auto }
+.lecture-video .resource { padding:18px; gap:14px; background:linear-gradient(105deg,#30211d,var(--panel)); border-color:#644030; color:var(--muted) }
+.lecture-video .resource:hover { border-color:var(--accent) }
+.lecture-video .resource svg:first-child { width:36px; height:36px }
+.lecture-video strong { display:block; color:var(--text); font-size:17px; margin-bottom:3px }
+.lecture-video small { margin-left:auto; font-size:12px }
+.lecture-video .resource svg:last-child { margin-left:0; color:var(--accent) }
 .guide { color:var(--muted); font-size:13px }
 .simulation,.explanation { background:var(--panel); padding:23px; margin:20px 0; border:1px solid var(--border); border-radius:12px }
 .simulation .row { font:15px var(--mono); color:var(--mint) }
@@ -247,6 +249,9 @@ h1 { font-size:clamp(27px,4.5cqw,38px); font-weight:670; letter-spacing:-.036em;
 }
 @container (max-width:540px) {
   article { padding:18px 17px 40px }
+  .lecture-video .resource { padding:14px; gap:10px; font-size:12px }
+  .lecture-video small { display:none }
+  .lecture-video .resource svg:last-child { margin-left:auto }
   .classifier { grid-template-columns:1fr; margin-bottom:22px }
   .plane { height:auto; min-height:0; aspect-ratio:440/240 }
   .classifier figcaption { display:grid; grid-template-columns:repeat(3,1fr); gap:10px 14px; border:none; border-top:1px solid var(--border) }
