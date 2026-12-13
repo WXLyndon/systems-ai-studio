@@ -70,14 +70,14 @@ function App({start}: {start: Snapshot}) {
   useEffect(()=>{
     scroll.current?.scrollTo(0,0)
     document.querySelector('.tabs [aria-current]')?.scrollIntoView({block:'nearest',inline:'nearest'})
-  }, [id,tab])
+  }, [id,tab,entry.torchOpen])
   useEffect(()=>{
     document.querySelector('.catalog [aria-current]')?.scrollIntoView({block:'nearest'})
-  }, [id, drawer, panes.left])
+  }, [id, drawer, panes.left,entry.torchOpen,tab])
 
   useEffect(()=>{
     setPassage('')
-  },[id,tab,entry.l2Section,entry.l3Section,entry.l4Section])
+  },[id,tab,entry.l2Section,entry.l3Section,entry.l4Section,entry.l5Section,entry.l6Section,entry.torchOpen,entry.torchSection])
   useEffect(()=>{
     if (!tutorVisible) setPassage('')
   },[tutorVisible])
@@ -103,8 +103,11 @@ function App({start}: {start: Snapshot}) {
     if (overlay) setDrawer(open?side:undefined)
     else setPanes({...panes,[side]:open})
   }
-  function select(n:number) {
-    save({...study,lesson:n})
+  function select(n:number, workshop=false) {
+    const openWorkshop = n===6 && workshop
+    const updated = n===6 && (openWorkshop || entries[6]?.torchOpen)
+      ? {...entries,6:{...entries[6],torchOpen:openWorkshop}} : entries
+    save({...study,lesson:n,tab:openWorkshop?'assignment':tab,entries:updated})
     setDrawer(undefined)
   }
   function go(t:Tab) {

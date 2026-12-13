@@ -1,0 +1,56 @@
+.cnn .l4-index button,.cnn .lab-modes button,.cnn .number-strip button { white-space:normal; overflow-wrap:anywhere }
+.cnn .l4-section h2 { margin-top:9px }
+.cnn .code-cell button { flex-shrink:0 }
+.cnn-demo { overflow-wrap:anywhere }
+.cnn-demo .row { flex-wrap:wrap; margin-bottom:12px }
+.cnn-demo .row h3 { margin:0 }
+.cnn-demo .l4-switch { flex-wrap:wrap; max-width:100% }
+.cnn-demo .pair { margin-top:15px }
+.cnn-controls,.cnn-nav,.cnn-readout { display:flex; align-items:center; flex-wrap:wrap; gap:10px; color:var(--muted); margin:14px 0; font-size:13px }
+.cnn-nav { justify-content:center; gap:15px; font:13px var(--mono) }
+.cnn-nav button { border:1px solid #373e4e; color:var(--copy) }
+.cnn-readout { background:#10141b; border:1px solid var(--border); border-radius:9px; font:13px/1.6 var(--mono); padding:12px 15px; gap:3px 20px; justify-content:space-between }
+.cnn-readout b { color:var(--mint); font-weight:500 }
+.cnn-matrices { display:flex; justify-content:center; gap:clamp(12px,3cqw,25px); margin:18px auto }
+.cnn-grid { flex:1; min-width:0; max-width:160px; color:var(--muted); text-align:center; font-size:12px }
+.convolution .cnn-grid:first-child { flex:1.5; max-width:230px }
+.convolution .cnn-grid:nth-child(2) { max-width:116px }
+.cnn-demo>.cnn-grid { max-width:300px; margin:14px auto }
+.cnn-tiles { display:grid; margin-top:8px; gap:3px; font:13px var(--mono); color:var(--text) }
+.cnn-tiles>* { display:grid; place-items:center; aspect-ratio:1; min-width:0; border-radius:5px; border:1px solid #343e47 }
+.cnn-tiles button:hover,.cnn-tiles button[aria-pressed=true],.cnn-tiles .lit { color:#ffc097; border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent) }
+.cnn-range,.cnn-bar { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:12px; align-items:center; color:var(--copy); font-size:13px; margin:17px 0 }
+.cnn-range input { width:100%; accent-color:var(--accent); cursor:pointer }
+.cnn-range b,.cnn-bar b { font:13px var(--mono); text-align:right; min-width:4ch; color:var(--mint) }
+.cnn-fields { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin:23px 0; text-align:center; color:var(--copy); font:13px/1.8 var(--mono) }
+.cnn-fields>div>div { display:grid; place-items:center; margin:6px auto; aspect-ratio:1; max-width:150px; background-color:#0e141b; background-image:linear-gradient(#25303a 1px,transparent 1px),linear-gradient(90deg,#25303a 1px,transparent 1px); background-size:6.25% 6.25%; border:1px solid #303e49 }
+.cnn-fields i { aspect-ratio:1; border:1px solid var(--accent); background:#f5743d77 }
+.cnn-fields b { display:block; color:var(--accent) }
+.cnn-fields small { color:var(--muted); font:inherit }
+.cnn-bar { grid-template-columns:110px minmax(0,1fr) 7ch; font:12px var(--mono) }
+.cnn-bar div { height:9px; border-radius:8px; background:#252f3e }
+.cnn-bar i { display:block; height:100%; background:var(--accent); border-radius:8px }
+.cnn-bar+.cnn-bar i { background:var(--mint) }
+.skip-svg text { text-anchor:middle; font:14px var(--mono) }
+.skip-svg text:not([fill]) { fill:var(--text) }
+.workshop-switch { margin-bottom:22px }
+.torch-steps { scroll-margin-top:15px }
+.torch-steps .number-strip { grid-template-columns:repeat(5,minmax(0,1fr)) }
+.torch-steps .number-strip button { font-size:12px; line-height:1.5; font-family:inherit; padding:8px 2px }
+.cnn .answers button { overflow-wrap:anywhere }
+.cnn .answers .correct:hover { color:var(--mint); border-color:var(--mint) }
+@container (max-width:570px) {
+  .cnn-matrices { flex-wrap:wrap }
+  .convolution .cnn-grid:first-child { flex:1 1 100%; max-width:100% }
+  .convolution .cnn-grid:first-child .cnn-tiles { max-width:208px; margin-inline:auto }
+  .cnn-matrices .cnn-grid { flex:1 1 40%; max-width:148px }
+  .cnn-matrices .cnn-grid:nth-child(3):last-child { max-width:142px }
+  .cnn-tiles { font-size:12px }
+  .cnn-tiles>* { border-radius:4px }
+  .cnn-fields { font-size:11px; gap:6px }
+  .cnn-bar { gap:6px }
+  .torch-steps .number-strip { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  .cnn .code-cell .row { padding:10px; font-size:12px; flex-wrap:wrap }
+  .cnn-readout { font-size:12px }
+  .cnn .workshop-switch { flex-wrap:wrap; max-width:100% }
+}

@@ -95,6 +95,8 @@ main,.panel { flex-direction:column }
 .outline-item[aria-current] { background:#32221f; border-color:#693e2b; color:#ffa476; font-weight:550 }
 .number { font:12px var(--mono); color:var(--dim); width:18px; display:flex; justify-content:center }
 .outline-item[aria-current] .number { color:var(--accent) }
+.workshop-link small { color:var(--mint); font:11px var(--mono) }
+.workshop-link svg { color:var(--accent) }
 .mastered,.watched { color:var(--mint) }
 .empty { display:grid; justify-content:center; gap:12px; padding:22px; color:var(--muted) }
 
@@ -178,7 +180,9 @@ h1 { font-size:clamp(27px,4.5cqw,38px); font-weight:670; letter-spacing:-.036em;
 /* Activities */
 .resources { display:grid; grid-template-columns:repeat(auto-fit,minmax(194px,1fr)); gap:10px; margin:20px 0 30px }
 .resource { padding:15px; color:var(--copy); font-size:13px; display:flex; align-items:center; gap:10px; background:var(--panel); border:1px solid var(--border); border-radius:9px }
-.resource:hover { border-color:var(--accent) }
+.lecture-links .resource:first-child { border-color:#356755; color:var(--mint) }
+.lecture-links .resource:first-child svg:first-child { color:var(--mint) }
+.resource:hover,.lecture-links .resource:first-child:hover { border-color:var(--accent) }
 .resource svg:first-child { width:18px; color:var(--accent) }
 .resource svg:last-child { color:var(--dim); margin-left:auto }
 .lecture-video .resource { padding:18px; gap:14px; background:linear-gradient(105deg,#30211d,var(--panel)); border-color:#644030; color:var(--muted) }

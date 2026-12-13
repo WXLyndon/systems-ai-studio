@@ -3,6 +3,8 @@ import { lessons, type Lesson } from '../content/cs231n/lessons'
 import { questions as l2Questions } from '../content/cs231n/l2/practice'
 import { questions as l3Questions } from '../content/cs231n/l3/practice'
 import { questions as l4Questions } from '../content/cs231n/l4/practice'
+import { questions as q5 } from '../content/cs231n/l5/practice'
+import { questions as q6 } from '../content/cs231n/l6/practice'
 
 export type Language = 'en' | 'zh' | 'stack' | 'split'
 export type Tab = 'lecture' | 'concepts' | 'visualizer' | 'assignment' | 'quiz' | 'review'
@@ -24,6 +26,16 @@ export interface Entry {
   l4Section?: number
   l4Answers?: Record<number, number>
   l4Known?: number[]
+  l5Section?: number
+  l5Answers?: Record<number, number>
+  l5Known?: number[]
+  l6Section?: number
+  l6Answers?: Record<number, number>
+  l6Known?: number[]
+  torchOpen?: boolean
+  torchSection?: number
+  torchKnown?: number[]
+  torchAnswers?: Record<number, number>
 }
 export interface Study {
   lesson: number
@@ -39,7 +51,9 @@ export const initial: Study = {
 export function completed(entry: Entry, lesson: Lesson) {
   const chapter = lesson.id===2 ? {answers:entry.l2Answers, questions:l2Questions}
     : lesson.id===3 ? {answers:entry.l3Answers, questions:l3Questions}
-    : lesson.id===4 ? {answers:entry.l4Answers, questions:l4Questions} : undefined
+    : lesson.id===4 ? {answers:entry.l4Answers, questions:l4Questions}
+    : lesson.id===5 ? {answers:entry.l5Answers, questions:q5}
+    : lesson.id===6 ? {answers:entry.l6Answers, questions:q6} : undefined
   const passed = chapter?.answers
     ? chapter.questions.every((q,i)=>chapter.answers?.[i] === q.correct)
     : entry.answer === lesson.quiz.correct

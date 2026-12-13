@@ -1,0 +1,206 @@
+import { useState } from 'react'
+import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react'
+import type { Language } from '../journal'
+import { Parallel } from '../lessonUI'
+import { convolve, costs, field, initial, kernels, normalization, pool, residual } from './model'
+import './vision.css'
+
+type Props = {language:Language}
+type Matrix = number[][]
+const fmt = (n:number)=>String(+n.toFixed(3))
+
+function Choices({options,value,pick}:{options:string[];value:number;pick:(i:number)=>void}) {
+  return <div className="l4-switch">{options.map((s,i)=><button key={i} aria-pressed={value===i}
+    onClick={()=>pick(i)}>{s}</button>)}</div>
+}
+
+function Grid({label,values,mark,select}:{label:string;values:Matrix;mark?:(i:number,j:number)=>boolean;select?:(i:number,j:number)=>void}) {
+  const max = Math.max(1,...values.flat().map(Math.abs))
+  return <div className="cnn-grid">
+    <div>{label}</div>
+    <div className="cnn-tiles" style={{gridTemplateColumns:`repeat(${values[0].length},1fr)`}}>
+      {values.flatMap((row,i)=>row.map((v,j)=>{
+        const style = {backgroundColor:`rgba(${v<0?'255,123,90':'72,211,177'},${0.03+Math.abs(v)/max*0.3})`}
+        const lit = mark?.(i,j)
+        const key = i+'-'+j
+        return select ? <button key={key} style={style} aria-pressed={lit} aria-label={`${label} [${i}, ${j}] = ${v}`}
+          onClick={()=>select(i,j)}>{fmt(v)}</button>
+          : <span key={key} style={style} className={lit?'lit':''}>{fmt(v)}</span>
+      }))}
+    </div>
+  </div>
+}
+
+function Range({label,value,min,max,step=1,set}:{label:string;value:number;min:number;max:number;step?:number;set:(n:number)=>void}) {
+  return <label className="cnn-range">{label}<input type="range" aria-label={label}
+    value={value} min={min} max={max} step={step} onChange={e=>set(e.target.valueAsNumber)}/><b>{value}</b></label>
+}
+
+function WindowLab({language}:Props) {
+  const en=language==='en'
+  const [filter,setFilter]=useState(0)
+  const [stride,setStride]=useState(1)
+  const [pad,setPad]=useState(0)
+  const [position,setPosition]=useState(0)
+  const kernel = kernels[filter]
+  const {input,output,side,terms} = convolve(kernel,stride,pad)
+  const row=Math.floor(position/side), col=position%side
+  const dx=col*stride, dy=row*stride
+  const pieces = terms(row,col)
+  const dot = pieces.map(v=>v<0?'('+v+')':String(v)).join(' + ')
+  const prev=en?'Previous window':'上一个窗口',next=en?'Next window':'下一个窗口'
+  return <section className="l4-board cnn-demo">
+    <div className="row"><h3>{en?'Sliding window':'滑动窗口'}</h3>
+      <Choices options={en?['Edge','Reverse','Center']:['边缘','反向','中心']} value={filter} pick={setFilter}/></div>
+    <div className="cnn-controls">
+      <Choices options={['S = 1','S = 2']} value={stride-1} pick={n=>{setStride(n+1);setPosition(0)}}/>
+      <Choices options={['P = 0','P = 1']} value={pad} pick={n=>{setPad(n);setPosition(0)}}/>
+    </div>
+    <div className="cnn-matrices convolution">
+      <Grid label={en?'Input + padding':'含填充的输入'} values={input} mark={(i,j)=>i>=dy&&i<dy+3&&j>=dx&&j<dx+3}/>
+      <Grid label={en?'Kernel':'卷积核'} values={kernel}/>
+      <Grid label={en?'Output':'输出'} values={output} mark={(i,j)=>i===row&&j===col} select={(i,j)=>setPosition(i*side+j)}/>
+    </div>
+    <div className="cnn-readout" aria-live="polite"><b>Y[{row}, {col}] = {output[row][col]}</b><span>{dot}</span></div>
+    <div className="cnn-nav">
+      <button className="icon" aria-label={prev} onClick={()=>setPosition(position-1)} disabled={!position}><ChevronLeft/></button>
+      <span>{position+1} / {side*side} · {side} × {side}</span>
+      <button className="icon" aria-label={next} onClick={()=>setPosition(position+1)} disabled={position===side*side-1}><ChevronRight/></button>
+    </div>
+    <Parallel language={language} text={['Select any output or use the arrows. The orange outline tracks the input patch. Products are listed in row order. Try S = 2 and P = 1 together.',
+      '点选任意输出，或按两侧箭头。橙框标出对应的输入窗口，乘积按行排列。试试同时设置 S = 2、P = 1。']}/>
+  </section>
+}
+
+function PoolLab({language}:Props) {
+  const en=language==='en'
+  const [mode,setMode]=useState(0)
+  const [center,setCenter]=useState(0)
+  const [show,reveal]=useState(false)
+  const {input,output,gradient}=pool(mode===0,center===0)
+  return <section className="l4-board cnn-demo">
+    <h3>{en?'Overlapping pools':'重叠池化'} · K = 2, S = 1</h3>
+    <div className="cnn-controls">
+      <Choices options={['Max','Mean']} value={mode} pick={setMode}/>
+      <Choices options={['x₁₁ = 9','x₁₁ = 0']} value={center} pick={setCenter}/>
+    </div>
+    <div className="cnn-matrices">
+      <Grid label="X" values={input} mark={(i,j)=>i===1&&j===1}/>
+      <Grid label="Y" values={output}/>
+      {show && <Grid label="∂L / ∂X" values={gradient} mark={(i,j)=>gradient[i][j]>0}/>}
+    </div>
+    <Parallel language={language} text={['Sum the four outputs. Predict the gradient at the center, then reveal it and switch the pooling rule.',
+      '把四个输出加起来作为损失。先预测中心梯度，再揭晓并切换池化规则。']}/>
+    <button className="secondary reveal" aria-expanded={show} onClick={()=>reveal(!show)}>
+      {show?(en?'Hide gradients':'隐藏梯度'):(en?'Reveal gradients':'查看梯度')}</button>
+    {show && <div className="cnn-readout"><b>∂L / ∂x₁₁ = {gradient[1][1]}</b><span>Σ ∂L / ∂X = {gradient.flat().reduce((a,b)=>a+b,0)}</span></div>}
+  </section>
+}
+
+function FieldLab({language}:Props) {
+  const en=language==='en'
+  const [late,setLate]=useState(0)
+  const [d,setD]=useState(1)
+  const layers=field(!!late,d)
+  return <section className="l4-board cnn-demo">
+    <h3>{en?'Receptive field':'感受野'} · 32 × 32</h3>
+    <Choices options={en?['Pool between','Pool last']:['中间池化','末尾池化']} value={late} pick={setLate}/>
+    <Range label={en?'Conv 2 dilation':'第二层膨胀率'} value={d} min={1} max={3} set={setD}/>
+    <div className="cnn-fields">{layers.map(v=><div key={v.name+v.span}>
+      <strong>{v.name}</strong><div><i style={{width:v.span/32*100+'%'}}/></div>
+      <b>r = {v.span} · j = {v.jump}</b><small>{v.side} × {v.side}</small>
+    </div>)}</div>
+    <Parallel language={language} text={['The orange square shows the theoretical span r on the original image. j is the center spacing. Compare the last layer while holding its output size fixed. Dilation leaves holes between taps.',
+      '橙色方块表示在原图上的理论跨度 r，j 是相邻中心的间距。比较相同输出尺寸下最后一层的跨度。膨胀卷积的采样点之间留有空隙。']}/>
+  </section>
+}
+
+function CostLab({language}:Props) {
+  const en=language==='en'
+  const [width,setWidth]=useState(16)
+  const [side,setSide]=useState(32)
+  const {plain,compressed,ratio,macs}=costs(width,side)
+  return <section className="l4-board cnn-demo">
+    <h3>{en?'Channel bottleneck':'通道瓶颈'} · 64 → {width} → 64</h3>
+    <Range label={en?'Width':'瓶颈宽度'} value={width} min={8} max={64} step={8} set={setWidth}/>
+    <Range label={en?'Map side':'特征图边长'} value={side} min={8} max={64} step={8} set={setSide}/>
+    {[plain,compressed].map((n,i)=><div className="cnn-bar" key={i}>
+      <span>{i?'1×1 → 3×3 → 1×1':'3×3'}</span>
+      <div><i style={{width:(n/Math.max(plain,compressed)*100)+'%'}}/></div>
+      <b>{n.toLocaleString('en-US')}</b></div>)}
+    <div className="cnn-readout"><b>{fmt(100*ratio)}% {en?'of baseline weights':'基准权重比例'}</b>
+      <span>{macs.toLocaleString('en-US')} MACs</span></div>
+    <Parallel language={language} text={['Count convolution weights without bias. Double the map side at fixed width and compare the weight bars with the MAC count for one example.',
+      '这里只统计卷积权重，忽略偏置。固定通道宽度，把特征图边长翻倍，比较权重条和单样本的乘加次数。']}/>
+  </section>
+}
+
+function NormLab({language}:Props) {
+  const en=language==='en'
+  const [mode,setMode]=useState(0)
+  const [shift,setShift]=useState(0)
+  const [running,setRunning]=useState(initial)
+  const [count,setCount]=useState(0)
+  const {input,used,normalized,next}=normalization(shift,(['BN','LN','eval'] as const)[mode],running)
+  return <section className="l4-board cnn-demo">
+    <h3>{en?'Which values affect A₀?':'哪些数会影响 A₀？'} · NCHW (2,2,1,2)</h3>
+    <Choices options={['BN train','LN','BN eval']} value={mode} pick={setMode}/>
+    <Range label={en?'Shift B':'样本 B 偏移'} value={shift} min={-4} max={8} set={setShift}/>
+    <Grid label="A / B · C₀ | C₁" values={input} mark={(i,j)=>mode===0?j<2:mode===1?i===0:false}/>
+    <div className="cnn-readout" aria-live="polite">
+      <b>y(A₀) = {fmt(normalized)}</b><span>μ = {fmt(used.mean)} · v = {fmt(used.variance)}</span>
+    </div>
+    <div className="cnn-controls">
+      <button className="secondary" disabled={mode!==0} onClick={()=>{setRunning(next);setCount(count+1)}}>{en?'Update BN once':'更新一次 BN'}</button>
+      <button className="icon" aria-label={en?'Reset statistics':'重置统计量'} onClick={()=>{setCount(0);setRunning(initial)}}><RotateCcw/></button>
+      <span>#{count} · μᵣ {fmt(running.mean)} · vᵣ {fmt(running.variance)}</span>
+    </div>
+    <Parallel language={language} text={['Rows are samples. Each channel occupies two columns. Orange cells supply the current statistics. Only the update button writes BN buffers (momentum 0.1). Try updating once, then switch to eval. γ = 1, β = 0, ε = 10⁻⁵.',
+      '每行一个样本，每两列一个通道。橙框表示参与本次统计的值。点击更新才写入 BN 缓冲区（momentum 为 0.1）。先更新一次再切到 eval。γ = 1、β = 0、ε = 10⁻⁵。']}/>
+  </section>
+}
+
+function SkipLab({language}:Props) {
+  const en=language==='en'
+  const [x,setX]=useState(2)
+  const [slope,setSlope]=useState(-0.3)
+  const [gate,setGate]=useState(0)
+  const v=residual(x,slope,!!gate)
+  return <section className="l4-board cnn-demo">
+    <h3>{en?'Two paths, one sum':'两条路径，一个和'}</h3>
+    <Choices options={['x + ax','ReLU(x + ax)']} value={gate} pick={setGate}/>
+    <Range label="x" value={x} min={-3} max={3} step={0.5} set={setX}/>
+    <Range label="a" value={slope} min={-2} max={2} step={0.1} set={setSlope}/>
+    <svg viewBox="0 0 400 139" role="img" aria-label={en?'Identity and residual branches':'恒等与残差分支'} className="skip-svg">
+      <path d="M32 68 H69 V28 H287 V68 H366 M69 68 V108 H287 V68" stroke="#758298" strokeWidth="2" fill="none"/>
+      <path d="M279 59l8 9 8-9 M279 77l8-9 8 9 M357 60l9 8-9 8" fill="none" stroke="#9aa5bd" strokeWidth="2"/>
+      {[[28,`x = ${x}`,v.skipGrad],[108,`ax = ${fmt(v.branch)}`,v.branchGrad]].map(([y,title,grad])=>
+        <g key={y} transform={`translate(174 ${y})`}>
+          <rect x="-76" y="-25" width="152" height="50" rx="8" fill="#11151d" stroke="#49505c"/>
+          <text y="-4">{title}</text><text y="16" fill="#59d7b0">grad {fmt(+grad)}</text>
+        </g>)}
+      <circle cx="287" cy="68" r="15" fill="#3b2820" stroke="#ff8b57"/>
+      <text x="287" y="73">+</text><text x="30" y="58">x</text><text x="367" y="53">y</text>
+    </svg>
+    <div className="cnn-readout"><b>dy/dx = {fmt(v.grad)}</b><span>sum = {fmt(v.sum)} · y = {fmt(v.output)}</span></div>
+    <Parallel language={language} text={['The mint numbers are contributions to the input gradient. Set a to −1 to cancel both paths. For ReLU at zero the display follows PyTorch and uses gradient zero.',
+      '绿色数值是两条路径对输入梯度的贡献。把 a 调到 −1，观察两者抵消。ReLU 在零点按 PyTorch 的约定取梯度零。']}/>
+  </section>
+}
+
+export const labs = {
+  5:[WindowLab,PoolLab,FieldLab],
+  6:[CostLab,NormLab,SkipLab],
+}
+
+export function Lab({id,language}:{id:5|6;language:Language}) {
+  const [i,pick]=useState(0)
+  const en=language==='en'
+  const names=id===5?(en?['Convolution','Pooling','Field']:['卷积','池化','感受野'])
+    :(en?['Cost','BN / LN','Residual']:['架构成本','BN / LN','残差路径'])
+  const Experiment=labs[id][i]
+  return <>
+    <div className="lab-modes">{names.map((n,j)=><button key={j} aria-pressed={i===j} onClick={()=>pick(j)}>{n}</button>)}</div>
+    <Experiment language={language}/>
+  </>
+}

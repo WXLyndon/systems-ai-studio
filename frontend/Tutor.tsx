@@ -7,6 +7,11 @@ import { sections as l4 } from '../content/cs231n/l4/sections'
 import { questions as q2 } from '../content/cs231n/l2/practice'
 import { questions as q3 } from '../content/cs231n/l3/practice'
 import { questions as q4 } from '../content/cs231n/l4/practice'
+import { sections as l5 } from '../content/cs231n/l5/sections'
+import { sections as l6 } from '../content/cs231n/l6/sections'
+import { questions as q5 } from '../content/cs231n/l5/practice'
+import { questions as q6 } from '../content/cs231n/l6/practice'
+import { steps, checks } from '../content/cs231n/l6/workshop'
 import { attachments, check, defaults, labels, modes, post, references, stream, uuid,
   type History, type Mode, type Source } from './tutorChat'
 import { TutorAnswer } from './TutorAnswer'
@@ -57,7 +62,11 @@ export default function Tutor({view,selected,clear,close}:Props) {
   const id = lesson.id
   const chapter = id===2 ? [l2[entry.l2Section??0],q2,entry.l2Answers] as const
     : id===3 ? [l3[entry.l3Section??0],q3,entry.l3Answers] as const
-    : id===4 ? [l4[entry.l4Section??0],q4,entry.l4Answers] as const : undefined
+    : id===4 ? [l4[entry.l4Section??0],q4,entry.l4Answers] as const
+    : id===5 ? [l5[entry.l5Section??0],q5,entry.l5Answers] as const
+    : id===6 && view.tab==='assignment' && entry.torchOpen
+      ? [steps[entry.torchSection??0],checks,entry.torchAnswers??{}] as const
+    : id===6 ? [l6[entry.l6Section??0],q6,entry.l6Answers] as const : undefined
   const topic = (chapter?.[0]?.label??lesson.topic)[en?0:1]
   const sources = references(lesson,entry,chapter?.[0],chapter?.[1]??[],chapter?.[2],selected,code,turns)
   const items = attachments(sources,enabled)

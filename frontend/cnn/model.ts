@@ -1,0 +1,85 @@
+export const pixels = [
+  [0,0,1,1,1], [0,0,1,2,1], [0,0,1,1,1], [0,0,0,1,1], [0,0,0,1,1],
+]
+export const kernels = [
+  [[-1,0,1],[-1,0,1],[-1,0,1]],
+  [[1,0,-1],[1,0,-1],[1,0,-1]],
+  [[0,0,0],[0,1,0],[0,0,0]],
+]
+
+export function square(side:number, value:(row:number,col:number)=>number) {
+  return Array.from({length:side},(_,r)=>Array.from({length:side},(_,c)=>value(r,c)))
+}
+
+export function convolve(kernel:number[][], stride:number, pad:number) {
+  const input = square(pixels.length+2*pad,(i,j)=>pixels[i-pad]?.[j-pad]??0)
+  const side = Math.floor((input.length-kernel.length)/stride)+1
+  function terms(i:number,j:number) {
+    return kernel.flatMap((row,u)=>row.map((weight,v)=>input[i*stride+u][j*stride+v]*weight))
+  }
+  const output = square(side,(i,j)=>terms(i,j).reduce((a,b)=>a+b,0))
+  return {input,output,terms,side}
+}
+
+export function pool(maximum:boolean, highCenter:boolean) {
+  const input = [[1,2,3],[4,highCenter?9:0,6],[7,8,5]]
+  const gradient = square(3,()=>0)
+  const output = square(2,(r,c)=>{
+    const window = [[r,c],[r,c+1],[r+1,c],[r+1,c+1]]
+    const values = window.map(([i,j])=>input[i][j])
+    if (maximum) {
+      const best = Math.max(...values)
+      const [i,j] = window[values.indexOf(best)]
+      gradient[i][j]++
+      return best
+    }
+    window.forEach(([i,j])=>{gradient[i][j]+=0.25})
+    return values.reduce((a,b)=>a+b,0)/4
+  })
+  return {input,output,gradient}
+}
+
+export function field(late:boolean, dilation:number) {
+  let side=32, jump=1, span=1
+  function layer(name:string,k:number,stride:number,pad:number,d=1) {
+    const width = (k-1)*d+1
+    side = Math.floor((side+2*pad-width)/stride)+1
+    span += (width-1)*jump
+    jump *= stride
+    return {name,side,span,jump,stride}
+  }
+  const first = layer('Conv 3×3',3,1,1)
+  return late ? [first,layer('Conv 3×3',3,1,dilation,dilation),layer('Pool 2×2',2,2,0)]
+    : [first,layer('Pool 2×2',2,2,0),layer('Conv 3×3',3,1,dilation,dilation)]
+}
+
+export function costs(width:number, side:number) {
+  const plain = 9*64*64
+  const compressed = 2*64*width+9*width*width
+  return {plain,compressed,ratio:compressed/plain,macs:compressed*side*side}
+}
+
+export function stats(values:number[]) {
+  const mean=values.reduce((a,b)=>a+b,0)/values.length
+  return {mean,variance:values.reduce((s,x)=>s+(x-mean)**2,0)/values.length}
+}
+
+export type Stats = ReturnType<typeof stats>
+export const initial:Stats = {mean:0,variance:1}
+export function normalization(shift:number, mode:'BN'|'LN'|'eval', running:Stats) {
+  // In NCHW order. Row = sample, first two entries = channel 0.
+  const input = [[1,3,4,6],[5,7,8,10].map(x=>x+shift)]
+  const batch = stats([1,3,5+shift,7+shift])
+  const used = mode==='LN'?stats(input[0]):mode==='BN'?batch:running
+  const normalized = (input[0][0]-used.mean)/Math.sqrt(used.variance+1e-5)
+  const next = {mean:0.9*running.mean+0.1*batch.mean,variance:0.9*running.variance+0.1*batch.variance*4/3}
+  return {input,used,normalized,next}
+}
+
+export function residual(x:number, slope:number, relu:boolean) {
+  const branch = x*slope
+  const sum = x+branch
+  const gate = relu && sum<=0 ? 0 : 1
+  const branchGrad = gate ? slope : 0
+  return {branch,sum,output:relu?Math.max(0,sum):sum,skipGrad:gate,branchGrad,grad:gate+branchGrad}
+}

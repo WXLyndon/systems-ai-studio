@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState } from 'react'
 import { ArrowRight, BookOpen, Check, CirclePlay, ClipboardList, Code2, FileText, FlaskConical, Lightbulb, NotebookPen, RotateCcw, SquareArrowOutUpRight, Video } from 'lucide-react'
+import { readings, schedule, slides } from '../content/cs231n/resources'
 import { type Lesson } from '../content/cs231n/lessons'
 import { type Tab, type Entry, completed, type Language } from './journal'
 import { compact, Parallel, Formula, Resource } from './lessonUI'
@@ -24,11 +25,13 @@ export type LessonView = {
 const LectureTwo = lazy(() => import('./l2/LectureTwo'))
 const LectureThree = lazy(() => import('./l3/LectureThree'))
 const LectureFour = lazy(() => import('./l4/LectureFour'))
+const VisionChapter = lazy(() => import('./cnn/VisionChapter'))
 
 function Lecture({lesson, language}: LessonView) {
   const en = language === 'en'
   const video = `https://www.youtube.com/watch?v=${lesson.video}`
-  const slides = `https://cs231n.stanford.edu/slides/2025/lecture_${lesson.id}`
+  const links = (year:2025|2026)=>slides(lesson.id,year).map((url,i,parts)=>
+    <Resource key={url} href={url}><FileText/>{year} {year===2025?(en?'Video slides':'视频配套课件'):(en?'Slides':'课件')}{parts.length>1?' '+(i+1):''}</Resource>)
   return <>
     <div className="lecture-video">
       <Resource href={video}>
@@ -37,24 +40,16 @@ function Lecture({lesson, language}: LessonView) {
         <small>{en?'Opens in a new tab':'在新标签页打开'}</small>
       </Resource>
     </div>
-    <div className="resources">
-      <Resource href={`${slides}${lesson.id===1?'_part_1':''}.pdf`}><FileText/>Slides {lesson.id===1?'I':''}</Resource>
-      {lesson.id===1 && <Resource href={slides+'_part_2.pdf'}><FileText/>Slides II</Resource>}
-      <Resource href="https://cs231n.stanford.edu/2025/schedule.html"><BookOpen/>{en?'Course schedule':'课程表与阅读材料'}</Resource>
+    <div className="resources lecture-links">
+      {links(2026)}
+      <Resource href={schedule}><BookOpen/>{en?'2026 schedule & readings':'2026 课表与阅读材料'}</Resource>
+      {links(2025)}
     </div>
-    {lesson.id===2 && <div className="resources">
-      <Resource href="https://cs231n.github.io/classification/"><BookOpen/>{en?'k-NN and validation':'近邻分类与验证集'}</Resource>
-      <Resource href="https://cs231n.github.io/linear-classify/"><BookOpen/>{en?'Linear classifiers and Softmax':'线性分类与 Softmax'}</Resource>
-    </div>}
-    {lesson.id===3 && <div className="resources">
-      <Resource href="https://cs231n.github.io/optimization-1/"><BookOpen/>{en?'Gradients and optimization':'梯度与优化'}</Resource>
-      <Resource href="https://cs231n.github.io/neural-networks-3/"><BookOpen/>{en?'Training and monitoring':'训练与诊断'}</Resource>
-    </div>}
-    {lesson.id===4 && <div className="resources">
-      <Resource href="https://cs231n.github.io/optimization-2/"><BookOpen/>{en?'Backpropagation notes':'反向传播笔记'}</Resource>
-      <Resource href="https://cs231n.github.io/neural-networks-1/"><BookOpen/>{en?'Network architecture':'网络结构与激活'}</Resource>
-      <Resource href="https://cs231n.github.io/neural-networks-3/"><BookOpen/>{en?'Gradient checks':'梯度检查指南'}</Resource>
-    </div>}
+    {lesson.id===5 && <p className="guide">{en?'The Spring 2026 schedule links to an L5 PDF dated 2025 on its cover.':'2026 课表链接的 L5 课件封面仍标有 2025 年。'}</p>}
+    <div className="resources">
+      {readings[lesson.id]?.map(([href,title])=><Resource key={href} href={href}><BookOpen/>{title[en?0:1]}</Resource>)}
+      <Resource href="https://cs231n.github.io/"><BookOpen/>{en?'Course notes index':'课程笔记目录'}</Resource>
+    </div>
     <h2>{en?'Watch for':'带着问题看视频'}</h2>
     <Parallel text={lesson.quiz.ask} language={language}/>
   </>
@@ -103,6 +98,8 @@ function Activity(props: LessonView) {
   if (lesson.id === 3) return <Suspense fallback="…"><LectureThree {...props}/></Suspense>
   if (lesson.id === 4) return <Suspense fallback="…"><LectureFour {...props}/></Suspense>
 
+  if (lesson.id===5 || lesson.id===6) return <Suspense fallback="…"><VisionChapter {...props}/></Suspense>
+
   const en = language === 'en'
   const mono = en || language === 'zh'
   const assignment = lesson.assignment
@@ -149,11 +146,11 @@ export function Reader(props: LessonView) {
   const active = tabs[idx]
   const next = tabs[idx+1]
   const done = completed(entry,lesson)[idx]
-  const action = [2,3,4].includes(lesson.id) && tab==='concepts' ? '已读完本讲概念' : active.action
+  const action = [2,3,4,5,6].includes(lesson.id) && tab==='concepts' ? '已读完本讲概念' : active.action
   return <div className="reader">
     <Activity {...props}/>
     <footer className="reader-actions">
-      {active.id !== 'quiz' && <button aria-pressed={done} className={done?'finished':'primary'} onClick={()=>patch({[active.field]:!done})}>
+      {active.id !== 'quiz' && !(lesson.id===6 && tab==='assignment' && entry.torchOpen) && <button aria-pressed={done} className={done?'finished':'primary'} onClick={()=>patch({[active.field]:!done})}>
         <Check/>{done?(en?'Completed · Undo':'已完成 · 撤销'):(en?'Mark complete':action)}
       </button>}
       {next && <button className="secondary" aria-label={en?'Next activity: '+next.en:'下一项 · '+next.label} onClick={()=>go(next.id)}>{en?next.en:next.label}<ArrowRight/></button>}

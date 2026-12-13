@@ -67,7 +67,7 @@ const twoDigits = (n:number) => String(n).padStart(2,'0')
 
 export function Guide({language, patch, entry, capture, sections, field, illustration, afterBlock, extra}: LessonView & {
   sections: ChapterSection[]
-  field: 'l2Section' | 'l3Section' | 'l4Section'
+  field: 'l2Section' | 'l3Section' | 'l4Section' | 'l5Section' | 'l6Section'
   illustration?: (index:number) => React.ReactNode
   afterBlock?: (section:number, block:number) => React.ReactNode
   extra?: (index:number) => React.ReactNode

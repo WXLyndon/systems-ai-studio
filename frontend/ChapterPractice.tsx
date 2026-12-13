@@ -13,7 +13,7 @@ function NumberStrip({label,total,index,jump,checked}: {
 }
 
 export function Test({entry,patch,language,questions,field}: LessonView & {
-  questions: Question[]; field: 'l2Answers' | 'l3Answers' | 'l4Answers'
+  questions: Question[]; field: 'l2Answers' | 'l3Answers' | 'l4Answers' | 'l5Answers' | 'l6Answers'
 }) {
   const en = language==='en'
   const answers = entry[field] ?? {}
@@ -69,7 +69,7 @@ export function Test({entry,patch,language,questions,field}: LessonView & {
 }
 
 export function Review({entry,patch,language,cards,field}: LessonView & {
-  cards: Card[]; field: 'l2Known' | 'l3Known' | 'l4Known'
+  cards: Card[]; field: 'l2Known' | 'l3Known' | 'l4Known' | 'l5Known' | 'l6Known'
 }) {
   const en = language==='en'
   const known=entry[field] ?? []

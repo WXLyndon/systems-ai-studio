@@ -117,6 +117,26 @@ class JournalTests(unittest.TestCase):
                 self.assertEqual(self.put(bad, 2)[0], 400)
         self.assertEqual(Journal(self.path).read(), {"state": upgraded, "revision": 2})
 
+    def test_cnn_and_workshop_progress_preserve_legacy_entries(self):
+        state = study("original")
+        state["entries"].update({"5": {"answer": 1}, "6": {"answer": 0}})
+        self.assertEqual(self.put(state), (200, {"revision": 1}))
+        state["entries"]["5"].update(l5Section=7, l5Answers={"0": 1, "7": 2}, l5Known=[2, 7])
+        state["entries"]["6"].update(l6Section=2, l6Answers={"0": 0}, l6Known=[3],
+                                     torchOpen=True, torchSection=4, torchAnswers={"4": 0}, torchKnown=[4])
+        self.assertEqual(self.put(state, 1), (200, {"revision": 2}))
+        for lesson, field, value in [
+            ("5", "l5Section", 8), ("5", "l5Answers", {"8": 1}), ("5", "l5Known", [1, 1]),
+            ("6", "l6Section", True), ("6", "l6Answers", {"0": 3}), ("6", "l6Known", [8]),
+            ("6", "torchOpen", 1), ("6", "torchSection", 5), ("6", "torchKnown", [-1]),
+            ("6", "torchAnswers", {"0": False}),
+        ]:
+            with self.subTest(field=field):
+                bad = self.request()[1]["state"]
+                bad["entries"][lesson][field] = value
+                self.assertEqual(self.put(bad, 2)[0], 400)
+        self.assertEqual(Journal(self.path).read(), {"revision": 2, "state": state})
+
     def test_invalid_input_leaves_state_untouched(self):
         for malformed in [
             None, {}, {**study(), "entries": []}, {**study(), "tab": "unknown"},

@@ -24,7 +24,7 @@ test('the preview includes the current section and excludes notes, code and atte
 })
 
 test('basic lessons, empty fields and limited opt-out conversation history',()=>{
-  const lesson=lessons.find(l=>l.id===5)
+  const lesson=lessons.find(l=>l.id===7)
   const turns=Array.from({length:9},(_,i)=>({question:'q'+i,answer:'reply'+i}))
   const refs=references(lesson,{answer:1},undefined,[],undefined,'','',turns)
   assert.ok(refs.concept.includes(lesson.formula))

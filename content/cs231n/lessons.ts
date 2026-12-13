@@ -83,6 +83,8 @@ export const lessons: Lesson[] = [
   },
   {
     id: 5, title: ['Convolutional Networks', '卷积神经网络'], video: 'f3g1zGdxptI',
+    keywords: ['CNN convolution padding stride kernel channels pooling receptive field features PyTorch',
+      '图像特征 卷积核 填充 步幅 通道 池化 感受野 共享权重 反向传播'],
     topic: ['Sliding a filter', '卷积核与输出尺寸'],
     lead: ['A convolution slides one set of weights across the image. Stride controls how far the window moves, and padding extends the borders.',
       '卷积核在图像上滑动，不同位置共享同一组权重。步幅决定窗口每次移动的距离，填充决定边缘扩展的范围。'],
@@ -96,6 +98,8 @@ export const lessons: Lesson[] = [
   },
   {
     id: 6, title: ['CNN Architectures', '卷积架构与残差连接'], video: 'aVJy4O5TOk8',
+    keywords: ['AlexNet VGG Inception ResNet BatchNorm LayerNorm dropout transfer learning PyTorch DataLoader training loop checkpoint',
+      '残差连接 批归一化 层归一化 迁移学习 过拟合 专项实践 训练循环 数据加载 检查点'],
     topic: ['Residual connections', '残差连接'],
     lead: ['An identity shortcut carries the input directly to the output. The residual branch learns a correction to the input.',
       '恒等捷径把输入直接传到输出。残差分支只需要学习给输入增加多少修正量。'],

@@ -20,7 +20,7 @@ DEFAULT_DB = ROOT / "local" / "studio.sqlite"
 MAX_BYTES = 2 * 1024 * 1024
 TABS = ("lecture", "concepts", "visualizer", "assignment", "quiz", "review")
 # Each current chapter has one question and one recall card per section.
-CHAPTER_LENGTHS = {"l2": 10, "l3": 10, "l4": 8}
+CHAPTER_LENGTHS = {"l2": 10, "l3": 10, "l4": 8, "l5": 8, "l6": 8, "torch": 5}
 
 
 def valid_chapter(record, prefix, size):
@@ -52,7 +52,7 @@ def valid_state(state):
     for key, record in entries.items():
         if not key.isdigit() or not isinstance(record, dict):
             return False
-        for field in ("watched", "read", "lab", "practice", "favorite", "reviewed"):
+        for field in ("watched", "read", "lab", "practice", "favorite", "reviewed", "torchOpen"):
             if not isinstance(record.get(field, False), bool):
                 return False
         if not isinstance(record.get("note", ""), str):

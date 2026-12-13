@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { Bookmark, Check, ChevronDown, CirclePlay, PanelLeftClose, Search, X } from 'lucide-react'
+import { Bookmark, Check, ChevronDown, CirclePlay, Code2, PanelLeftClose, Search, X } from 'lucide-react'
 import { groups, lessons } from '../content/cs231n/lessons'
 import { completed, type Study } from './journal'
 import { compact } from './lessonUI'
 
-export function Sidebar({study, select, close}: {study: Study;select:(id:number)=>void;close:()=>void}) {
+export function Sidebar({study, select, close}: {study: Study;select:(id:number, workshop?:boolean)=>void;close:()=>void}) {
   const [query,setQuery] = useState('')
   const [stars,setStars] = useState(false)
   const [folded,setFolded] = useState<number[]>([])
@@ -12,6 +12,7 @@ export function Sidebar({study, select, close}: {study: Study;select:(id:number)
   const search = query.toLowerCase().trim()
   const visible = lessons.filter(l => (!stars || study.entries[l.id]?.favorite)
     && [`L${l.id}`, `Lecture ${String(l.id).padStart(2,'0')}`, ...l.title, ...l.topic, ...(l.keywords ?? [])].join(' ').toLowerCase().includes(search))
+  const workshop = study.lesson===6 && study.tab==='assignment' && study.entries[6]?.torchOpen
   const starLabel = en ? 'Favorites only' : '只看收藏'
   return <>
     <div className="catalog-top">
@@ -38,7 +39,7 @@ export function Sidebar({study, select, close}: {study: Study;select:(id:number)
           </button>
           {expanded && items.map(l=>{
             const record = study.entries[l.id] || {}
-            const active = study.lesson===l.id
+            const active = study.lesson===l.id && !workshop
             const all = completed(record,l).every(Boolean)
             return <button key={l.id} className="outline-item" aria-current={active?'page':undefined}
               onClick={()=>select(l.id)} title={l.title.join(' · ')}>
@@ -48,6 +49,11 @@ export function Sidebar({study, select, close}: {study: Study;select:(id:number)
               {active ? <CirclePlay size={16}/> : record.watched && !all && <Check className="watched" size={14} aria-label={en?'Video watched':'已看视频'}/>}
             </button>
           })}
+          {expanded && items.some(l=>l.id===6) && <button className="outline-item workshop-link"
+            aria-current={workshop?'page':undefined} onClick={()=>select(6,true)}>
+            <Code2 size={16}/><span>{en?'PyTorch workshop':'PyTorch 专项实践'}</span>
+            <small>{study.entries[6]?.torchKnown?.length??0} / 5</small>
+          </button>}
         </div>
       })}
       {!visible.length && <div className="empty">{stars?(en?'No matching bookmarks':'没有匹配的收藏'):(en?'No results':'没有匹配的课程')}
