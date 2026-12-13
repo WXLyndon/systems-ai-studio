@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { BookOpen, Code2, FileText } from 'lucide-react'
 import type { Pair } from '../../content/cs231n/lessons'
 import { sections } from '../../content/cs231n/l3/sections'
-import { cards, questions } from '../../content/cs231n/l3/practice'
 import python from '../../content/cs231n/l3/optimization.py?raw'
 import { CodeCell, CodeDownloads, Guide, makeNotebook, NotebookButton, Title } from '../Chapter'
 import { Review, Test } from '../ChapterPractice'
@@ -18,7 +17,7 @@ const book = makeNotebook('CS231n-L3-Optimization.ipynb','cs231n_l3.py',python,i
 
 function Concepts(props:LessonView) {
   const en=props.language==='en'
-  return <Guide {...props} field="l3Section" sections={sections} illustration={i=>{
+  return <Guide {...props} sections={sections} illustration={i=>{
     switch(i) {
       case 0: return <Penalty en={en}/>
       case 2: return <Descent en={en}/>
@@ -112,7 +111,7 @@ export default function LectureThree(props:LessonView) {
     {tab==='concepts' && <Concepts {...props}/>}
     {tab==='visualizer' && <Lab {...props}/>}
     {tab==='assignment' && <Practice {...props}/>}
-    {tab==='quiz' && <Test {...props} questions={questions} field="l3Answers"/>}
-    {tab==='review' && <Review {...props} cards={cards} field="l3Known"/>}
+    {tab==='quiz' && <Test {...props}/>}
+    {tab==='review' && <Review {...props}/>}
   </div>
 }

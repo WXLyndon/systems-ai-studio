@@ -17,7 +17,7 @@ const book = makeNotebook('CS231n-L4-Backprop.ipynb', 'cs231n_l4.py', python, i=
 
 function Concepts(props: LessonView) {
   const en = props.language==='en'
-  return <Guide {...props} sections={sections} field="l4Section" illustration={idx=>{
+  return <Guide {...props} sections={sections} illustration={idx=>{
     const section = sections[idx]
     if(section.illustration==='network') return <Network english={en}/>
     if(section.illustration==='activations') return <Activations english={en}/>

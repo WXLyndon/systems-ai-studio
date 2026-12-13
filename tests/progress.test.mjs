@@ -1,0 +1,85 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import registry from '../content/cs231n/registry.json' with {type:'json'}
+import {groups,lessons} from '../content/cs231n/lessons.ts'
+import {steps,checks} from '../content/cs231n/l6/workshop.ts'
+import {activeKey,mainKey,readStudy,writeStudy,updateProgress,workshop} from '../frontend/progress.ts'
+
+test('catalog order, lecture IDs and chapter sizes match the course materials',async()=>{
+  const ids=groups.flatMap(g=>g.ids)
+  assert.deepEqual(ids,lessons.map(l=>l.id))
+  assert.equal(new Set(ids).size,ids.length)
+  assert.ok(ids.includes(registry.defaultLesson))
+  assert.equal(registry.course,'cs231n')
+  assert.ok(groups.every(group=>group.name.length===2 && group.name.every(Boolean)))
+  for (const [key,spec] of Object.entries(registry.chapters)) {
+    assert.ok(ids.includes(spec.lesson))
+    if (spec.workshop) {
+      assert.equal(key,workshop.key)
+      assert.equal(spec.size,steps.length)
+      assert.equal(spec.size,checks.length)
+      assert.notEqual(mainKey(spec.lesson),key)
+      continue
+    }
+    assert.equal(mainKey(spec.lesson),key)
+    const [{sections},{questions,cards}]=await Promise.all([
+      import('../content/cs231n/'+key+'/sections.ts'),
+      import('../content/cs231n/'+key+'/practice.ts'),
+    ])
+    assert.deepEqual([sections.length,questions.length,cards.length],Array(3).fill(spec.size))
+    assert.ok(questions.every(q=>q.options.length===3))
+  }
+})
+
+test('every registered chapter round-trips old progress including zeros and empty answers',()=>{
+  const raw={lesson:2,tab:'concepts',language:'zh',entries:{
+    1:{answer:0,watched:true},2:{note:'keep',favorite:true,answer:1},
+    9:{note:'archived',l9Section:2},13:{futureField:{x:1}},
+  }}
+  for (const [key,{lesson,size}] of Object.entries(registry.chapters)) {
+    Object.assign(raw.entries[lesson]??={},{
+      [key+'Section']:0,[key+'Answers']:{0:0,[size-1]:1},[key+'Known']:[size-1,0],
+    })
+  }
+  const original=structuredClone(raw)
+  const study=readStudy(raw)
+  assert.equal(study.course,'cs231n')
+  assert.deepEqual(writeStudy(study),original)
+  for (const [key,{lesson,size}] of Object.entries(registry.chapters)) {
+    const record=study.entries[lesson]
+    assert.deepEqual(record.chapters[key],{section:0,answers:{0:0,[size-1]:1},known:[size-1,0]})
+    const edited=updateProgress(record,key,{answers:{}})
+    const after=writeStudy({...study,entries:{...study.entries,[lesson]:edited}})
+    const expected=structuredClone(original)
+    expected.entries[lesson][key+'Answers']={}
+    assert.deepEqual(after,expected)
+  }
+  assert.deepEqual(raw,original)
+  assert.deepEqual(writeStudy(study),original)
+  assert.throws(()=>readStudy({...raw,course:'other'}))
+  assert.throws(()=>writeStudy({...study,course:'other'}))
+})
+
+test('single-question upgrade is opt-in and retrying the last question keeps the upgraded state',()=>{
+  const raw={lesson:2,tab:'quiz',language:'stack',entries:{2:{answer:0}}}
+  const before=readStudy(raw)
+  assert.equal(before.entries[2].chapters.l2,undefined)
+  assert.deepEqual(writeStudy(before),raw)
+  const after=updateProgress(before.entries[2],'l2',{answers:{}})
+  assert.deepEqual(writeStudy({...before,entries:{2:after}}).entries[2],{answer:0,l2Answers:{}})
+})
+
+test('L6 workshop and lecture share notes but never use each other’s sections, answers or cards',()=>{
+  const base={note:'shared',torchOpen:true}
+  for (const tab of ['lecture','concepts','visualizer','quiz','review']) assert.equal(activeKey(6,tab,base),'l6')
+  assert.equal(activeKey(6,'assignment',base),'torch')
+  assert.equal(activeKey(6,'assignment',{torchOpen:false}),'l6')
+  assert.equal(activeKey(5,'assignment',base),'l5')
+  assert.equal(activeKey(1,'assignment',base),undefined)
+  const main=updateProgress(base,'l6',{section:7,answers:{7:0},known:[1]})
+  const both=updateProgress(main,'torch',{section:3,answers:{3:1},known:[3]})
+  const latest=updateProgress(both,'l6',{section:0})
+  assert.deepEqual(latest.chapters,{l6:{section:0,answers:{7:0},known:[1]},torch:{section:3,answers:{3:1},known:[3]}})
+  assert.equal(latest.note,'shared')
+  assert.equal(main.chapters.l6.section,7)
+})

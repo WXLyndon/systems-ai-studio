@@ -8,7 +8,7 @@ from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
-from backend import server
+from backend import catalog, server, tutor
 
 from backend.server import Journal, MAX_BYTES, create_server
 
@@ -63,6 +63,24 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(self.put(first)[0], 200)
         self.assertEqual(self.put(study("stale note"))[0], 409)
         self.assertEqual(self.request()[1]["state"], first)
+
+    def test_catalog_limits_agree_for_journal_and_tutor(self):
+        for lesson in catalog.LESSONS:
+            self.assertTrue(tutor.valid_lesson(lesson))
+            self.assertTrue(server.valid_state({**study(), "lesson": lesson}))
+        for key, spec in catalog.course["chapters"].items():
+            size = spec["size"]
+            for suffix, good, bad in [
+                ("Section", size-1, size), ("Known", [size-1], [size]),
+                ("Answers", {str(size-1): 0}, {str(size): 0}),
+            ]:
+                with self.subTest(chapter=key, field=suffix):
+                    state = study()
+                    record = state["entries"].setdefault(str(spec["lesson"]), {})
+                    record[key+suffix] = good
+                    self.assertTrue(server.valid_state(state))
+                    record[key+suffix] = bad
+                    self.assertFalse(server.valid_state(state))
 
     def test_l2_upgrade_preserves_notes_and_l4(self):
         state = study("my notes")

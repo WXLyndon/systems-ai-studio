@@ -3,7 +3,7 @@ import { Check, ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react'
 import type { LessonView } from './Reader'
 import { useStudyItem } from './StudyItem'
 import { Parallel } from './lessonUI'
-import type { Card, Question } from '../content/cs231n/chapter'
+import { chapterFor } from './chapters'
 
 function NumberStrip({label,total,index,jump,checked}: {
   label:string;total:number;index:number;jump:(i:number)=>void;checked:(i:number)=>string
@@ -13,11 +13,10 @@ function NumberStrip({label,total,index,jump,checked}: {
       aria-current={index===i?'step':undefined} onClick={()=>jump(i)}>{i+1}</button>)}</div>
 }
 
-export function Test({entry,patch,language,questions,field}: LessonView & {
-  questions: Question[]; field: 'l2Answers' | 'l3Answers' | 'l4Answers' | 'l5Answers' | 'l6Answers'
-}) {
+export function Test({entry,lesson,progress,patchProgress,language}:LessonView) {
+  const {questions}=chapterFor(lesson.id)!
   const en = language==='en'
-  const answers = entry[field] ?? {}
+  const answers = progress.answers ?? {}
   const correct = (i:number)=>answers[i]===questions[i].correct
   const first = questions.findIndex((_,i)=>!correct(i))
   const [index,setIndex] = useState(first===-1?0:first)
@@ -25,16 +24,16 @@ export function Test({entry,patch,language,questions,field}: LessonView & {
   useStudyItem('quiz',index,q.ask,q.options)
   const score = questions.filter((_,i)=>correct(i)).length
   const answered = answers[index] !== undefined
-  if (entry.answer!==undefined && !entry[field]) return <div className="l4-board">
+  if (entry.answer!==undefined && !progress.answers) return <div className="l4-board">
     <Parallel language={language} text={['Your previous single-question result is preserved. Starting the new test will use the full chapter score for this lesson. Your old response counts toward question 1.',
       '原单题结果已保留。开始新版自测后，本讲将按整章成绩判定，旧答案会自动计入第 1 题。']}/>
-    <button className="secondary reveal" onClick={()=>patch({[field]:{0:entry.answer!}})}>{en?'Start new test':'开始新版自测'}</button>
+    <button className="secondary reveal" onClick={()=>patchProgress({answers:{0:entry.answer!}})}>{en?'Start new test':'开始新版自测'}</button>
   </div>
   const allCorrect = score===questions.length
   const retry = ()=>{
     const remaining = {...answers}
     delete remaining[index]
-    patch({[field]:remaining})
+    patchProgress({answers:remaining})
   }
   const advance = ()=>{
     for (let offset=1;offset<=questions.length;offset++) {
@@ -54,7 +53,7 @@ export function Test({entry,patch,language,questions,field}: LessonView & {
       <Parallel text={q.ask} language={language}/>
       <div className="answers">{q.options.map((option,i)=>
         <button key={i} disabled={answered} className={answered && i===q.correct?'correct':answers[index]===i?'wrong':''}
-          onClick={()=>patch({[field]:{...answers,[index]:i}})}>
+          onClick={()=>patchProgress({answers:{...answers,[index]:i}})}>
           <span>{'ABC'[i]}</span>{option}{answered && i===q.correct && <Check size={16}/>}
         </button>)}</div>
       {answered && <div className="explanation">
@@ -70,11 +69,10 @@ export function Test({entry,patch,language,questions,field}: LessonView & {
   </>
 }
 
-export function Review({entry,patch,language,cards,field}: LessonView & {
-  cards: Card[]; field: 'l2Known' | 'l3Known' | 'l4Known' | 'l5Known' | 'l6Known'
-}) {
+export function Review({lesson,progress,patchProgress,language}:LessonView) {
+  const {cards}=chapterFor(lesson.id)!
   const en = language==='en'
-  const known=entry[field] ?? []
+  const known=progress.known ?? []
   const [index,setIndex] = useState(()=>Math.max(0,cards.findIndex((_,i)=>!known.includes(i))))
   const [open,setOpen] = useState(false)
   useStudyItem('card',index,cards[index].front)
@@ -82,7 +80,7 @@ export function Review({entry,patch,language,cards,field}: LessonView & {
   function grade(mastered:boolean) {
     const list = known.filter(i=>i!==index)
     if(mastered)list.push(index)
-    patch({[field]:list})
+    patchProgress({known:list})
     for(let n=1;n<cards.length;n++){
       if(!list.includes((index+n)%cards.length))return jump(index+n)
     }

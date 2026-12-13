@@ -1,3 +1,5 @@
+import registry from './registry.json' with { type:'json' }
+
 export type Pair = readonly [english: string, chinese: string]
 export interface Lesson {
   id: number
@@ -13,13 +15,9 @@ export interface Lesson {
   quiz: { ask: Pair; choices: [string, string, string]; correct: number; why: Pair }
 }
 
-export const groups = [
-  { name: ['Deep learning basics', '深度学习基础'], ids: [1, 2, 3, 4] },
-  { name: ['Visual architectures', '视觉网络架构'], ids: [5, 6] },
-  { name: ['Sequence models', '序列与注意力'], ids: [7, 8] },
-  { name: ['Training at scale', '大规模训练'], ids: [11] },
-  { name: ['Further reading', '选修拓展'], ids: [12, 13], optional: true },
-] as const
+export const groups = registry.groups.map(group=>({
+  ...group, name:[group.name[0],group.name[1]] as Pair,
+}))
 
 export const lessons: Lesson[] = [
   {

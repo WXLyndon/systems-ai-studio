@@ -6,8 +6,9 @@ import threading
 from contextlib import closing
 
 if __package__:
-    from . import codex
+    from . import catalog, codex
 else:
+    import catalog
     import codex
 
 MODES = {
@@ -37,7 +38,7 @@ def valid_id(value):
 
 
 def valid_lesson(value):
-    return type(value) is int and value in (1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13)
+    return type(value) is int and value in catalog.LESSONS
 
 
 def prompt(data):

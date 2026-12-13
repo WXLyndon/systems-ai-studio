@@ -1,6 +1,7 @@
 import type { Lesson } from '../content/cs231n/lessons'
 import type { ChapterSection, Question } from '../content/cs231n/chapter'
 import type { Entry } from './journal'
+import type { ChapterProgress } from './progress'
 
 export const modes = {
   explain: ['Explain','解释概念','Explain the idea with a tiny example.','举一个能手算的例子，帮我理解这个概念。'],
@@ -30,7 +31,7 @@ export function withoutPrivate(enabled:Record<Source,boolean>) {
 }
 
 export function references(lesson:Lesson, entry:Entry, section:ChapterSection|undefined, questions:Question[],
-                           answers:Entry['l2Answers'], selection:string, code:string, turns:Turn[], activeText?:string) {
+                           answers:ChapterProgress['answers'], selection:string, code:string, turns:Turn[], activeText?:string) {
   const quiz = answers ? questions.flatMap((q,i)=>answers[i]===undefined ? [] :
     [q.ask[0]+'\nMy answer: '+q.options[answers[i]]]).join('\n') :
     entry.answer===undefined ? '' : lesson.quiz.ask[0]+'\nMy answer: '+lesson.quiz.choices[entry.answer]

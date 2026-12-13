@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Bookmark, Check, ChevronDown, CirclePlay, Code2, PanelLeftClose, Search, X } from 'lucide-react'
 import { groups, lessons } from '../content/cs231n/lessons'
 import { completed, type Study } from './journal'
+import { workshop as practice } from './progress'
 import { compact } from './lessonUI'
 
 export function Sidebar({study, select, close}: {study: Study;select:(id:number, workshop?:boolean)=>void;close:()=>void}) {
@@ -12,7 +13,7 @@ export function Sidebar({study, select, close}: {study: Study;select:(id:number,
   const search = query.toLowerCase().trim()
   const visible = lessons.filter(l => (!stars || study.entries[l.id]?.favorite)
     && [`L${l.id}`, `Lecture ${String(l.id).padStart(2,'0')}`, ...l.title, ...l.topic, ...(l.keywords ?? [])].join(' ').toLowerCase().includes(search))
-  const workshop = study.lesson===6 && study.tab==='assignment' && study.entries[6]?.torchOpen
+  const workshop = study.lesson===practice.lesson && study.tab==='assignment' && study.entries[practice.lesson]?.torchOpen
   const starLabel = en ? 'Favorites only' : '只看收藏'
   return <>
     <div className="catalog-top">
@@ -49,10 +50,10 @@ export function Sidebar({study, select, close}: {study: Study;select:(id:number,
               {active ? <CirclePlay size={16}/> : record.watched && !all && <Check className="watched" size={14} aria-label={en?'Video watched':'已看视频'}/>}
             </button>
           })}
-          {expanded && items.some(l=>l.id===6) && <button className="outline-item workshop-link"
-            aria-current={workshop?'page':undefined} onClick={()=>select(6,true)}>
+          {expanded && items.some(l=>l.id===practice.lesson) && <button className="outline-item workshop-link"
+            aria-current={workshop?'page':undefined} onClick={()=>select(practice.lesson,true)}>
             <Code2 size={16}/><span>{en?'PyTorch workshop':'PyTorch 专项实践'}</span>
-            <small>{study.entries[6]?.torchKnown?.length??0} / 5</small>
+            <small>{study.entries[practice.lesson]?.chapters?.[practice.key]?.known?.length??0} / {practice.size}</small>
           </button>}
         </div>
       })}

@@ -1,8 +1,7 @@
 import { BookOpen, Code2, FileText } from 'lucide-react'
 import { sections as l5 } from '../../content/cs231n/l5/sections'
 import { sections as l6 } from '../../content/cs231n/l6/sections'
-import { questions as q5, cards as c5 } from '../../content/cs231n/l5/practice'
-import { questions as q6, cards as c6 } from '../../content/cs231n/l6/practice'
+import { workshop as workshopInfo } from '../progress'
 import { useMaterial, useStudyItem } from '../StudyItem'
 import { steps, checks } from '../../content/cs231n/l6/workshop'
 import { reviewNotebook } from '../../content/cs231n/resources'
@@ -87,15 +86,15 @@ function Assignment({id,language}:{id:5|6;language:LessonView['language']}) {
   </>
 }
 
-function Workshop({entry,language,patch,capture}:LessonView) {
+function Workshop({progress,language,patchProgress,capture}:LessonView) {
   const en=language==='en'
-  const index=entry.torchSection??0
+  const index=progress.section??0
   const section=steps[index], q=checks[index]
   useMaterial([...q.ask,...q.options].join('\n'))
-  const progress=entry.torchKnown??[], answers=entry.torchAnswers??{}
-  const done=progress.includes(index), correct=answers[index]===q.correct
+  const known=progress.known??[], answers=progress.answers??{}
+  const done=known.includes(index), correct=answers[index]===q.correct
   function jump(i:number) {
-    patch({torchSection:i})
+    patchProgress({section:i})
     document.querySelector('.torch-steps')?.scrollIntoView({block:'start'})
   }
   return <div className="workshop">
@@ -105,8 +104,8 @@ function Workshop({entry,language,patch,capture}:LessonView) {
     <CodeDownloads en={en} book={workshop}/>
     {assignmentLinks(en)}
     <div className="torch-steps">
-      <div className="row"><h3>{en?'CPU workshop':'CPU 实践'}</h3><span className="score">{progress.length} / {steps.length}</span></div>
-      <div className="number-strip">{steps.map((s,i)=><button key={i} className={progress.includes(i)?'good':''}
+      <div className="row"><h3>{en?'CPU workshop':'CPU 实践'}</h3><span className="score">{known.length} / {steps.length}</span></div>
+      <div className="number-strip">{steps.map((s,i)=><button key={i} className={known.includes(i)?'good':''}
         aria-current={index===i?'step':undefined} onClick={()=>jump(i)}>{i+1} · {compact(s.label,language)}</button>)}</div>
     </div>
     <Title language={language} text={section.heading}/>
@@ -120,7 +119,7 @@ function Workshop({entry,language,patch,capture}:LessonView) {
       <Parallel language={language} text={q.ask}/>
       <div className="answers">{q.options.map((o,i)=><button key={o} disabled={done} aria-pressed={answers[index]===i}
         className={answers[index]===i?correct?'correct':'wrong':''}
-        onClick={()=>patch({torchAnswers:{...answers,[index]:i}})}><span>{'ABC'[i]}</span>{o}</button>)}</div>
+        onClick={()=>patchProgress({answers:{...answers,[index]:i}})}><span>{'ABC'[i]}</span>{o}</button>)}</div>
       {answers[index]!==undefined && <div className="explanation" role="status">
         <h3>{correct?(en?'Correct':'回答正确'):(en?'Try again':'再试一次')}</h3>
         <Parallel text={q.why} language={language}/>
@@ -128,12 +127,12 @@ function Workshop({entry,language,patch,capture}:LessonView) {
     </div>
     <div className="code-controls">
       <button className={done?'finished':'primary'} disabled={!done&&!correct} aria-pressed={done}
-        onClick={()=>patch({torchKnown:done?progress.filter(i=>i!==index):[...progress,index]})}>
+        onClick={()=>patchProgress({known:done?known.filter(i=>i!==index):[...known,index]})}>
         {done?(en?'Verified · Undo':'已验证 · 撤销'):(en?'I verified the output':'我已运行并核对结果')}</button>
       {index<steps.length-1 && <button className="secondary" onClick={()=>jump(index+1)}>{en?'Next step':'下一步'}</button>}
       <button className="excerpt" onClick={()=>capture(notes(section))}>{en?'Save to notes':'摘录到笔记'}</button>
     </div>
-    {progress.length===steps.length && <p className="score">{en?'5/5 · Ready for A2 Q4.':'5/5 · 可以开始 A2 Q4 的 CIFAR-10 实践。'}</p>}
+    {known.length===steps.length && <p className="score">{known.length}/{steps.length} · {en?'Ready for A2 Q4.':'可以开始 A2 Q4 的 CIFAR-10 实践。'}</p>}
   </div>
 }
 
@@ -145,7 +144,7 @@ export default function VisionChapter(props:LessonView) {
   const [first,second,third]=labs[id]
   const illustrations=id===5?[undefined,first,undefined,first,second,third]:[undefined,first,second,second,second,third]
   return <div className="l4 cnn">
-    {tab==='concepts' && <Guide {...props} field={id===5?'l5Section':'l6Section'} sections={sections} illustration={idx=>{
+    {tab==='concepts' && <Guide {...props} sections={sections} illustration={idx=>{
       const Demo=illustrations[idx]
       return Demo && <Demo language={language}/>
     }} extra={idx=>{
@@ -157,13 +156,13 @@ export default function VisionChapter(props:LessonView) {
     }}/>}
     {tab==='visualizer' && <Lab id={id} language={language}/>}
     {tab==='assignment' && <>
-      {id===6 && <div className="l4-switch workshop-switch">
+      {id===workshopInfo.lesson && <div className="l4-switch workshop-switch">
         <button aria-pressed={!entry.torchOpen} onClick={()=>patch({torchOpen:false})}>{en?'L6 assignments':'L6 作业'}</button>
         <button aria-pressed={!!entry.torchOpen} onClick={()=>patch({torchOpen:true})}>{en?'PyTorch workshop':'PyTorch 专项实践'}</button>
       </div>}
-      {id===6 && entry.torchOpen?<Workshop {...props}/>:<Assignment id={id} language={language}/>}
+      {id===workshopInfo.lesson && entry.torchOpen?<Workshop {...props}/>:<Assignment id={id} language={language}/>}
     </>}
-    {tab==='quiz' && <Test {...props} field={id===5?'l5Answers':'l6Answers'} questions={id===5?q5:q6}/>}
-    {tab==='review' && <Review {...props} field={id===5?'l5Known':'l6Known'} cards={id===5?c5:c6}/>}
+    {tab==='quiz' && <Test {...props}/>}
+    {tab==='review' && <Review {...props}/>}
   </div>
 }

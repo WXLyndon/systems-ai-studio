@@ -1,0 +1,19 @@
+{
+  "course": "cs231n",
+  "defaultLesson": 2,
+  "groups": [
+    {"name": ["Deep learning basics", "深度学习基础"], "ids": [1, 2, 3, 4]},
+    {"name": ["Visual architectures", "视觉网络架构"], "ids": [5, 6]},
+    {"name": ["Sequence models", "序列与注意力"], "ids": [7, 8]},
+    {"name": ["Training at scale", "大规模训练"], "ids": [11]},
+    {"name": ["Further reading", "选修拓展"], "ids": [12, 13], "optional": true}
+  ],
+  "chapters": {
+    "l2": {"lesson": 2, "size": 10},
+    "l3": {"lesson": 3, "size": 10},
+    "l4": {"lesson": 4, "size": 8},
+    "l5": {"lesson": 5, "size": 8},
+    "l6": {"lesson": 6, "size": 8},
+    "torch": {"lesson": 6, "size": 5, "workshop": true}
+  }
+}

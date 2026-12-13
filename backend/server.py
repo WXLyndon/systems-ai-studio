@@ -15,18 +15,17 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 if __package__:
-    from . import tutor
+    from . import catalog, tutor
 else:
+    import catalog
     import tutor
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
 DEFAULT_DB = ROOT / "local" / "studio.sqlite"
-DEFAULT_LESSON = 2
+DEFAULT_LESSON = catalog.DEFAULT_LESSON
 MAX_BYTES = 2 * 1024 * 1024
 TABS = ("lecture", "concepts", "visualizer", "assignment", "quiz", "review")
-# Each current chapter has one question and one recall card per section.
-CHAPTER_LENGTHS = {"l2": 10, "l3": 10, "l4": 8, "l5": 8, "l6": 8, "torch": 5}
 
 
 def valid_chapter(record, prefix, size):
@@ -89,7 +88,7 @@ def valid_state(state, *, legacy=False):
             return False
         if "answer" in record and (type(record["answer"]) is not int or record["answer"] not in range(3)):
             return False
-        if not all(valid_chapter(record, prefix, size) for prefix, size in CHAPTER_LENGTHS.items()):
+        if not all(valid_chapter(record, prefix, size) for prefix, size in catalog.CHAPTER_LENGTHS.items()):
             return False
     return True
 

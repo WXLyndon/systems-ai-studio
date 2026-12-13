@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { BookOpen, Code2, FileText } from 'lucide-react'
 import type { Pair } from '../../content/cs231n/lessons'
 import { sections } from '../../content/cs231n/l2/sections'
-import { cards, questions } from '../../content/cs231n/l2/practice'
 import python from '../../content/cs231n/l2/classification.py?raw'
 import { CodeCell, CodeDownloads, Guide, makeNotebook, NotebookButton, Title } from '../Chapter'
 import { Review, Test } from '../ChapterPractice'
@@ -20,7 +19,7 @@ const book = makeNotebook('CS231n-L2-Classification.ipynb','cs231n_l2.py',python
 
 function Concepts(props:LessonView) {
   const en=props.language==='en'
-  return <Guide {...props} field="l2Section" sections={sections} illustration={i=>{
+  return <Guide {...props} sections={sections} illustration={i=>{
     switch(i) {
       case 0: return <Classifier english={en}/>
       case 1: return <Neighbors en={en}/>
@@ -126,7 +125,7 @@ export default function LectureTwo(props:LessonView) {
     {tab==='concepts' && <Concepts {...props}/>}
     {tab==='visualizer' && <Lab {...props}/>}
     {tab==='assignment' && <Practice {...props}/>}
-    {tab==='quiz' && <Test {...props} questions={questions} field="l2Answers"/>}
-    {tab==='review' && <Review {...props} cards={cards} field="l2Known"/>}
+    {tab==='quiz' && <Test {...props}/>}
+    {tab==='review' && <Review {...props}/>}
   </div>
 }

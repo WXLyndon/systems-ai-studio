@@ -4,16 +4,9 @@ import type { LiveMaterial } from './liveMaterial'
 import type { StudyItem } from './StudyItem'
 import type { Draft, TutorDrafts } from './tutorDrafts'
 import type { LessonView } from './Reader'
-import { sections as l2 } from '../content/cs231n/l2/sections'
-import { sections as l3 } from '../content/cs231n/l3/sections'
-import { sections as l4 } from '../content/cs231n/l4/sections'
-import { questions as q2 } from '../content/cs231n/l2/practice'
-import { questions as q3 } from '../content/cs231n/l3/practice'
-import { questions as q4 } from '../content/cs231n/l4/practice'
-import { sections as l5 } from '../content/cs231n/l5/sections'
-import { sections as l6 } from '../content/cs231n/l6/sections'
-import { questions as q5 } from '../content/cs231n/l5/practice'
-import { questions as q6 } from '../content/cs231n/l6/practice'
+import { chapterFor } from './chapters'
+import { activeKey, workshop } from './progress'
+import type { ChapterSection } from '../content/cs231n/chapter'
 import { steps, checks } from '../content/cs231n/l6/workshop'
 import { attachments, check, defaults, labels, modes, post, references, stream, uuid, withoutPrivate,
   type History, type Mode, type Source } from './tutorChat'
@@ -37,6 +30,10 @@ const errors:Record<string,string[]> = {
   provider:['Codex did not finish. Check login, connection and CLI version.','Codex 未完成回答，请检查登录、网络和 CLI 版本。'],
 }
 
+// Keep full lesson texts out of the initial bundle. Each registered main
+// chapter has a sections.ts under its manifest key.
+const sections = import.meta.glob<ChapterSection[]>('../content/cs231n/l*/sections.ts',
+  {eager:true,import:'sections'})
 const noUpdates = () => () => {}
 
 type Props = {
@@ -71,15 +68,14 @@ export default function Tutor({view,selected,clear,close,scope,item,drafts,repor
   const active = useRef<Pending|null>(null)
   const follow = useRef(true)
   const turns = history?.turns??[]
-  const chapter = id===2 ? [l2[entry.l2Section??0],q2,entry.l2Answers] as const
-    : id===3 ? [l3[entry.l3Section??0],q3,entry.l3Answers] as const
-    : id===4 ? [l4[entry.l4Section??0],q4,entry.l4Answers] as const
-    : id===5 ? [l5[entry.l5Section??0],q5,entry.l5Answers] as const
-    : id===6 && view.tab==='assignment' && entry.torchOpen
-      ? [steps[entry.torchSection??0],checks,entry.torchAnswers??{}] as const
-    : id===6 ? [l6[entry.l6Section??0],q6,entry.l6Answers] as const : undefined
-  const topic = (item?.label??chapter?.[0]?.label??lesson.topic)[en?0:1]
-  const sources = references(lesson,entry,chapter?.[0],chapter?.[1]??[],chapter?.[2],selected,code,turns,item?.text)
+  const key = activeKey(id,view.tab,entry)
+  const inWorkshop = key===workshop.key
+  const index = view.progress.section??0
+  const section = inWorkshop ? steps[index] : key ? sections[`../content/cs231n/${key}/sections.ts`][index] : undefined
+  const questions = inWorkshop ? checks : chapterFor(id)?.questions??[]
+  const answers = view.progress.answers??(inWorkshop?{}:undefined)
+  const topic = (item?.label??section?.label??lesson.topic)[en?0:1]
+  const sources = references(lesson,entry,section,questions,answers,selected,code,turns,item?.text)
   // Only the open preview subscribes to the experiment, never the whole studio.
   const snapshot = useSyncExternalStore(preview && enabled.concept ? material.subscribe : noUpdates,material.read)
   const items = attachments(sources,enabled,snapshot)

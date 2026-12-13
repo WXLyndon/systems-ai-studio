@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useStudyItem } from './StudyItem'
-import { deferred } from './PanelBoundary'
+import { chapterFor } from './chapters'
+import { workshop, type ChapterProgress } from './progress'
 import { ArrowRight, BookOpen, Check, CirclePlay, ClipboardList, Code2, FileText, FlaskConical, Lightbulb, NotebookPen, RotateCcw, SquareArrowOutUpRight, Video } from 'lucide-react'
 import { readings, schedule, slides } from '../content/cs231n/resources'
 import { type Lesson } from '../content/cs231n/lessons'
@@ -19,15 +20,12 @@ export const tabs = [
 
 export type LessonView = {
   lesson: Lesson; language: Language; entry: Entry; tab: Tab
+  progress: ChapterProgress
+  patchProgress: (changes:ChapterProgress) => void
   go: (tab: Tab) => void
   patch: (changes: Entry) => void
   capture: (text: string) => void
 }
-
-const LectureTwo = deferred(() => import('./l2/LectureTwo'))
-const LectureThree = deferred(() => import('./l3/LectureThree'))
-const LectureFour = deferred(() => import('./l4/LectureFour'))
-const VisionChapter = deferred(() => import('./cnn/VisionChapter'))
 
 function Lecture({lesson, language}: LessonView) {
   const en = language === 'en'
@@ -97,11 +95,8 @@ function Recall({lesson,language}: LessonView) {
 function Activity(props: LessonView) {
   const {lesson, language, tab, capture} = props
   if (tab === 'lecture') return <Lecture {...props}/>
-  if (lesson.id === 2) return <LectureTwo {...props}/>
-  if (lesson.id === 3) return <LectureThree {...props}/>
-  if (lesson.id === 4) return <LectureFour {...props}/>
-
-  if (lesson.id===5 || lesson.id===6) return <VisionChapter {...props}/>
+  const Page = chapterFor(lesson.id)?.Page
+  if (Page) return <Page {...props}/>
 
   const en = language === 'en'
   const mono = en || language === 'zh'
@@ -149,11 +144,11 @@ export function Reader(props: LessonView) {
   const active = tabs[idx]
   const next = tabs[idx+1]
   const done = completed(entry,lesson)[idx]
-  const action = [2,3,4,5,6].includes(lesson.id) && tab==='concepts' ? '已读完本讲概念' : active.action
+  const action = chapterFor(lesson.id) && tab==='concepts' ? '已读完本讲概念' : active.action
   return <div className="reader">
     <Activity {...props}/>
     <footer className="reader-actions">
-      {active.id !== 'quiz' && !(lesson.id===6 && tab==='assignment' && entry.torchOpen) && <button aria-pressed={done} className={done?'finished':'primary'} onClick={()=>patch({[active.field]:!done})}>
+      {active.id !== 'quiz' && !(lesson.id===workshop.lesson && tab==='assignment' && entry.torchOpen) && <button aria-pressed={done} className={done?'finished':'primary'} onClick={()=>patch({[active.field]:!done})}>
         <Check/>{done?(en?'Completed · Undo':'已完成 · 撤销'):(en?'Mark complete':action)}
       </button>}
       {next && <button className="secondary" aria-label={en?'Next activity: '+next.en:'下一项 · '+next.label} onClick={()=>go(next.id)}>{en?next.en:next.label}<ArrowRight/></button>}

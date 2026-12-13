@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { Bot, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Languages, Maximize, Minimize, NotebookPen, PanelLeft, Video } from 'lucide-react'
 import { groups, lessons } from '../content/cs231n/lessons'
 import { loadJournal, useJournal, type Language, type Snapshot, type Tab } from './journal'
+import { activeKey, updateProgress, workshop, writeStudy } from './progress'
 import { Reader, tabs, type LessonView } from './Reader'
 import { Sidebar } from './Sidebar'
 import { Notes, download } from './Notes'
@@ -28,6 +29,8 @@ function App({start}: {start: Snapshot}) {
   const index = lessons.findIndex(l=>l.id===id)
   const lesson = lessons[index]
   const entry = entries[id] ?? {}
+  const chapter = activeKey(id,tab,entry)
+  const progress = chapter ? entry.chapters?.[chapter]??{} : {}
   const en = language==='en'
   const bilingual = language==='stack'||language==='split'
   const [mobile,setMobile] = useState(()=>matchMedia(narrow).matches)
@@ -39,8 +42,7 @@ function App({start}: {start: Snapshot}) {
   const [material] = useState(()=>new LiveMaterial())
   const [item,setItem] = useState<StudyItem>()
   const [drafts] = useState(()=>new TutorDrafts())
-  const scope = [id,tab,entry.l2Section,entry.l3Section,entry.l4Section,entry.l5Section,entry.l6Section,
-    entry.torchOpen,entry.torchSection,item?.kind,item?.index].join('/')
+  const scope = [study.course,id,tab,chapter,progress.section,item?.kind,item?.index].join('/')
   const [focus,setFocus] = useState(false)
   const [recovery,setRecovery] = useState(start.recoveredLesson!==undefined || !!start.originalEntries)
   const [menu,setMenu] = useState(false)
@@ -127,11 +129,11 @@ function App({start}: {start: Snapshot}) {
     if (overlay) setDrawer(open?side:undefined)
     else setPanes({...panes,[side]:open})
   }
-  function select(n:number, workshop=false) {
-    const openWorkshop = n===6 && workshop
-    const updated = n===6 && (openWorkshop || entries[6]?.torchOpen)
-      ? {...entries,6:{...entries[6],torchOpen:openWorkshop}} : entries
-    save({...study,lesson:n,tab:openWorkshop?'assignment':tab,entries:updated})
+  function select(n:number, openWorkshop=false) {
+    const showWorkshop = n===workshop.lesson && openWorkshop
+    const updated = n===workshop.lesson && (showWorkshop || entries[n]?.torchOpen)
+      ? {...entries,[n]:{...entries[n],torchOpen:showWorkshop}} : entries
+    save({...study,lesson:n,tab:showWorkshop?'assignment':tab,entries:updated})
     setDrawer(undefined)
   }
   function go(t:Tab) {
@@ -143,6 +145,10 @@ function App({start}: {start: Snapshot}) {
     setDrawer(undefined)
   }
   const patch: LessonView['patch'] = changes=>save({...study,entries:{...entries,[id]:{...entry,...changes}}})
+  const patchProgress:LessonView['patchProgress'] = changes=>{
+    if (!chapter) throw new Error('No active chapter')
+    patch(updateProgress(entry,chapter,changes))
+  }
   function capture(text:string) {
     setTutoring(false)
     patch({note: (entry.note ? entry.note + '\n\n':'') + '> '+text.replaceAll('\n','\n> ')+'\n'})
@@ -168,7 +174,7 @@ function App({start}: {start: Snapshot}) {
       }}/>
   }
 
-  const view = {lesson,entry,language,tab,go,patch,capture}
+  const view = {lesson,entry,language,tab,go,patch,capture,progress,patchProgress}
   const outline = en?'Course outline':'课程目录'
   const notes = en?'Notebook':'笔记'
   const tutor = en?'AI tutor':'AI 助教'
@@ -213,15 +219,15 @@ function App({start}: {start: Snapshot}) {
       {start.originalEntries && (start.conflictingKeys?.length
         ? en?' Conflicting old entries are preserved separately in the original export.':' 旧记录有重复编号，冲突条目已保留，可导出原始记录查看。'
         : en?' Restored legacy entry numbers.':' 已识别旧版讲次编号。')}
-      <button onClick={()=>download('studio-original.json',JSON.stringify({...start.state,
-        lesson:start.recoveredLesson??start.state.lesson,entries:start.originalEntries??start.state.entries},null,2))}>
+      <button onClick={()=>download('studio-original.json',JSON.stringify({...writeStudy(start.state),
+        lesson:start.recoveredLesson??start.state.lesson,...(start.originalEntries && {entries:start.originalEntries})},null,2))}>
         {en?'Export original':'导出原始记录'}
       </button>
       <button onClick={()=>setRecovery(false)}>{en?'Dismiss':'知道了'}</button>
     </div>}
     {(status==='conflict'||status==='failed') && <div className="warning" role="alert">
       {status==='conflict'?'另一个窗口已保存更新。请先导出本窗口的记录，再刷新页面。':'本地保存失败，请检查服务和可用空间。'}
-      <button onClick={()=>download('studio-draft.json',JSON.stringify(study,null,2))}>导出当前记录</button>
+      <button onClick={()=>download('studio-draft.json',JSON.stringify(writeStudy(study),null,2))}>导出当前记录</button>
       {status==='failed' && <button onClick={retry}>重试</button>}
     </div>}
     <div className="workspace">
