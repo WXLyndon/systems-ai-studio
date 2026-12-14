@@ -10,8 +10,6 @@ type Experiment = {
   calculate: (n: number) => [string, number][]
 }
 const labs: Record<number, Experiment> = {
-  1: { label: ['Image width', '图像宽度'], range: [8,128,8,32], equation: 'H = 32, C = 3',
-    calculate: w => [['32 × W × 3', 32*w*3]] },
   7: { label: ['Recurrent weight', '循环权重'], range: [0,2,0.1,0.8], equation: 'h₀ = 0.5,  hₜ = tanh(w · hₜ₋₁)',
     calculate: w => { let h = 0.5; return Array.from({length:5},(_,i) => [`h${i+1}`, h=Math.tanh(w*h)]) } },
   8: { label: ['First score', '第一个分数'], range: [-5,5,0.1,1], equation: 'softmax([s, 0])',

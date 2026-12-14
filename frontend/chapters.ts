@@ -1,3 +1,4 @@
+import * as l1 from '../content/cs231n/l1/practice'
 import * as l2 from '../content/cs231n/l2/practice'
 import * as l3 from '../content/cs231n/l3/practice'
 import * as l4 from '../content/cs231n/l4/practice'
@@ -14,6 +15,7 @@ const VisionChapter = deferred(()=>import('./cnn/VisionChapter'))
 // Keys come from the shared manifest. Bodies and experiments stay lazy.
 type Chapter = {Page:ComponentType<LessonView>; questions:Question[]; cards:Card[]}
 const chapters:Record<MainKey,Chapter> = {
+  l1:{...l1,Page:deferred(()=>import('./l1/LectureOne'))},
   l2:{...l2,Page:deferred(()=>import('./l2/LectureTwo'))},
   l3:{...l3,Page:deferred(()=>import('./l3/LectureThree'))},
   l4:{...l4,Page:deferred(()=>import('./l4/LectureFour'))},

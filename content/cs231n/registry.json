@@ -9,6 +9,7 @@
     {"name": ["Further reading", "选修拓展"], "ids": [12, 13], "optional": true}
   ],
   "chapters": {
+    "l1": {"lesson": 1, "size": 5},
     "l2": {"lesson": 2, "size": 10},
     "l3": {"lesson": 3, "size": 10},
     "l4": {"lesson": 4, "size": 8},

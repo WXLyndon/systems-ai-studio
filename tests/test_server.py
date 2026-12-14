@@ -82,6 +82,19 @@ class JournalTests(unittest.TestCase):
                     record[key+suffix] = bad
                     self.assertFalse(server.valid_state(state))
 
+    def test_l1_upgrade_preserves_the_old_answer_and_neighboring_notes(self):
+        data = study("next lesson")
+        data["lesson"] = 1
+        data["entries"]["1"].update(answer=1, note="RGB")
+        self.assertEqual(self.put(data)[0], 200)
+        data["entries"]["1"].update(l1Section=4, l1Answers={"0": 1, "4": 2}, l1Known=[0, 4])
+        self.assertEqual(self.put(data, 1)[0], 200)
+        for field, value in [("l1Section", 5), ("l1Answers", {"5": 0}), ("l1Known", [0, 0])]:
+            invalid = self.request()[1]["state"]
+            invalid["entries"]["1"][field] = value
+            self.assertEqual(self.put(invalid, 2)[0], 400)
+        self.assertEqual(Journal(self.path).read(), {"state": data, "revision": 2})
+
     def test_l2_upgrade_preserves_notes_and_l4(self):
         state = study("my notes")
         state["entries"]["4"] = {"l4Known": [7], "l4Answers": {"2": 1}}
