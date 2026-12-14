@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "dev": "python3 -m backend.dev",
     "start": "npm run build && python3 -m backend.server",
     "serve": "python3 -m backend.server",
     "build": "tsc --noEmit && vite build",

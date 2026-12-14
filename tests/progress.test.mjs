@@ -60,6 +60,25 @@ test('every registered chapter round-trips old progress including zeros and empt
   assert.throws(()=>writeStudy({...study,course:'other'}))
 })
 
+test('opaque legacy chapters survive edits and exports without affecting registered progress',()=>{
+  for (const legacy of [null,false,0,'',[],{l2:{section:7},custom:['old']}]) {
+    const raw={lesson:2,tab:'concepts',language:'stack',entries:{
+      2:{chapters:legacy,l2Section:0},9:{note:'archived',chapters:{other:[1]}},3:{note:'no extension'},
+    }}
+    const original=structuredClone(raw)
+    const study=readStudy(raw)
+    assert.deepEqual(study.entries[2].chapters,{l2:{section:0}})
+    assert.deepEqual(study.entries[9].chapters,{})
+    assert.deepEqual(writeStudy(study),original)
+    const edited=updateProgress({...study.entries[2],note:'typed'},'l2',{section:1,answers:{}})
+    const saved=writeStudy({...study,entries:{...study.entries,2:edited}})
+    const expected={...original,entries:{...original.entries,2:{chapters:legacy,l2Section:1,l2Answers:{},note:'typed'}}}
+    assert.deepEqual(saved,expected)
+    assert.deepEqual(JSON.parse(JSON.stringify(saved)),expected)
+    assert.deepEqual(raw,original)
+  }
+})
+
 test('single-question upgrade is opt-in and retrying the last question keeps the upgraded state',()=>{
   const raw={lesson:2,tab:'quiz',language:'stack',entries:{2:{answer:0}}}
   const before=readStudy(raw)

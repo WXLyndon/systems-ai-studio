@@ -31,17 +31,21 @@ export function updateProgress(entry:Entry,key:ChapterKey,change:ChapterProgress
   return {...entry,chapters:{...entry.chapters,[key]:{...entry.chapters?.[key],...change}}}
 }
 
+// A stored "chapters" field predates the runtime map and has no defined shape.
+// A symbol follows immutable entry spreads without reserving another JSON key.
+const legacyChapters = Symbol('legacy chapters')
+type RuntimeEntry = Entry & { [legacyChapters]?:unknown }
+
 // Keep the SQLite JSON, PUT payload and both export formats compatible with
 // older clients. Preserve absent answers vs {} (legacy quiz vs started quiz).
-export type StoredEntry = Omit<Entry,'chapters'> & Partial<
+export type StoredEntry = Omit<Entry,'chapters'> & { chapters?:unknown } & Partial<
   Record<`${ChapterKey}Section`,number> &
   Record<`${ChapterKey}Answers`,Record<number,number>> &
   Record<`${ChapterKey}Known`,number[]>
 >
 type StoredStudy = Omit<Study,'entries'|'course'> & {entries:Record<string,StoredEntry>}
 
-function readEntry(record:StoredEntry):Entry {
-  const entry={...record}
+function readEntry({chapters:legacy,...entry}:StoredEntry):RuntimeEntry {
   const chapters:Chapters={}
   for (const key of keys) {
     const section=`${key}Section` as const
@@ -57,11 +61,14 @@ function readEntry(record:StoredEntry):Entry {
     delete entry[answers]
     delete entry[known]
   }
-  return {...entry,chapters}
+  const result:RuntimeEntry={...entry,chapters}
+  if (legacy!==undefined) result[legacyChapters]=legacy
+  return result
 }
 
-function writeEntry({chapters,...base}:Entry):StoredEntry {
+function writeEntry({chapters,[legacyChapters]:legacy,...base}:RuntimeEntry):StoredEntry {
   const record:StoredEntry={...base}
+  if (legacy!==undefined) record.chapters=legacy
   for (const key of keys) {
     const progress=chapters?.[key]
     if (progress?.section!==undefined) record[`${key}Section`]=progress.section

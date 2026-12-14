@@ -19,9 +19,19 @@ npm start
 - `npm run serve` 或 `python3 -m backend.server` 只启动已有构建。端口占用时可以运行 `python3 -m backend.server --port 2311 --open`。
 - `npm test` 检查 L2–L6 的公式、交互计算、双语内容、资料入口与助教协议，并用临时数据库和随机回环端口测试读写、版本冲突和无效输入。
 
+## 本地开发
+
+依赖已安装后，在项目目录运行 `npm run dev`，打开 [开发页面](http://127.0.0.1:5173/)。这条命令同时启动 Vite 和独立的 Python 服务，无须先构建。前端支持热更新。修改 Python 后端或课程注册表 `content/cs231n/registry.json` 后，按 `Ctrl+C` 停止两项服务，再重新启动。
+
+- 开发页面通过 `/api/` 访问本次启动的随机回环端口。5173 已占用时会退出。日常学习继续双击启动脚本，使用 2310 端口。
+- 开发进度、笔记和助教对话保存在 `local/dev/`，重启后保留，与日常学习库分开。开发页面点击「发送」仍会调用真实 Codex 并使用账户额度。
+- 开发模式不会更新 `dist/`。要在日常学习页面使用前端改动，运行 `npm run build` 后刷新页面。
+
+2026-12-14 在 macOS 上使用 Node.js 26.15.0、npm 12.2.3、Python 3.15.3 验证了热更新、测试和生产构建。Codex CLI 0.177.4 已核对版本和 `app-server` 命令入口。本轮助教协议测试使用模拟响应。
+
 ## AI 助教 · Milestone 3
 
-在右上角点击「AI 助教」。平台调用本机 [Codex App Server](https://developers.openai.com/codex/app-server/)，使用已登录的 ChatGPT 账户进行**云端推理**，会占用该账户的 Codex 额度。开发时实测 Codex CLI 0.177.3。终端可用 `codex --version` 和 `codex login status` 检查，未登录时用 `codex login` 选择 ChatGPT。平台不要求填写 API key。没有 CLI 或网络时，其余本地学习功能仍可使用。
+在右上角点击「AI 助教」。平台调用本机 [Codex App Server](https://developers.openai.com/codex/app-server/)，使用已登录的 ChatGPT 账户进行**云端推理**，会占用该账户的 Codex 额度。早期联调使用 Codex CLI 0.177.3。终端可用 `codex --version` 和 `codex login status` 检查，未登录时用 `codex login` 选择 ChatGPT。平台不要求填写 API key。没有 CLI 或网络时，其余本地学习功能仍可使用。
 
 1. 选择解释概念、数学推导、分级提示、代码诊断、主动提问、追问引导或英文面试。提示有方向、关键关系、示例起步三个等级。可选中文、中英对照、英文回答，面试固定使用英文。
 2. 展开「上下文预览」检查本次提问。默认附带本讲导读、当前概念、正文选文和同一会话最近至多 6 轮完整问答（历史上限约 1.6 万字符）。L2–L6 根据页面附带当前小节、可见的示例代码、作业任务、自测题干和选项或复习卡正面。PyTorch 专项附带当前步骤、示例代码和检查题。实验附带当前参数，展开预览后调整控件会同步更新。取消勾选「当前概念」即可排除这些材料。选文只取正文，切换学习位置会清除。可逐项关闭。
@@ -155,7 +165,7 @@ npm start
 - `content/cs231n/registry.json` 统一定义课程标识、初始讲次、目录分组、精讲章节和专项的长度。后端从同一文件读取有效讲次和进度范围。这里的 `size` 约定每个小节各有一道题和一张复习卡，专项则每步一道检查题。
 - 精讲章节沿用稳定的 `l数字` 标识。扩展现有导读时，在对应目录提供 `sections.ts`、`practice.ts` 和页面，在注册表增加章节，并在 `frontend/chapters.ts` 绑定练习和按需加载的页面。增加全新讲次时还要补齐目录分组、讲次元数据与资料入口。
 - 运行时使用课程标识 `cs231n` 和各讲的 `chapters` 映射，每项包含小节位置、作答和掌握记录。L6 与 PyTorch 专项分别使用 `l6` 和 `torch`，共用本讲笔记与助教会话。当前只提供 CS231n。
-- `frontend/progress.ts` 在读写时转换新旧结构。SQLite 表、接口和导出的 JSON 继续使用原有的 `l2Section`、`l6Answers`、`torchKnown` 等字段，无须迁移。保留旧版单题与已开始新版自测但清空作答两种状态的区别。更改已发布的章节标识或题目顺序前，应先处理历史记录对应关系。
+- `frontend/progress.ts` 在读写时转换新旧结构。SQLite 表、接口和导出的 JSON 继续使用原有的 `l2Section`、`l6Answers`、`torchKnown` 等字段，无须迁移。旧记录中已有的同名 `chapters` 扩展字段在保存和导出时原样保留，应用只从扁平字段读取章节进度。保留旧版单题与已开始新版自测但清空作答两种状态的区别。更改已发布的章节标识或题目顺序前，应先处理历史记录对应关系。
 
 ## 版本管理
 
