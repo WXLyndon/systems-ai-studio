@@ -24,6 +24,17 @@ test('the preview includes the current section and excludes notes, code and atte
   assert.equal(Object.keys(modes).length,7)
 })
 
+test('lecture context follows the video question, not an earlier section or exercise',()=>{
+  for (const lesson of lessons) {
+    const refs=references(lesson,{note:'PRIVATE'},sections[3],questions,{0:2},'','',[],'old tab','lecture')
+    const text=attachments(refs,defaults).join('\n')
+    for (const s of [...lesson.lead,...lesson.topic,...lesson.quiz.ask]) assert.ok(text.includes(s))
+    for (const s of [...sections[3].heading,...lesson.task,'old tab','PRIVATE','My answer:']) assert.ok(!text.includes(s))
+    assert.ok(refs.quiz.includes(questions[0].options[2]))
+    assert.ok(!refs.lecture.includes(lesson.quiz.ask[0]))
+  }
+})
+
 test('basic lessons, empty fields and limited opt-out conversation history',()=>{
   const lesson=lessons.find(l=>l.id===7)
   const turns=Array.from({length:9},(_,i)=>({question:'q'+i,answer:'reply'+i}))

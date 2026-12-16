@@ -6,6 +6,15 @@ export function mathStrict(code:string) {
 type Inline = {kind:'text'|'math'|'code'|'block'; text:string}
 type Part = Inline | {kind:'bold'; children:Inline[]}
 
+// Keep code and display math ahead of single-dollar delimiters. A price
+// cannot close a span. Also guard amounts next to Chinese text or punctuation.
+const tokens = new RegExp('(' + [
+  /```[^\n]*\n[\s\S]*?```/, /`[^`\n]+`/,
+  /\$\$[\s\S]*?\$\$/, /\\\$/,
+  /\$(?!\d[\d,.]*[，。；：、！？\u3400-\u9fff])(?!\d[^$\n]*\s\$)(?:\\[^\n]|(?!\*\*)[^\\$`\n])+\$(?!\d)/,
+  /\\\([\s\S]*?\\\)/, /\\\[[\s\S]*?\\\]/, /\*\*/, /\n/,
+].map(pattern=>pattern.source).join('|') + ')')
+
 // Protect fenced code, inline code and math before pairing emphasis markers.
 // Only one level of emphasis is supported. Unmatched delimiters stay visible.
 export function answerParts(text:string):Part[] {
@@ -16,10 +25,10 @@ export function answerParts(text:string):Part[] {
     if (strong) parts.push(literal('**'),...strong)
     strong=undefined
   }
-  const tokens=text.split(/(```[^\n]*\n[\s\S]*?```|`[^`\n]+`|\$\$[\s\S]*?\$\$|\$[^$\n]+\$|\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]|\*\*|\n)/)
-  tokens.forEach((part,i)=>{
+  text.split(tokens).forEach((part,i)=>{
     if (!part) return
     if (i%2===0) (strong??parts).push(literal(part))
+    else if (part==='\\$') (strong??parts).push(literal('$'))
     else if (part==='**') {
       if (!strong) strong=[]
       else {

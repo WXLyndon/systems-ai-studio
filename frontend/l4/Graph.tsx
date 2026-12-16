@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useMaterial } from '../StudyItem'
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from 'lucide-react'
 import type { Pair } from '../../content/cs231n/lessons'
@@ -33,6 +33,7 @@ function stepsFor(input: Inputs, skip: boolean): Step[] {
 }
 
 function Diagram({input,skip,step,steps}: {input:Inputs;skip:boolean;step:number;steps:Step[]}) {
+  const id = useId()
   const svg = useRef<SVGSVGElement>(null)
   const [compact,setCompact] = useState(false)
   useLayoutEffect(()=>{
@@ -67,13 +68,13 @@ function Diagram({input,skip,step,steps}: {input:Inputs;skip:boolean;step:number
   const highlight = current.backward?'#ff9868':'#53ddc2'
   return <svg ref={svg} className="trace" viewBox={compact?'0 0 390 315':skip?'0 0 630 245':'0 20 462 222'} role="img" aria-label={current.equation}>
     <defs>
-      {['#566174',highlight].map((c,i)=><marker key={i} id={`dir${i}`} markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto-start-reverse">
+      {['#566174',highlight].map((c,i)=><marker key={i} id={`${id}-dir${i}`} markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto-start-reverse">
         <path d="M0 0L6 3L0 6Z" fill={c}/>
       </marker>)}
     </defs>
     {edges.map(([from,to,path])=>{
       const lit = current.backward ? active.includes(from) && steps[step-1].active.includes(to) : active.includes(to)
-      const marker = `url(#dir${Number(lit)})`
+      const marker = `url(#${id}-dir${Number(lit)})`
       return <path key={from+to} d={path} fill="none" stroke={lit?highlight:'#566174'} strokeWidth={lit?2.7:1.7}
         markerStart={current.backward?marker:undefined} markerEnd={current.backward?undefined:marker}/>
     })}

@@ -74,8 +74,8 @@ export default function Tutor({view,selected,clear,close,scope,item,drafts,repor
   const section = inWorkshop ? steps[index] : key ? sections[`../content/cs231n/${key}/sections.ts`][index] : undefined
   const questions = inWorkshop ? checks : chapterFor(id)?.questions??[]
   const answers = view.progress.answers??(inWorkshop?{}:undefined)
-  const topic = (item?.label??section?.label??lesson.topic)[en?0:1]
-  const sources = references(lesson,entry,section,questions,answers,selected,code,turns,item?.text)
+  const topic = (view.tab==='lecture' ? lesson.topic : item?.label??section?.label??lesson.topic)[en?0:1]
+  const sources = references(lesson,entry,section,questions,answers,selected,code,turns,item?.text,view.tab)
   // Only the open preview subscribes to the experiment, never the whole studio.
   const snapshot = useSyncExternalStore(preview && enabled.concept ? material.subscribe : noUpdates,material.read)
   const items = attachments(sources,enabled,snapshot)

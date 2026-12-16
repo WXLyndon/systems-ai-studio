@@ -1,4 +1,4 @@
-.journal.tutoring { padding:0; overflow:hidden; min-width:290px }
+.journal.tutoring { padding:0; overflow:hidden }
 .floating.journal.tutoring { width:min(395px,95vw); min-width:0 }
 .tutor { display:flex; flex-direction:column; min-height:0; height:100%; font-size:13px; color:var(--copy); overflow:auto; --pad:clamp(13px,1.25vw,20px) }
 .tutor-head,.tutor-bottom { flex:none; padding:14px var(--pad) }

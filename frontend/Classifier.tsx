@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useMaterial } from './StudyItem'
 import { distribution, initialWeight, linear } from './l2/model'
 import { Cat, Dog, Plane, RotateCcw, Move } from 'lucide-react'
@@ -25,6 +25,7 @@ function makePoints() {
 const samples = makePoints()
 
 export function Classifier({ english, details = false }: { english: boolean; details?: boolean }) {
+  const id = useId()
   const [point, setPoint] = useState(start)
   const [weight, setWeight] = useState(initialWeight)
   const [bias, setBias] = useState(0)
@@ -53,16 +54,16 @@ export function Classifier({ english, details = false }: { english: boolean; det
           y: clamp(point.y + (e.key === 'ArrowUp' ? -6 : e.key === 'ArrowDown' ? 6 : 0),240) })
       }}>
       <defs>
-        <pattern id="grid" width="22" height="20" patternUnits="userSpaceOnUse">
+        <pattern id={`${id}-grid`} width="22" height="20" patternUnits="userSpaceOnUse">
           <path d="M22 0H0V20" stroke="#bdcff4" opacity=".15" fill="none"/>
         </pattern>
-        {classes.map(({ color, center }, i) => <radialGradient key={color} id={`region${i}`}
+        {classes.map(({ color, center }, i) => <radialGradient key={color} id={`${id}-region${i}`}
           gradientUnits="userSpaceOnUse" cx={center[0]} cy={center[1]} r="175">
           <stop stopColor={color} stopOpacity=".24"/><stop offset="1" stopColor={color} stopOpacity=".045"/>
         </radialGradient>)}
       </defs>
-      {zones.map((pts,i) => <polygon key={i} points={pts} fill={`url(#region${i})`}/>)}
-      <rect width="440" height="240" fill="url(#grid)"/>
+      {zones.map((pts,i) => <polygon key={i} points={pts} fill={`url(#${id}-region${i})`}/>)}
+      <rect width="440" height="240" fill={`url(#${id}-grid)`}/>
       <path d={edges} stroke="#cbd3df" strokeDasharray="5 5" opacity=".69" strokeWidth="1.3" fill="none"/>
       {samples.map(({color, r, cx, cy},i) => <g key={i} fill={color}>
         <circle cx={cx} cy={cy} r={r+2.6} opacity=".11"/>

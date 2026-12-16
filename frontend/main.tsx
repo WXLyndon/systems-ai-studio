@@ -46,7 +46,9 @@ function App({start}: {start: Snapshot}) {
   const [focus,setFocus] = useState(false)
   const [recovery,setRecovery] = useState(start.recoveredLesson!==undefined || !!start.originalEntries)
   const [menu,setMenu] = useState(false)
-  const [widths,setWidths] = useState<Partial<Record<Side,number>>>({})
+  const [widths,setWidths] = useState<Partial<Record<'left'|'notes'|'tutor',number>>>({})
+  const dragStart = useRef({x:0,width:0})
+  const rightPanel = tutoring?'tutor':'notes'
   const languagePicker = useRef<HTMLDivElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
   const overlay = mobile || focus
@@ -57,7 +59,7 @@ function App({start}: {start: Snapshot}) {
 
   useEffect(()=>{
     const media = matchMedia(narrow)
-    const change = ()=>{setMobile(media.matches);setDrawer(undefined);setWidths({})}
+    const change = ()=>{setMobile(media.matches);setDrawer(undefined)}
     const escape = (event: KeyboardEvent)=>{
       if (event.key !== 'Escape') return
       if (menu) setMenu(false)
@@ -163,14 +165,19 @@ function App({start}: {start: Snapshot}) {
 
   function handle(side:Side) {
     if (overlay) return null
+    const panel = side==='left' ? side : rightPanel
     return <div className={`resize ${side}`} aria-hidden="true"
-      onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)}
-      onDoubleClick={()=>setWidths({...widths,[side]:undefined})}
+      onPointerDown={e=>{
+        if (!e.isPrimary || e.button!==0) return
+        dragStart.current={x:e.clientX,width:e.currentTarget.parentElement!.getBoundingClientRect().width}
+        e.currentTarget.setPointerCapture(e.pointerId)
+      }}
+      onDoubleClick={()=>setWidths(prev=>({...prev,[panel]:undefined}))}
       onPointerMove={e=>{
         if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
-        const x = side==='left'? e.clientX : window.innerWidth-e.clientX
-        const low = side==='left'?228:255
-        setWidths({...widths,[side]: Math.round(Math.min(Math.max(x,low),Math.min(low+160,window.innerWidth*0.255)))})
+        const {x,width} = dragStart.current
+        const next = width + (side==='left' ? e.clientX-x : x-e.clientX)
+        setWidths(prev=>({...prev,[panel]:next}))
       }}/>
   }
 
@@ -181,7 +188,11 @@ function App({start}: {start: Snapshot}) {
   const favorite = entry.favorite?(en?'Remove bookmark':'取消收藏'):(en?'Bookmark':'收藏本讲')
   const mode = focus?(en?'Exit focus':'退出专注模式'):(en?'Focus mode':'专注模式')
   const currentGroup = groups.find(g=>g.ids.some(n=>n===id))!
-  return <div className="studio" style={{'--left':widths.left?widths.left+'px':undefined,'--right':widths.right?widths.right+'px':tutoring?'clamp(325px,26vw,440px)':undefined} as CSSProperties}>
+  const right = widths[rightPanel]
+  return <div className="studio" style={{
+    '--left': widths.left===undefined ? undefined : widths.left+'px',
+    '--right': right===undefined ? undefined : right+'px',
+  } as CSSProperties}>
     <header className="topbar" inert={!!drawer}>
       {!show('left') && <button className="icon" aria-label={outline} title={outline} onClick={()=>changePanel('left')}><PanelLeft/></button>}
       <div className="logo"><img src="/studio.svg" alt=""/><strong>Systems &amp; AI <span>Studio</span></strong></div>

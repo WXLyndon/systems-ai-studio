@@ -293,19 +293,26 @@ def create_server(port, db_path):
     return server
 
 
+def build_is_stale(index):
+    built = index.stat().st_mtime_ns
+    sources = [ROOT / name for name in ("index.html", "vite.config.ts", "package.json", "package-lock.json")]
+    for folder in ("frontend", "content", "public"):
+        sources.extend((ROOT / folder).rglob("*"))
+    return any(p.is_file() and not p.name.startswith(".") and p.stat().st_mtime_ns > built
+               for p in sources)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=2310)
     parser.add_argument("--db", type=Path, default=DEFAULT_DB)
     parser.add_argument("--open", action="store_true", help="Open the local studio in a browser")
     args = parser.parse_args()
-    if not (DIST / "index.html").is_file():
+    index = DIST / "index.html"
+    if not index.is_file():
         parser.error("Build the frontend with npm run build first.")
-    if args.open:
-        built = (DIST / "index.html").stat().st_mtime
-        if any(p.stat().st_mtime > built for folder in ("frontend", "content")
-               for p in (ROOT / folder).rglob("*") if p.is_file() and not p.name.startswith(".")):
-            print("前端源码比当前构建新。请运行 npm run build 后刷新页面。", flush=True)
+    if build_is_stale(index):
+        print("前端源码比当前构建新。请运行 npm run build 后刷新页面。", flush=True)
     try:
         server = create_server(args.port, args.db)
     except OSError as exc:

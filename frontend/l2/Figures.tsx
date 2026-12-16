@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { useMaterial } from '../StudyItem'
 import { Move, RotateCcw } from 'lucide-react'
 import { distribution, examples, logits, neighbors, type Metric } from './model'
@@ -30,6 +30,7 @@ function Reset({en,reset}: {en:boolean; reset:()=>void}) {
 }
 
 export function Neighbors({en}:{en:boolean}) {
+  const grid = useId()
   const [metric,setMetric] = useState<Metric>('L1')
   const [k,setK] = useState(1)
   const [point,setPoint] = useState({x:0,y:0})
@@ -64,13 +65,13 @@ export function Neighbors({en}:{en:boolean}) {
         const dy = Number(e.key==='ArrowUp') - Number(e.key==='ArrowDown')
         update(point.x+dx/4,point.y+dy/4)
       }}>
-      <defs><pattern id="knn-grid" width="1" height="1" patternUnits="userSpaceOnUse">
+      <defs><pattern id={grid} width="1" height="1" patternUnits="userSpaceOnUse">
         <path d="M0 1V0H1" fill="none" stroke="#b5ccee" strokeOpacity=".17" strokeWidth=".025"/>
       </pattern></defs>
       <g transform="scale(1,-1)">
         <rect x="-10" y="-5.5" width="20" height="11" fill="#153330"/>
         <path d={region} transform="scale(.125)" fill="#1c304f" shapeRendering="crispEdges"/>
-        <rect x="-10" y="-5.5" width="20" height="11" fill="url(#knn-grid)"/>
+        <rect x="-10" y="-5.5" width="20" height="11" fill={`url(#${grid})`}/>
         <path d="M-10 0H10M0 -6V6" stroke="#9aaccb" strokeOpacity=".5" strokeWidth=".025"/>
         {nearest.map(({x,y,label},i)=><g key={i}>
           <path d={metric==='L1'?`M${point.x} ${point.y}H${x}V${y}`:`M${point.x} ${point.y}L${x} ${y}`}

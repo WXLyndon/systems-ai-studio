@@ -1,5 +1,6 @@
 import http.client
 import json
+import os
 import sqlite3
 import tempfile
 import threading
@@ -228,6 +229,31 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(after["state"], data["state"])
         for key in data["conflictingKeys"]:
             self.assertEqual(after["originalEntries"][key], old["entries"][key])
+
+    def test_stale_build_checks_all_frontend_inputs_with_or_without_open(self):
+        root = self.path.parent
+        index = root / "dist/index.html"
+        index.parent.mkdir()
+        index.write_text("built")
+        args = ["studio", "--db", str(self.path), "--port", str(self.server.server_port)]
+        with patch.object(server, "ROOT", root), patch.object(server, "DIST", index.parent):
+            for name in ("index.html", "frontend/main.tsx", "content/course/lesson.ts",
+                         "public/icons/logo.svg", "vite.config.ts", "package.json", "package-lock.json"):
+                with self.subTest(name=name):
+                    source = root / name
+                    source.parent.mkdir(parents=True, exist_ok=True)
+                    source.touch()
+                    os.utime(source, (1, 1))
+                    self.assertFalse(server.build_is_stale(index))
+                    os.utime(source, (index.stat().st_mtime + 10,) * 2)
+                    self.assertTrue(server.build_is_stale(index))
+                    os.utime(source, (1, 1))
+            os.utime(root / "index.html", (index.stat().st_mtime + 10,) * 2)
+            for flag in ([], ["--open"]):
+                with patch("sys.argv", args + flag), patch.object(server, "create_server"), \
+                        patch.object(server.webbrowser, "open"), patch("builtins.print") as output:
+                    server.main()
+                    self.assertTrue(any("npm run build" in str(c) for c in output.call_args_list))
 
     def test_reopen_only_same_studio_and_database(self):
         port = self.server.server_port

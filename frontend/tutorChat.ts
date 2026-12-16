@@ -1,6 +1,6 @@
 import type { Lesson } from '../content/cs231n/lessons'
 import type { ChapterSection, Question } from '../content/cs231n/chapter'
-import type { Entry } from './journal'
+import type { Entry, Tab } from './journal'
 import type { ChapterProgress } from './progress'
 
 export const modes = {
@@ -31,7 +31,8 @@ export function withoutPrivate(enabled:Record<Source,boolean>) {
 }
 
 export function references(lesson:Lesson, entry:Entry, section:ChapterSection|undefined, questions:Question[],
-                           answers:ChapterProgress['answers'], selection:string, code:string, turns:Turn[], activeText?:string) {
+                           answers:ChapterProgress['answers'], selection:string, code:string, turns:Turn[], activeText?:string, tab?:Tab) {
+  const video = tab==='lecture'
   const quiz = answers ? questions.flatMap((q,i)=>answers[i]===undefined ? [] :
     [q.ask[0]+'\nMy answer: '+q.options[answers[i]]]).join('\n') :
     entry.answer===undefined ? '' : lesson.quiz.ask[0]+'\nMy answer: '+lesson.quiz.choices[entry.answer]
@@ -42,8 +43,9 @@ export function references(lesson:Lesson, entry:Entry, section:ChapterSection|un
     recent.unshift(pair)
   }
   return {
-    lecture: [`CS231n L${lesson.id} · ${lesson.title.join(' / ')}`, ...lesson.lead, ...lesson.task].join('\n'),
-    concept: activeText ?? (section ? [...section.heading, ...section.intro,
+    lecture: [`CS231n L${lesson.id} · ${lesson.title.join(' / ')}`, ...lesson.lead, ...(video?[]:lesson.task)].join('\n'),
+    concept: video ? [...lesson.topic, 'Watch for / 带着问题看视频', ...lesson.quiz.ask].join('\n')
+      : activeText ?? (section ? [...section.heading, ...section.intro,
       ...section.blocks.flatMap(b=>[b.math,...b.text]).filter(Boolean),...section.tip].join('\n')
       : [...lesson.topic, lesson.formula, ...lesson.example].join('\n')),
     selection, history:recent.join('\n\n'), notes:entry.note??'', code, quiz,

@@ -31,7 +31,7 @@ a { text-decoration:none; color:inherit }
 .primary:hover { background:#ff955d }
 .finished { color:var(--mint); background:#132c29; border-color:#27544c }
 .row { display:flex; align-items:center; justify-content:space-between; gap:8px }
-.studio { height:100%; display:flex; flex-direction:column; background:var(--page); --left:clamp(248px,19.7vw,318px); --right:clamp(270px,21.4vw,365px) }
+.studio { height:100%; display:flex; flex-direction:column; background:var(--page) }
 .topbar { display:flex; align-items:center; height:64px; flex-shrink:0; padding:0 21px; gap:12px; border-bottom:1px solid var(--border); background:#12141b }
 .logo,.crumb,.top-actions,.progress { display:flex; align-items:center }
 .logo { gap:10px; font-size:17px; letter-spacing:-.55px; white-space:nowrap }
@@ -57,8 +57,10 @@ a { text-decoration:none; color:inherit }
 .workspace,main,.panel { flex:1; display:flex; min-width:0; min-height:0 }
 main,.panel { flex-direction:column }
 .panel { background:var(--panel); position:relative; flex:none }
-.outline { width:var(--left); border-right:1px solid var(--border) }
-.journal { width:var(--right); border-left:1px solid var(--border) }
+/* Clamp both the preferred size and drag overrides as the viewport changes. */
+.outline { width:clamp(228px,var(--left,clamp(248px,19.7vw,318px)),min(388px,25.5vw)); border-right:1px solid var(--border) }
+.journal { width:clamp(255px,var(--right,clamp(270px,21.4vw,365px)),min(415px,25.5vw)); border-left:1px solid var(--border) }
+.journal.tutoring:not(.floating) { width:clamp(325px,var(--right,clamp(325px,26vw,440px)),min(460px,34vw)) }
 .resize { position:absolute; width:6px; top:0; bottom:0; z-index:2; touch-action:none; cursor:col-resize }
 .resize:hover,.resize:active { background:#ff8b5750 }
 .resize.left { right:-3px }

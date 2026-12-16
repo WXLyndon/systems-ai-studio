@@ -18,6 +18,27 @@ test('bold keeps code, math and multiplication intact without interpreting marku
   assert.equal(answerParts('**unfinished\nplain').map(p=>p.text).join(''),'**unfinished\nplain')
 })
 
+test('prices and escaped dollars stay literal while adjacent equations still render',()=>{
+  for (const [text,math] of [
+    ['Cost $10 vs $20, gradient $2x$.',['$2x$']],
+    ['单次$10，累计$20，公式$x+1$',['$x+1$']],
+    ['USD $1,000.50 or $2,000.75',[]],
+    ['Use $5$ and $ x + 2 $ with $$y=3$$.',['$5$','$ x + 2 $','$$y=3$$']],
+    ['矩阵 $A_{训练}$ 与 $B$',['$A_{训练}$','$B$']],
+  ]) {
+    const parts=answerParts(text)
+    assert.equal(parts.map(p=>p.text).join(''),text)
+    assert.deepEqual(parts.filter(p=>p.kind==='math').map(p=>p.text),math)
+  }
+  const mixed=answerParts('Cost $1 and $2, use **$x$**')
+  assert.deepEqual(mixed,[{kind:'text',text:'Cost $1 and $2, use '},
+    {kind:'bold',children:[{kind:'math',text:'$x$'}]}])
+  const [bold]=answerParts('**Price \\$10, \\$20 and $x$**')
+  assert.equal(bold.children.map(p=>p.text).join(''),'Price $10, $20 and $x$')
+  assert.deepEqual(bold.children.filter(p=>p.kind==='math'),[{kind:'math',text:'$x$'}])
+  assert.deepEqual(answerParts('`$10 and $20`'),[{kind:'code',text:'$10 and $20'}])
+})
+
 test('Chinese subscripts and display breaks work without silently losing unescaped percentages',()=>{
   const render = s=>katex.renderToString(s,{displayMode:true,strict:mathStrict,trust:false,throwOnError:true})
   assert.match(render('x_{训练}'),/katex-html/)

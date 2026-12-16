@@ -6,7 +6,7 @@ import { useStudyItem } from '../StudyItem'
 import type { LessonView } from '../Reader'
 import { Parallel, Resource } from '../lessonUI'
 import { CodeCell, CodeDownloads, Guide, makeNotebook, NotebookButton, Title } from '../Chapter'
-import { Review, Test } from './Practice'
+import { Review, Test } from '../ChapterPractice'
 import { Activations, Network, SingleUpdate } from './Figures'
 import { Graph } from './Graph'
 
