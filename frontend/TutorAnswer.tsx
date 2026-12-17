@@ -2,6 +2,7 @@ import { memo, useEffect, useRef } from 'react'
 import katex from 'katex'
 import { answerParts, mathStrict } from './answerParts'
 import 'katex/dist/katex.min.css'
+import './answer.css'
 
 function MathText({raw}:{raw:string}) {
   const element = useRef<HTMLSpanElement>(null)
@@ -21,7 +22,7 @@ function MathText({raw}:{raw:string}) {
 }
 
 // Keep model output inert. Only these inline marks, formulas and code fences are rendered.
-export const TutorAnswer = memo(function TutorAnswer({text}:{text:string}) {
+export function AnswerContent({text}:{text:string}) {
   function render(part:ReturnType<typeof answerParts>[number],i:number):React.ReactNode {
     switch(part.kind) {
       case 'text': return part.text
@@ -31,5 +32,9 @@ export const TutorAnswer = memo(function TutorAnswer({text}:{text:string}) {
       case 'math': return <MathText key={i} raw={part.text}/>
     }
   }
-  return <div className="tutor-answer">{answerParts(text).map(render)}</div>
+  return <>{answerParts(text).map(render)}</>
+}
+
+export const TutorAnswer = memo(function TutorAnswer({text}:{text:string}) {
+  return <div className="tutor-answer"><AnswerContent text={text}/></div>
 })

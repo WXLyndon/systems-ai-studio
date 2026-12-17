@@ -1,0 +1,7 @@
+.tutor-answer { white-space:pre-wrap; color:var(--copy); font-size:14px; line-height:1.8; overflow-wrap:anywhere }
+.tutor-answer strong { color:var(--text) }
+.tutor-answer code { font:13px/1.7 var(--mono); color:#ffb297; background:#242733; border-radius:5px; padding:2px 4px }
+.tutor-answer pre { margin:9px 0; padding:10px; overflow:auto; border-radius:7px; background:var(--page); white-space:pre }
+.tutor-answer pre code { padding:0; color:var(--copy); background:none }
+.tutor-math { display:inline-block; max-width:100%; overflow-x:auto; vertical-align:middle; font-size:13px }
+.tutor-math .katex-display { margin:5px 0 }

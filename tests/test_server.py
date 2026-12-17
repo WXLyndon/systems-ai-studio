@@ -49,6 +49,57 @@ class JournalTests(unittest.TestCase):
         payload = json.dumps({"revision": revision, "state": data})
         return self.request(payload=payload, headers={"Content-Type": "application/json"})
 
+    def preview(self, data, origin=True, mime="application/json"):
+        connection = http.client.HTTPConnection(*self.server.server_address, timeout=3)
+        self.addCleanup(connection.close)
+        headers = {"Content-Type": mime}
+        if origin:
+            headers["Origin"] = f"http://127.0.0.1:{self.server.server_port}"
+        body = data if isinstance(data, bytes) else json.dumps(data).encode()
+        connection.request("POST", "/api/journal/preview", body, headers)
+        response = connection.getresponse()
+        return response.status, json.loads(response.read())
+
+    def test_preview_normalizes_original_without_writing_then_uses_revision(self):
+        self.put(study("local"))
+        original = {**study(), "lesson": 9, "entries": {
+            "０２": {"note": "恢复", "l2Answers": {}, "chapters": {"legacy": True}},
+            "9": {"note": "archive", "l9Section": 5}, "6": {"torchKnown": [0, 4]},
+        }}
+        status, preview = self.preview(original)
+        self.assertEqual(status, 200)
+        self.assertEqual(preview["recoveredLesson"], 9)
+        self.assertTrue(preview["normalized"])
+        data = preview["state"]
+        self.assertEqual(data["lesson"], catalog.DEFAULT_LESSON)
+        self.assertEqual(data["entries"]["2"], original["entries"]["０２"])
+        self.assertEqual(data["entries"]["9"], original["entries"]["9"])
+        self.assertEqual(self.request()[1], {"revision": 1, "state": study("local")})
+        self.assertEqual(self.put(data, 0)[0], 409)
+        self.assertEqual(self.put(data, 1)[0], 200)
+        self.assertEqual(self.request()[1], {"revision": 2, "state": data})
+        self.assertEqual(self.preview(data)[1], {"state": data, "normalized": False})
+
+    def test_preview_rejects_duplicate_and_invalid_imports_without_side_effects(self):
+        self.put(study("keep"))
+        for entries in ({"2": {}, "02": {}}, {"²": {}, "０２": {}}):
+            self.assertEqual(self.preview({**study(), "entries": entries}), (400, "duplicate"))
+        duplicate = json.dumps(study()).replace('"note":', '"note":"first","note":').encode()
+        self.assertEqual(self.preview(duplicate), (400, "duplicate"))
+        for data in (None, [], b'bad', b'\xff', study(1), {**study(), "lesson": True},
+                     {**study(), "course": "other"}, {**study(), "tab": []},
+                     {**study(), "entries": {"8": {"l8Known": [1, 1]}}},
+                     {**study(), "entries": {"2": {"l2Section": 10}}},
+                     {**study(), "entries": {"02": {"answer": 3}}},
+                     {**study(), "entries": {"foo": {}}}, study("\ud800")):
+            with self.subTest(kind=type(data).__name__):
+                self.assertEqual(self.preview(data)[0], 400)
+        self.assertEqual(self.preview(study(), origin=False)[0], 403)
+        self.assertEqual(self.preview(study(), mime="text/plain")[0], 415)
+        with patch.object(server, "MAX_BYTES", 64):
+            self.assertEqual(self.preview(study())[0], 413)
+        self.assertEqual(self.request()[1], {"revision": 1, "state": study("keep")})
+
     def test_first_open_save_and_reopen(self):
         self.assertEqual(self.request(), (200, {"revision": 0, "state": None}))
         first = study("笔记\n第二行 🧠 <script>test</script>")

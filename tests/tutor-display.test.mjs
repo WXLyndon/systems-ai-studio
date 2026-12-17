@@ -23,6 +23,13 @@ test('prices and escaped dollars stay literal while adjacent equations still ren
     ['Cost $10 vs $20, gradient $2x$.',['$2x$']],
     ['单次$10，累计$20，公式$x+1$',['$x+1$']],
     ['USD $1,000.50 or $2,000.75',[]],
+    ['Cost is $10 ($x$ per unit)',['$x$']],
+    ['价格为 $10（即$N$次）',['$N$']],
+    ['额度 $10 / 小时，共$N$小时',['$N$']],
+    ['Cost $10 ($(x+1)$ per unit)',['$(x+1)$']],
+    ['Use $2 (x+1)$ and $10 / x$ in the $n$th token',['$2 (x+1)$','$10 / x$','$n$']],
+    [String.raw`$x$\(y\)`,['$x$',String.raw`\(y\)`]],
+    [String.raw`$2 \text{小时}$ 与 $N$次`,[String.raw`$2 \text{小时}$`,'$N$']],
     ['Use $5$ and $ x + 2 $ with $$y=3$$.',['$5$','$ x + 2 $','$$y=3$$']],
     ['矩阵 $A_{训练}$ 与 $B$',['$A_{训练}$','$B$']],
   ]) {

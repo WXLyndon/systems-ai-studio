@@ -93,6 +93,57 @@ def valid_state(state, *, legacy=False):
     return True
 
 
+def journal_view(state):
+    result = {"state": state}
+    # Old releases accepted any integer as the active lecture. Recover only
+    # the pointer in the response. Keep the original row and all entries.
+    if isinstance(state, dict) and type(state.get("lesson")) is int and not tutor.valid_lesson(state["lesson"]):
+        result["recoveredLesson"] = state["lesson"]
+        result["state"] = {**state, "lesson": DEFAULT_LESSON}
+    if state is not None:
+        if not valid_state(result["state"], legacy=True):
+            raise ValueError("Invalid journal")
+        entries = state["entries"]
+        if any(not ENTRY_ID.fullmatch(key) for key in entries):
+            cleaned, conflicts = legacy_entries(entries)
+            result["originalEntries"] = entries
+            result["conflictingKeys"] = sorted(conflicts)
+            result["state"] = {**result["state"], "entries": cleaned}
+    return result
+
+
+class DuplicateKey(ValueError):
+    pass
+
+
+def unique_fields(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise DuplicateKey
+    return obj
+
+
+def preview_import(raw):
+    # Read the original bytes so duplicate JSON keys are still detectable.
+    state = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique_fields)
+    if not isinstance(state, dict) or state.get("course", catalog.course["course"]) != catalog.course["course"]:
+        raise ValueError
+    result = journal_view(state)
+    if result.get("conflictingKeys"):
+        raise DuplicateKey
+    result["normalized"] = "originalEntries" in result
+    result.pop("originalEntries", None)
+    clean = result["state"]
+    if not valid_state(clean):
+        raise ValueError
+    # Reject non-finite values, unpaired surrogates and oversized save payloads.
+    payload = json.dumps({"revision": 2**63-1, "state": clean}, ensure_ascii=False,
+                         separators=(",", ":"), allow_nan=False).encode("utf-8")
+    if len(payload) > MAX_BYTES:
+        raise OverflowError
+    return result
+
+
 class Journal:
     def __init__(self, path):
         self.path = path
@@ -107,22 +158,7 @@ class Journal:
         with closing(sqlite3.connect(self.path)) as db:
             version, raw = db.execute("SELECT revision, data FROM journal WHERE id=1").fetchone()
         state = json.loads(raw)
-        result = {"revision": version, "state": state}
-        # Old releases accepted any integer as the active lecture. Recover only
-        # the pointer in the response. Keep the original row and all entries.
-        if isinstance(state, dict) and type(state.get("lesson")) is int and not tutor.valid_lesson(state["lesson"]):
-            result["recoveredLesson"] = state["lesson"]
-            result["state"] = {**state, "lesson": DEFAULT_LESSON}
-        if state is not None:
-            if not valid_state(result["state"], legacy=True):
-                raise ValueError("Invalid journal")
-            entries = state["entries"]
-            if any(not ENTRY_ID.fullmatch(key) for key in entries):
-                cleaned, conflicts = legacy_entries(entries)
-                result["originalEntries"] = entries
-                result["conflictingKeys"] = sorted(conflicts)
-                result["state"] = {**result["state"], "entries": cleaned}
-        return result
+        return {"revision": version, **journal_view(state)}
 
     def save(self, revision, state):
         with closing(sqlite3.connect(self.path)) as db, db:
@@ -194,6 +230,21 @@ class StudioHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed() or not self.headers.get("Origin"):
             return self.reply(403, "origin")
+        if self.path == "/api/journal/preview":
+            if self.headers.get_content_type() != "application/json":
+                return self.reply(415, "invalid")
+            try:
+                size = int(self.headers.get("Content-Length", 0))
+                if not 0 < size <= MAX_BYTES:
+                    return self.reply(413, "size")
+                preview = preview_import(self.rfile.read(size))
+            except DuplicateKey:
+                return self.reply(400, "duplicate")
+            except OverflowError:
+                return self.reply(413, "size")
+            except (ValueError, TypeError, RecursionError):
+                return self.reply(400, "invalid")
+            return self.reply(200, preview)
         if self.path not in ("/api/tutor/ask", "/api/tutor/cancel"):
             return self.reply(404, "invalid")
         if self.headers.get_content_type() != "application/json":

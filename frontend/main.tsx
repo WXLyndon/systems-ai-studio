@@ -7,6 +7,7 @@ import { activeKey, updateProgress, workshop, writeStudy } from './progress'
 import { Reader, tabs, type LessonView } from './Reader'
 import { Sidebar } from './Sidebar'
 import { Notes, download } from './Notes'
+import NotebookLibrary from './NotebookLibrary'
 import { LiveMaterial } from './liveMaterial'
 import { ItemContext, MaterialContext, type StudyItem } from './StudyItem'
 import { TutorDrafts } from './tutorDrafts'
@@ -24,7 +25,10 @@ const narrow = '(max-width: 1119px)'
 type Side = 'left' | 'right'
 
 function App({start}: {start: Snapshot}) {
-  const {study,save,status,retry} = useJournal(start)
+  const {study,save,status,retry,restore} = useJournal(start)
+  const [library,setLibrary] = useState(false)
+  const [preview,setPreview] = useState(false)
+  const [restored,setRestored] = useState(0)
   const {lesson:id, language, entries, tab} = study
   const index = lessons.findIndex(l=>l.id===id)
   const lesson = lessons[index]
@@ -61,7 +65,7 @@ function App({start}: {start: Snapshot}) {
     const media = matchMedia(narrow)
     const change = ()=>{setMobile(media.matches);setDrawer(undefined)}
     const escape = (event: KeyboardEvent)=>{
-      if (event.key !== 'Escape') return
+      if (event.key !== 'Escape' || document.querySelector('.note-library[open]')) return
       if (menu) setMenu(false)
       else if (drawer) setDrawer(undefined)
       else setFocus(false)
@@ -151,7 +155,20 @@ function App({start}: {start: Snapshot}) {
     if (!chapter) throw new Error('No active chapter')
     patch(updateProgress(entry,chapter,changes))
   }
+  function openNote(n:number,start:number,end:number) {
+    setLibrary(false)
+    setPreview(false)
+    setTutoring(false)
+    if(n!==id) save({...study,lesson:n})
+    changePanel('right',true)
+    requestAnimationFrame(()=>{
+      const editor=document.querySelector<HTMLTextAreaElement>('#notes')
+      editor?.focus()
+      editor?.setSelectionRange(start,end)
+    })
+  }
   function capture(text:string) {
+    setPreview(false)
     setTutoring(false)
     patch({note: (entry.note ? entry.note + '\n\n':'') + '> '+text.replaceAll('\n','\n> ')+'\n'})
     changePanel('right',true)
@@ -236,8 +253,9 @@ function App({start}: {start: Snapshot}) {
       </button>
       <button onClick={()=>setRecovery(false)}>{en?'Dismiss':'知道了'}</button>
     </div>}
-    {(status==='conflict'||status==='failed') && <div className="warning" role="alert">
-      {status==='conflict'?'另一个窗口已保存更新。请先导出本窗口的记录，再刷新页面。':'本地保存失败，请检查服务和可用空间。'}
+    {(status==='conflict'||status==='failed'||status==='unverified') && <div className="warning" role="alert">
+      {status==='unverified'?(en?'Restore unverified. Keep your backup and reload.':'无法确认恢复结果，请保留备份，刷新核对。'):
+        status==='conflict'?'另一个窗口已保存更新。请先导出本窗口的记录，再刷新页面。':'本地保存失败，请检查服务和可用空间。'}
       <button onClick={()=>download('studio-draft.json',JSON.stringify(writeStudy(study),null,2))}>导出当前记录</button>
       {status==='failed' && <button onClick={retry}>重试</button>}
     </div>}
@@ -265,7 +283,7 @@ function App({start}: {start: Snapshot}) {
             </div>
             <h1>{lesson.title[language==='zh'?1:0]}</h1>
             {bilingual && <div className="subtitle">{lesson.title[1]}</div>}
-            <PanelBoundary key={id+'-'+tab} en={en}>
+            <PanelBoundary key={restored+'-'+id+'-'+tab} en={en}>
               <MaterialContext.Provider value={material}>
                 <ItemContext.Provider value={setItem}><Reader {...view}/></ItemContext.Provider>
               </MaterialContext.Provider>
@@ -275,7 +293,8 @@ function App({start}: {start: Snapshot}) {
       </main>
       {show('right') && !tutoring && <aside className={`journal panel ${overlay?'floating':''}`}>
         {handle('right')}
-        <Notes key={id} view={view} status={status} close={()=>changePanel('right',false)}/>
+        <Notes key={restored+'-'+id} view={view} status={status} close={()=>changePanel('right',false)}
+          preview={preview} toggle={()=>setPreview(!preview)} library={()=>setLibrary(true)}/>
       </aside>}
       {(tutorVisible || generating) && <aside hidden={!tutorVisible}
         className={`journal panel tutoring ${overlay?'floating':''}`}>
@@ -286,6 +305,9 @@ function App({start}: {start: Snapshot}) {
         </PanelBoundary>
       </aside>}
     </div>
+    {library && <NotebookLibrary study={study} original={start} status={status} generating={generating}
+      close={()=>setLibrary(false)} jump={openNote} restore={restore}
+      restored={()=>{setRecovery(false);setPreview(false);setRestored(n=>n+1);scroll.current?.scrollTo(0,0)}}/>}
   </div>
 }
 

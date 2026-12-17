@@ -1,7 +1,8 @@
 import { useRef } from 'react'
-import { Check, CheckCheck, Code, Download, List, NotebookPen, PanelRightClose, Quote } from 'lucide-react'
+import { Check, CheckCheck, Code, Download, List, NotebookPen, PanelRightClose, Quote, Search, Eye, Pencil } from 'lucide-react'
 import { completed, type SaveStatus } from './journal'
 import { tabs, type LessonView } from './Reader'
+import { deferred, PanelBoundary } from './PanelBoundary'
 
 export function download(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], {type:'text/plain;charset=utf-8'}))
@@ -12,7 +13,11 @@ export function download(name: string, text: string) {
   window.setTimeout(()=>URL.revokeObjectURL(url),1000)
 }
 
-export function Notes({view,status,close}: {view:LessonView; status:SaveStatus; close:()=>void}) {
+const NotePreview=deferred(()=>import('./NotePreview'))
+
+export function Notes({view,status,close,preview,toggle,library}: {
+  view:LessonView; status:SaveStatus; close:()=>void; preview:boolean; toggle:()=>void; library:()=>void
+}) {
   const {lesson,entry,language,tab,go,patch} = view
   const en = language==='en'
   const done = completed(entry,lesson)
@@ -53,19 +58,27 @@ export function Notes({view,status,close}: {view:LessonView; status:SaveStatus; 
     <div className="notebook">
       <div className="row">
         <h3><NotebookPen size={17}/>{noteTitle}</h3>
-        <button className="icon" disabled={!note} aria-label={saveTitle} title={saveTitle}
-          onClick={()=>download(`CS231n-L${lesson.id}.md`, `# CS231n · L${lesson.id} ${lesson.title[0]}\n\n${note}\n`)}><Download/></button>
+        <div className="note-actions">
+          <button className="icon" title={en?'All notes & backups':'全部笔记与备份'} aria-label={en?'All notes & backups':'全部笔记与备份'}
+            onClick={library}><Search/></button>
+          <button className="icon" disabled={!note} aria-label={saveTitle} title={saveTitle}
+            onClick={()=>download(`CS231n-L${lesson.id}.md`, `# CS231n · L${lesson.id} ${lesson.title[0]}\n\n${note}\n`)}><Download/></button>
+        </div>
       </div>
       <div className="paper">
         <div className="tools">
-          {([
+          {!preview && ([
             [List,en?'List':'插入列表','- '], [Quote,en?'Quote':'插入引用','> '], [Code,en?'Inline code':'行内代码','`'],
           ] as const).map(([Icon,label,mark])=><button className="icon" title={label} aria-label={label} key={mark} onClick={()=>insert(mark)}><Icon/></button>)}
-          <span>Markdown</span>
+          {preview && <span className="preview-label">Markdown</span>}
+          <button className="note-mode" aria-pressed={preview} onClick={toggle}>
+            {preview?<Pencil/>:<Eye/>}{preview?(en?'Edit':'编辑'):(en?'Preview':'预览')}
+          </button>
         </div>
+        {preview ? <PanelBoundary en={en}><NotePreview text={note} en={en}/></PanelBoundary> :
         <textarea id="notes" spellCheck={false} ref={editor} aria-label={noteTitle} value={note}
           placeholder={en?'Write down key ideas or questions…':'记下你的理解、疑问或灵感…'}
-          onChange={e=>patch({note:e.target.value})}/>
+          onChange={e=>patch({note:e.target.value})}/>}
       </div>
       <div className="note-meta">
         <span>{status==='saved' && <CheckCheck size={14}/>}

@@ -11,6 +11,9 @@ type Part = Inline | {kind:'bold'; children:Inline[]}
 const tokens = new RegExp('(' + [
   /```[^\n]*\n[\s\S]*?```/, /`[^`\n]+`/,
   /\$\$[\s\S]*?\$\$/, /\\\$/,
+  // A price can introduce a parenthetical formula or a Chinese rate. Leave
+  // the next $ for that formula. Balanced products like $2 (x+1)$ stay math.
+  /\$(?=\d[\d,.]*[ \t]*(?:[(（][^$()（）\n]*|\/[ \t]*[\u3400-\u9fff][^$\n{}]*)\$\S[^$\n]*\$)/,
   /\$(?!\d[\d,.]*[，。；：、！？\u3400-\u9fff])(?!\d[^$\n]*\s\$)(?:\\[^\n]|(?!\*\*)[^\\$`\n])+\$(?!\d)/,
   /\\\([\s\S]*?\\\)/, /\\\[[\s\S]*?\\\]/, /\*\*/, /\n/,
 ].map(pattern=>pattern.source).join('|') + ')')
@@ -28,7 +31,7 @@ export function answerParts(text:string):Part[] {
   text.split(tokens).forEach((part,i)=>{
     if (!part) return
     if (i%2===0) (strong??parts).push(literal(part))
-    else if (part==='\\$') (strong??parts).push(literal('$'))
+    else if (part==='$' || part==='\\$') (strong??parts).push(literal('$'))
     else if (part==='**') {
       if (!strong) strong=[]
       else {

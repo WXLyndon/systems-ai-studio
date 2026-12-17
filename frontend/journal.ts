@@ -31,7 +31,8 @@ export interface Snapshot {
   originalEntries?: Record<string,StoredEntry>
   conflictingKeys?: string[]
 }
-export type SaveStatus = 'saved' | 'saving' | 'failed' | 'conflict'
+export type RestoreResult = 'restored'|'busy'|'conflict'|'invalid'|'unverified'
+export type SaveStatus = 'saved' | 'saving' | 'failed' | 'conflict' | 'unverified'
 export const initial: Study = {
   course: courseId, lesson: defaultLesson, tab: 'concepts', language: 'stack', entries: { 1: { watched: true }, 2: { watched: true } },
 }
@@ -100,7 +101,40 @@ export function useJournal(start: Snapshot) {
       else setStatus('saved')
     }
 
+    // The modal prevents editing during the write. Never enqueue an import
+    // behind a draft or retry it automatically after an ambiguous response.
+    async function restore(candidate:Study):Promise<RestoreResult> {
+      if (blocked || pending || writing) return 'busy'
+      const state=writeStudy(candidate)
+      const body=JSON.stringify({revision,state})
+      writing=true
+      const stop=(reason:'conflict'|'unverified')=>{
+        blocked=true
+        setStatus(reason)
+        return reason
+      }
+      try {
+        const result=await fetch('/api/journal',{
+          method:'PUT',headers:{'Content-Type':'application/json'},body,
+        })
+        if (result.status===409) return stop('conflict')
+        if (result.status===400 || result.status===413) return 'invalid'
+        if (!result.ok) return stop('unverified')
+        const saved=await loadJournal()
+        if (saved.revision!==revision+1 || JSON.stringify(writeStudy(saved.state))!==JSON.stringify(state))
+          return stop('unverified')
+        revision=saved.revision
+        setStudy(saved.state)
+        return 'restored'
+      } catch {
+        return stop('unverified')
+      } finally {
+        writing=false
+      }
+    }
+
     return {
+      restore,
       stage(next: Study) {
         pending = next
         setStudy(next)
@@ -130,5 +164,5 @@ export function useJournal(start: Snapshot) {
     }
   }, [queue])
 
-  return { study, status, save: queue.stage, retry: queue.flush }
+  return { study, status, save: queue.stage, retry: queue.flush, restore: queue.restore }
 }
