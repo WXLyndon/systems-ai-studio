@@ -1,0 +1,128 @@
+import { useState } from 'react'
+import { useMaterial } from '../StudyItem'
+import { Bars, Slider, Switch, type Experiment } from '../StudyChapter'
+import { batch, pipeline, replay, ring, stateMB, tokenMeans } from './model'
+
+function Batch({en}:{en:boolean}) {
+  const [d,setD]=useState(4)
+  const [b,setB]=useState(8)
+  const [a,setA]=useState(2)
+  const size=batch(d,b,a)
+  const result='B = D × b × A = '+d+' × '+b+' × '+a+' = '+size.global
+  useMaterial(result+' examples per update, '+size.local+' per replica')
+  return <>
+    <Slider label={en?'Replicas D':'副本 D'} min={1} max={16} value={d} set={setD}/>
+    <Slider label={en?'Microbatch b':'微批 b'} min={1} max={32} value={b} set={setB}/>
+    <Slider label={en?'Rounds A':'累积 A'} min={1} max={8} value={a} set={setA}/>
+    <Bars labels={en?['One round','One replica','All replicas']:['单卡单轮','单卡累积','全部副本']} values={[b,size.local,size.global]}/>
+    <output>{result}</output>
+  </>
+}
+
+function Reduce({en}:{en:boolean}) {
+  const [count,setCount]=useState(1)
+  const {rankMean,tokenMean,scaled}=tokenMeans(count)
+  const result='rank 0 → [1, 3] · rank 1 → '+count+' × [8]'
+  useMaterial(result+'\nDDP of means='+(rankMean??'undefined')+', token mean='+tokenMean+', scaled sums='+scaled)
+  return <>
+    <Slider label={en?'Tokens on rank 1':'进程 1 词元数'} min={0} max={8} value={count} set={setCount}/>
+    <p className="guide">{result}</p>
+    {rankMean===null
+      ? <p>{en?'Rank 1 has no mean. Use a zero local sum and still synchronize.':'进程 1 的均值无定义。用零作为局部和，仍需参加同步。'}</p>
+      : <Bars labels={en?['Rank mean','Token mean']:['平均局部均值','全局词元均值']} values={[rankMean,tokenMean]}/>}
+    <output>N = {2+count} · D/N = 2/{2+count}<br/>
+      ({scaled[0].toFixed(3)} + {scaled[1].toFixed(3)}) / 2 ≈ {tokenMean.toFixed(3)}</output>
+  </>
+}
+
+function Ring({en}:{en:boolean}) {
+  const [d,setD]=useState(4)
+  const [gbps,setGbps]=useState(25)
+  const [windowMs,setWindow]=useState(0)
+  const {sent,rounds,comm,computeMs,exposed,step}=ring(d,400,gbps,windowMs)
+  const result='D='+d+' · '+rounds+' × 5 μs + '+Number(sent.toFixed(2))+' MB / '+gbps+' GB/s ≈ '+comm.toFixed(3)+' ms'
+  useMaterial(result+'\nS=400 MB, overlap window='+windowMs+' ms, compute='+computeMs+' ms, step='+step+' ms')
+  return <>
+    <Slider label={en?'Ranks D':'进程 D'} min={1} max={16} value={d} set={setD}/>
+    <Slider label={en?'Link GB/s':'带宽 GB/s'} min={5} max={100} step={5} value={gbps} set={setGbps}/>
+    <Slider label={en?'Overlap ms':'重叠窗口 ms'} min={0} max={computeMs} value={windowMs} set={setWindow}/>
+    <Bars labels={en?['Compute','Transfer','Exposed','Step']:['计算','通信','额外等待','单步总计']}
+      values={[computeMs,comm,exposed,step]} unit=" ms"/>
+    <output>{result}<br/>{computeMs} + {exposed.toFixed(3)} = {step.toFixed(3)} ms</output>
+  </>
+}
+
+function Sharding({en}:{en:boolean}) {
+  const [power,setPower]=useState(2)
+  const [million,setMillion]=useState(1)
+  const d=2**power
+  const values=stateMB(million,d)
+  const result='P = '+million+' M · D = '+d+' · 2 + 2 + 12 B/param'
+  useMaterial(result+'\nDDP, ZeRO stages 1/2/3 persistent MB per rank = '+values)
+  return <>
+    <Slider label={en?'Parameters (M)':'参数量（百万）'} min={1} max={100} value={million} set={setMillion}/>
+    <Slider label="log₂ D" min={0} max={5} value={power} set={setPower}/>
+    <Bars labels={['DDP','ZeRO 1','ZeRO 2','ZeRO 3']} values={values} unit=" MB"/>
+    <output>{result}</output>
+  </>
+}
+
+function Pipeline({en}:{en:boolean}) {
+  const [p,setP]=useState(4)
+  const [m,setM]=useState(4)
+  const {slots,rows,utilization}=pipeline(p,m)
+  const w=420/slots
+  const result='p = '+p+' · m = '+m+' · U = '+m+'/'+slots+' ≈ '+(100*utilization).toFixed(1)+'%'
+  useMaterial('Balanced forward schedule, stages × microbatches. '+result)
+  return <>
+    <Slider label={en?'Stages p':'阶段 p'} value={p} set={setP} min={1} max={6}/>
+    <Slider label={en?'Microbatches m':'微批 m'} value={m} set={setM} min={1} max={12}/>
+    <svg className="study-chart" viewBox={'0 0 470 '+(p*34+38)} role="img"
+      aria-label={en?'Forward slots by pipeline stage':'各流水线阶段的前向时间格'}>
+      <text x="40" y="18" fill="#b9c4d2" fontSize="13">{en?'Time →':'时间 →'}</text>
+      {rows.map((row,i)=><g key={i} transform={'translate(0,'+(26+i*34)+')'} fontSize="13" textAnchor="middle">
+        <text x="20" y="19" fill="#b9c4d2">S{i+1}</text>
+        {row.map((n,t)=><g key={t} transform={'translate('+(40+w*t)+',0)'}>
+          <rect width={w-3} height="30" rx="4" fill={n===0?'#242d3c':n%2?'#57c6ab':'#ffad79'}/>
+          {n>0 && <text x={(w-3)/2} y="20" fill="#121b27">{n}</text>}
+        </g>)}
+      </g>)}
+    </svg>
+    <output>{result}</output>
+  </>
+}
+
+function Replay({en}:{en:boolean}) {
+  const [index,setIndex]=useState(2)
+  const lengths=[1,2,4,8,16]
+  const k=lengths[index]
+  const {starts,extra,peak}=replay(16,k)
+  const result='L = 16 · k = '+k+' · '+starts+' + '+extra+' = '+peak
+  useMaterial('Layer inputs at peak = segment starts + extra replay tensors. '+result)
+  return <>
+    <Switch choices={lengths.map(n=>'k='+n)} index={index} set={setIndex}/>
+    <Bars labels={en?['Save all','Starts','Extra','Replay peak']:['全量保存','段首','重算新增','重算峰值']} values={[16,starts,extra,peak]}/>
+    <output>{result}</output>
+  </>
+}
+
+export const labs:Experiment[]=[
+  {section:1,Figure:Batch,name:['Batch','全局批次'],
+    prompt:['Halve the microbatch and keep the global batch fixed by adjusting accumulation. What changes per forward pass?',
+      '将微批减半，调整累积轮数以保持全局批次不变。单次前向处理多少样本？']},
+  {section:2,Figure:Reduce,name:['DDP mean','归约权重'],
+    prompt:['Rank 0 contributes [1, 3]. Rank 1 contributes 8 per token. Try one, two and zero tokens. Compare averaging local means with averaging local sums scaled by D/N.',
+      '进程 0 贡献 [1, 3]，进程 1 每词元贡献 8。依次试 1、2、0 个词元。对比局部均值的平均值与按 D/N 缩放的局部和的平均值。']},
+  {section:4,Figure:Ring,name:['Ring cost','通信开销'],
+    prompt:['For a separate 400 MB buffer and 40 ms of compute, find the overlap window that hides the transfer. Reduce bandwidth and try again.',
+      '单独考虑 400 MB 缓冲区与 40 ms 计算，找出能完全覆盖通信的重叠窗口。再降低带宽试试。']},
+  {section:6,Figure:Sharding,name:['State','状态分片'],
+    prompt:['Compare persistent MB per rank. Shard optimizer state first, then gradients and finally weights. Which parts remain replicated at stage 2?',
+      '对比每个进程的常驻显存。依次切分优化器状态、梯度和权重。第二阶段还完整保留哪些张量？']},
+  {section:7,Figure:Pipeline,name:['Pipeline','流水线'],
+    prompt:['Read each row as one stage. Follow a numbered microbatch diagonally, then change m and count idle cells in the balanced forward pass.',
+      '每行是一个阶段。沿对角线追踪同一个编号的微批，改变 m，数一数均衡前向中的空闲格。']},
+  {section:8,Figure:Replay,name:['Replay','激活重算'],
+    prompt:['With 16 equal-size inputs, sweep segment length k. Which choice minimizes the number of live inputs at peak?',
+      '16 份输入等大。依次改变每段层数 k，哪种选择能让峰值时同时存活的输入最少？']},
+]

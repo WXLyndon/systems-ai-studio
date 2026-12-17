@@ -10,12 +10,6 @@ type Experiment = {
   calculate: (n: number) => [string, number][]
 }
 const labs: Record<number, Experiment> = {
-  7: { label: ['Recurrent weight', '循环权重'], range: [0,2,0.1,0.8], equation: 'h₀ = 0.5,  hₜ = tanh(w · hₜ₋₁)',
-    calculate: w => { let h = 0.5; return Array.from({length:5},(_,i) => [`h${i+1}`, h=Math.tanh(w*h)]) } },
-  8: { label: ['First score', '第一个分数'], range: [-5,5,0.1,1], equation: 'softmax([s, 0])',
-    calculate: s => [['α₁',1/(1+Math.exp(-s))], ['α₂',1/(1+Math.exp(s))]] },
-  11: { label: ['Replicas', '副本数'], range: [1,16,1,4], equation: 'B micro = 8,  N accum = 2',
-    calculate: n => [['B global',8*n*2]] },
   12: { label: ['Angle in degrees', '夹角（度）'], range: [0,180,5,45], equation: 'sim = cos(θ)',
     calculate: d => [['sim', Math.cos(d*Math.PI/180)]] },
   13: { label: ['Second conditional probability', '第二步条件概率'], range: [0,1,0.01,0.5], equation: 'p = 0.8 × p₂ × 0.25',

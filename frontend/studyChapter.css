@@ -1,0 +1,31 @@
+@container(min-width:651px) {
+  .study-chapter .lab-modes[data-count="4"] { grid-template-columns:repeat(4,minmax(0,1fr)) }
+}
+@container(min-width:790px) {
+  .study-chapter .lab-modes[data-count="6"] { grid-template-columns:repeat(6,minmax(0,1fr)) }
+}
+.study-chapter .l4-index button,.study-chapter .lab-modes button { white-space:normal; text-align:left; line-height:1.3 }
+.study-chapter .l4-index button { padding:8px; gap:6px }
+.ten-sections .l4-index { grid-template-columns:repeat(5,minmax(0,1fr)) }
+.ten-sections .number-strip { grid-template-columns:repeat(10,minmax(0,1fr)) }
+.study-chapter .code-cell .row { gap:6px; padding:10px; flex-wrap:nowrap }
+.study-chapter .code-cell button { flex-shrink:0 }
+.study-lab>.pair { margin:12px 0 18px }
+.study-lab .l4-switch { flex-wrap:wrap; max-width:100%; margin:14px 0 }
+.study-lab .l4-slider b { min-width:4ch }
+.study-lab .l4-slider { font-size:13px; gap:9px }
+.study-lab output { display:block; border-top:1px solid var(--border); padding-top:13px; margin-top:16px; font:13px/1.8 var(--mono); color:var(--mint); overflow-wrap:anywhere }
+.study-lab code { font-family:var(--mono) }
+.study-chart { display:block; width:100%; background:#10151e; border-radius:10px; margin:16px 0 }
+.study-bars { margin:18px 0; display:grid; gap:9px }
+.study-bars>div { display:grid; grid-template-columns: minmax(6em,auto) 1fr auto; align-items:center; gap:8px; font-size:12px; color:var(--copy) }
+.study-bars i { background:#252e3e; height:10px; border-radius:3px; overflow:hidden }
+.study-bars b { display:block; height:100%; background:var(--mint) }
+.study-bars>div:nth-child(even) b { background:var(--accent) }
+.study-bars code { min-width:8ch; text-align:right }
+@container(max-width:650px) {
+  .ten-sections .l4-index { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .ten-sections .number-strip { grid-template-columns:repeat(5,minmax(0,1fr)) }
+  .study-chapter .lab-modes { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .study-chapter .section-pages button { white-space:normal }
+}

@@ -174,6 +174,25 @@ class JournalTests(unittest.TestCase):
                 self.assertEqual(self.put(bad, 2)[0], 400)
         self.assertEqual(Journal(self.path).read(), {"revision": 2, "state": state})
 
+    def test_sequence_and_distributed_upgrades_round_trip_together(self):
+        state = study("earlier notes")
+        entries = state["entries"]
+        entries["6"] = {"torchSection": 4, "torchKnown": [1]}
+        for lesson in (7, 8, 11):
+            entries[str(lesson)] = {"note": f"L{lesson}", "answer": 0}
+        self.assertEqual(self.put(state), (200, {"revision": 1}))
+        for revision, (lesson, last) in enumerate([(7, 7), (8, 9), (11, 9)], 1):
+            key = f"l{lesson}"
+            state["lesson"] = lesson
+            entries[str(lesson)].update({key+"Section": last, key+"Answers": {"0": 0, str(last): 2},
+                                         key+"Known": [0, last]})
+            self.assertEqual(self.put(state, revision)[0], 200)
+            self.assertEqual(Journal(self.path).read(), {"revision": revision+1, "state": state})
+        invalid = self.request()[1]["state"]
+        invalid["entries"]["11"]["l11Answers"]["10"] = 1
+        self.assertEqual(self.put(invalid, 4)[0], 400)
+        self.assertEqual(Journal(self.path).read(), {"revision": 4, "state": state})
+
     def test_reject_unknown_lecture_but_recover_legacy_pointer_without_writing(self):
         original = {**study("saved"), "lesson": 9}
         original["entries"]["9"] = {"note": "preserve archived material"}

@@ -4,6 +4,9 @@ import * as l3 from '../content/cs231n/l3/practice'
 import * as l4 from '../content/cs231n/l4/practice'
 import * as l5 from '../content/cs231n/l5/practice'
 import * as l6 from '../content/cs231n/l6/practice'
+import * as l7 from '../content/cs231n/l7/practice'
+import * as l8 from '../content/cs231n/l8/practice'
+import * as l11 from '../content/cs231n/l11/practice'
 import type { Card, Question } from '../content/cs231n/chapter'
 import type { ComponentType } from 'react'
 import type { LessonView } from './Reader'
@@ -21,6 +24,9 @@ const chapters:Record<MainKey,Chapter> = {
   l4:{...l4,Page:deferred(()=>import('./l4/LectureFour'))},
   l5:{...l5,Page:VisionChapter},
   l6:{...l6,Page:VisionChapter},
+  l7:{...l7,Page:deferred(()=>import('./l7/Recurrent'))},
+  l8:{...l8,Page:deferred(()=>import('./l8/Attention'))},
+  l11:{...l11,Page:deferred(()=>import('./l11/Distributed'))},
 }
 
 export function chapterFor(id:number) {

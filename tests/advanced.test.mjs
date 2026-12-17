@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import katex from 'katex'
+import { lessons } from '../content/cs231n/lessons.ts'
+import { mainKey, readStudy, updateProgress, writeStudy } from '../frontend/progress.ts'
+import { attention, budget, headShape } from '../frontend/l8/model.ts'
+import { batch, pipeline, replay, ring, stateMB, tokenMeans } from '../frontend/l11/model.ts'
+import { memory, unroll } from '../frontend/l7/model.ts'
+
+for (const lesson of lessons.filter(l=>l.id>=7 && mainKey(l.id))) {
+  const key=mainKey(lesson.id)
+  test(key+' has bilingual content, valid math and a compatible quiz upgrade',async()=>{
+    const [{sections},{questions,cards}]=await Promise.all([
+      import('../content/cs231n/'+key+'/sections.ts'),import('../content/cs231n/'+key+'/practice.ts')])
+    const pair=([a,b])=>{assert.match(a,/[A-Za-z]/);assert.match(b,/\p{Script=Han}/u)}
+    for (const section of sections) {
+      for (const text of [section.heading,section.intro,section.tip]) pair(text)
+      for (const {text,math} of section.blocks) {
+        pair(text)
+        if (math) katex.renderToString(math,{strict:'error',trust:false,throwOnError:true})
+      }
+    }
+    assert.equal(sections.at(-1).blocks.length,3)
+    for(const q of questions) {
+      pair(q.ask);pair(q.why)
+      assert.equal(new Set(q.options).size,3)
+      assert.ok(q.options[q.correct])
+    }
+    for(const c of cards){pair(c.front);pair(c.back)}
+    assert.deepEqual(questions[0].ask,lesson.quiz.ask)
+    assert.deepEqual(questions[0].options,lesson.quiz.choices)
+    assert.equal(questions[0].correct,lesson.quiz.correct)
+    const id=lesson.id
+    const raw={lesson:id,language:'stack',tab:'quiz',entries:{[id]:{note:'keep',answer:0},2:{l2Section:1}}}
+    const loaded=readStudy(raw)
+    assert.deepEqual(writeStudy(loaded),raw)
+    const edited=updateProgress(loaded.entries[id],key,{answers:{0:0},section:0,known:[1]})
+    const saved=writeStudy({...loaded,entries:{...loaded.entries,[id]:edited}})
+    assert.deepEqual(saved.entries[id],{...raw.entries[id],[key+'Answers']:{0:0},[key+'Section']:0,[key+'Known']:[1]})
+    assert.deepEqual(saved.entries[2],raw.entries[2])
+  })
+}
+
+test('state sensitivity agrees with central differences and the LSTM output gate only controls exposure',()=>{
+  const inputs=[.2,-.1,.3]
+  assert.ok(Math.abs(unroll(.8,.5,inputs)[2].h-.50392821)<1e-8)
+  for (const w of [-2,-.5,0,.8,1.5,2]) for (const h of [0,.5,1]) {
+    const run=x=>unroll(w,x,inputs).at(-1)
+    const diff=(run(h+1e-6).h-run(h-1e-6).h)/2e-6
+    assert.ok(Math.abs(run(h).sensitivity-diff)<1e-7)
+  }
+  assert.equal(unroll(2,0,[0,0,0])[2].sensitivity,8)
+  assert.ok(Math.abs(memory(.9,0,0,10)[9].c-.9**10)<1e-12)
+  assert.equal(memory(.9,0,0,10)[9].h,0)
+  assert.equal(memory(0,1,1,1)[0].c,-.5)
+})
+
+test('causal prefix invariance has an unmasked negative control and a NumPy baseline',()=>{
+  const base=attention(true,true,0), shifted=attention(true,true,5)
+  for(const i of [0,1]) {
+    assert.notEqual(base[i].scores[2],shifted[i].scores[2])
+    assert.deepEqual(base[i].scores.slice(0,i+1),shifted[i].scores.slice(0,i+1))
+    assert.deepEqual(base[i].weights,shifted[i].weights)
+    assert.deepEqual(base[i].output,shifted[i].output)
+  }
+  assert.notDeepEqual(base[2].output,shifted[2].output)
+  assert.ok(Math.abs(base[1].output[0]-.6604769)<1e-7)
+  assert.ok(Math.abs(base[2].output[1]-4)<1e-9)
+  const before=attention(false,true,0), after=attention(false,true,5)
+  const change=Math.max(...after.slice(0,2).flatMap(({output},i)=>
+    output.map((x,j)=>Math.abs(x-before[i].output[j]))))
+  assert.ok(Math.abs(change-11.44376354)<1e-7)
+  for (const scale of [true,false]) for (const delta of [0,5]) {
+    attention(true,scale,delta).forEach(({weights},i)=>{
+      assert.ok(Math.abs(weights.reduce((a,b)=>a+b)-1)<1e-12)
+      assert.ok(weights.slice(i+1).every(x=>x===0))
+    })
+  }
+  assert.equal(headShape(8,32).divisor,8)
+  assert.deepEqual(headShape(1,8),{depth:512,divisor:Math.sqrt(512),scores:64,params:1048576})
+  assert.deepEqual(budget(1024),{matrix:16,cache:24})
+  assert.deepEqual(budget(2048),{matrix:64,cache:48})
+})
+
+test('batch arithmetic and DDP reproduce the concatenated token mean, including an empty rank',()=>{
+  assert.deepEqual(batch(8,4,3),{local:12,global:96})
+  assert.deepEqual(batch(4,8,2),batch(4,4,4))
+  for(let n=0;n<=8;n++) {
+    const {rankMean,tokenMean,scaled}=tokenMeans(n)
+    const tokens=[1,3,...Array(n).fill(8)]
+    const reference=tokens.reduce((a,b)=>a+b,0)/tokens.length
+    assert.equal(tokenMean,reference)
+    assert.ok(Math.abs((scaled[0]+scaled[1])/2-reference)<1e-12)
+    assert.equal(rankMean===reference,n===2)
+  }
+  assert.equal(tokenMeans(0).rankMean,null)
+})
+
+test('ring model distinguishes per-rank send volume and the visible communication tail',()=>{
+  const single=ring(1,400,25,0)
+  assert.equal(single.sent,0)
+  assert.equal(single.step,40)
+  const four=ring(4,400,25,0)
+  assert.equal(four.sent,600)
+  assert.equal(four.comm,24.03)
+  assert.equal(four.step,64.03)
+  assert.equal(ring(4,400,25,25).step,40)
+  assert.equal(ring(4,400,5,40).step,120.03)
+  assert.equal(ring(2,1,100,0).comm,.02)
+})
+
+test('persistent state counts and segment replay peaks respect the stated tensor layout',()=>{
+  assert.deepEqual(stateMB(1,1),[16,16,16,16])
+  assert.deepEqual(stateMB(1,4),[16,7,5.5,4])
+  assert.deepEqual(stateMB(100,32),[1600,437.5,243.75,50])
+  assert.deepEqual([1,2,4,8,16].map(k=>replay(16,k).peak),[16,9,7,9,16])
+  assert.throws(()=>replay(16,3),RangeError)
+})
+
+test('pipeline runs each microbatch exactly once per stage after its predecessor',()=>{
+  for(const p of [1,4,6]) for(const m of [1,4,12]) {
+    const {rows,slots,utilization}=pipeline(p,m)
+    assert.equal(rows.flat().filter(Boolean).length,p*m)
+    assert.equal(rows[0].length,slots)
+    assert.equal(rows.at(-1).at(-1),m)
+    assert.equal(utilization,rows.flat().filter(Boolean).length/rows.flat().length)
+    rows.forEach((row,i)=>{
+      assert.deepEqual(row.filter(Boolean),Array.from({length:m},(_,j)=>j+1))
+      if(i>0)assert.deepEqual(row.slice(1),rows[i-1].slice(0,-1))
+    })
+  }
+})

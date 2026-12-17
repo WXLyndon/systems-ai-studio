@@ -36,7 +36,7 @@ test('lecture context follows the video question, not an earlier section or exer
 })
 
 test('basic lessons, empty fields and limited opt-out conversation history',()=>{
-  const lesson=lessons.find(l=>l.id===7)
+  const lesson=lessons.find(l=>l.id===12)
   const turns=Array.from({length:9},(_,i)=>({question:'q'+i,answer:'reply'+i}))
   const refs=references(lesson,{answer:1},undefined,[],undefined,'','',turns)
   assert.ok(refs.concept.includes(lesson.formula))
