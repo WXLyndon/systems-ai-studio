@@ -1,0 +1,32 @@
+.tiny .tiny-downloads { gap:8px; margin-bottom:24px }
+.tiny-downloads .secondary:first-child { border-color:#774a36; background:#34231e; color:#ffb58f }
+.tiny .code-cell .row { flex-wrap:wrap }
+.tiny .study-lab .row { align-items:center; color:var(--copy); font-size:13px; line-height:1.6 }
+.tiny .study-lab strong { font-weight:500 }
+.tiny .study-lab .secondary { flex-shrink:0 }
+.tiny-tokens { display:grid; grid-template-columns:18px repeat(8,minmax(0,1fr)); align-items:center; gap:5px; margin-top:8px; font:15px var(--mono) }
+.tiny-tokens b { color:var(--dim); font-size:12px }
+.tiny-tokens button { padding:10px 0; color:#bac7db; background:#232b38; border:1px solid transparent; border-radius:6px }
+.tiny-tokens .read { color:var(--mint); background:#183c34 }
+.tiny-tokens button[aria-pressed=true] { color:#ffba95; border-color:var(--accent); background:#3c281f }
+.tiny-mask { display:flex; gap:clamp(12px,6cqw,50px); align-items:center; justify-content:center; background:#10151e; padding:14px; border-radius:10px; font-family:var(--mono) }
+.tiny-matrix { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); width:min(60%,192px); gap:3px }
+.tiny-matrix i { aspect-ratio:1; border-radius:3px; background:#232d3b }
+.tiny-matrix .selected { outline:1px solid #ffab80 }
+.tiny-mask strong { color:#ffab80 }
+.tiny-mask small { display:block; color:var(--muted); margin:7px 0 2px }
+.tiny-path,.tiny-chunks { display:flex; gap:4px; font:13px var(--mono); margin-top:12px }
+.tiny-path>div { flex:1; text-align:center; border-radius:8px; background:#222b39; padding:10px }
+.tiny-path small { display:block; color:var(--muted); margin-bottom:6px }
+.tiny-path>div:last-child { background:#16382f; color:var(--mint) }
+.tiny-chunks div { flex-basis:0; min-width:0; text-align:center; background:#58ccad; color:#10221e; border-radius:5px; padding:11px 0; font-size:12px }
+.tiny-chunks div:nth-child(even) { background:#ffac82 }
+.readiness ol { padding-left:22px }
+.readiness li { padding:10px 0; color:var(--copy); border-top:1px solid var(--border) }
+.readiness li::marker { color:var(--accent); font:12px var(--mono) }
+@container (max-width:530px) {
+  .tiny .study-lab .row { flex-wrap:nowrap }
+  .tiny .study-lab .secondary { font-size:12px; padding-inline:8px }
+  .tiny-chunks div { writing-mode:vertical-rl; display:grid; place-items:center; padding:6px 0; font-size:11px }
+  .tiny-tokens { gap:3px; grid-template-columns:13px repeat(8,minmax(0,1fr)) }
+}

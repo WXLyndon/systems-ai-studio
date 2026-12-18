@@ -1,0 +1,8 @@
+.torch-steps { scroll-margin-top:15px }
+.torch-steps .number-strip { grid-template-columns:repeat(5,minmax(0,1fr)) }
+.torch-steps .number-strip button { font-size:12px; line-height:1.5; font-family:inherit; padding:8px 2px }
+.torch-steps .number-strip[data-count="6"] { grid-template-columns:repeat(6,minmax(0,1fr)) }
+.workshop .number-strip button,.workshop .answers button { white-space:normal; overflow-wrap:anywhere }
+@container(max-width:680px) {
+  .torch-steps .number-strip[data-count] { grid-template-columns:repeat(3,minmax(0,1fr)) }
+}

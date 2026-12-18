@@ -81,7 +81,7 @@ def valid_state(state, *, legacy=False):
     for key, record in entries.items():
         if not (key.isdigit() if legacy else ENTRY_ID.fullmatch(key)) or not isinstance(record, dict):
             return False
-        for field in ("watched", "read", "lab", "practice", "favorite", "reviewed", "torchOpen"):
+        for field in ("watched", "read", "lab", "practice", "favorite", "reviewed", *catalog.WORKSHOP_FLAGS):
             if not isinstance(record.get(field, False), bool):
                 return False
         if not isinstance(record.get("note", ""), str):

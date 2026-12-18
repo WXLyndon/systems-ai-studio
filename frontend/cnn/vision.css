@@ -33,10 +33,6 @@
 .cnn-bar+.cnn-bar i { background:var(--mint) }
 .skip-svg text { text-anchor:middle; font:14px var(--mono) }
 .skip-svg text:not([fill]) { fill:var(--text) }
-.workshop-switch { margin-bottom:22px }
-.torch-steps { scroll-margin-top:15px }
-.torch-steps .number-strip { grid-template-columns:repeat(5,minmax(0,1fr)) }
-.torch-steps .number-strip button { font-size:12px; line-height:1.5; font-family:inherit; padding:8px 2px }
 .cnn .answers button { overflow-wrap:anywhere }
 .cnn .answers .correct:hover { color:var(--mint); border-color:var(--mint) }
 @container (max-width:570px) {
@@ -49,8 +45,6 @@
   .cnn-tiles>* { border-radius:4px }
   .cnn-fields { font-size:11px; gap:6px }
   .cnn-bar { gap:6px }
-  .torch-steps .number-strip { grid-template-columns:repeat(3,minmax(0,1fr)) }
   .cnn .code-cell .row { padding:10px; font-size:12px; flex-wrap:wrap }
   .cnn-readout { font-size:12px }
-  .cnn .workshop-switch { flex-wrap:wrap; max-width:100% }
 }

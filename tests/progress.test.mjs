@@ -2,8 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import registry from '../content/cs231n/registry.json' with {type:'json'}
 import {groups,lessons} from '../content/cs231n/lessons.ts'
-import {steps,checks} from '../content/cs231n/l6/workshop.ts'
-import {activeKey,mainKey,readStudy,writeStudy,updateProgress,workshop} from '../frontend/progress.ts'
+import {activeKey,mainKey,readStudy,writeStudy,updateProgress,workshopFor} from '../frontend/progress.ts'
 
 test('catalog order, lecture IDs and chapter sizes match the course materials',async()=>{
   const ids=groups.flatMap(g=>g.ids)
@@ -15,7 +14,10 @@ test('catalog order, lecture IDs and chapter sizes match the course materials',a
   for (const [key,spec] of Object.entries(registry.chapters)) {
     assert.ok(ids.includes(spec.lesson))
     if (spec.workshop) {
+      const workshop=workshopFor(spec.lesson)
       assert.equal(key,workshop.key)
+      assert.equal(activeKey(spec.lesson,'assignment',{[workshop.open]:true}),key)
+      const {steps,checks}=await import('../content/cs231n/l'+spec.lesson+'/workshop.ts')
       assert.equal(spec.size,steps.length)
       assert.equal(spec.size,checks.length)
       assert.notEqual(mainKey(spec.lesson),key)

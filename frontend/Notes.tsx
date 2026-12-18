@@ -15,6 +15,28 @@ export function download(name: string, text: string) {
 
 const NotePreview=deferred(()=>import('./NotePreview'))
 
+export function revealMatch(editor:HTMLTextAreaElement,start:number,end:number) {
+  editor.focus()
+  editor.setSelectionRange(start,end)
+  editor.scrollIntoView({block:'nearest'})
+  if (!start || editor.scrollHeight<=editor.clientHeight) {
+    editor.scrollTop=0
+    return
+  }
+  // Measure the prefix with the same wrapping, type and padding as the editor.
+  const probe=editor.cloneNode(false) as HTMLTextAreaElement
+  probe.removeAttribute('id')
+  probe.setAttribute('aria-hidden','true')
+  const style=getComputedStyle(editor)
+  Object.assign(probe.style,{position:'fixed',visibility:'hidden',height:'0',minHeight:'0',
+    width:editor.clientWidth+'px',overflow:'hidden',border:'none'})
+  probe.value=editor.value.slice(0,end)
+  editor.after(probe)
+  const bottom=probe.scrollHeight-parseFloat(style.paddingBottom)
+  probe.remove()
+  editor.scrollTop=bottom-editor.clientHeight/2
+}
+
 export function Notes({view,status,close,preview,toggle,library}: {
   view:LessonView; status:SaveStatus; close:()=>void; preview:boolean; toggle:()=>void; library:()=>void
 }) {
@@ -29,10 +51,11 @@ export function Notes({view,status,close,preview,toggle,library}: {
   function insert(mark:string) {
     const el = editor.current!
     const start = el.selectionStart, end = el.selectionEnd
-    const selected = note.slice(start,end)
-    const prefix = mark==='`' || !start || note[start-1]==='\n' ? mark : '\n'+mark
+    const value=el.value
+    const selected = value.slice(start,end)
+    const prefix = mark==='`' || !start || value[start-1]==='\n' ? mark : '\n'+mark
     const content = mark==='`'?selected+'`':selected.replaceAll('\n','\n'+mark)
-    patch({note:note.slice(0,start)+prefix+content+note.slice(end)})
+    patch({note:value.slice(0,start)+prefix+content+value.slice(end)})
     el.focus()
     requestAnimationFrame(()=>el.setSelectionRange(start+prefix.length, start+prefix.length+selected.length))
   }

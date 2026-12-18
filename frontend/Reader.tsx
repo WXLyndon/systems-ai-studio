@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useStudyItem } from './StudyItem'
-import { chapterFor } from './chapters'
-import { workshop, type ChapterProgress } from './progress'
+import { chapterFor, workshopPages } from './chapters'
+import { workshopFor, activeWorkshop, type ChapterProgress } from './progress'
 import { ArrowRight, BookOpen, Check, CirclePlay, ClipboardList, Code2, FileText, FlaskConical, Lightbulb, NotebookPen, RotateCcw, SquareArrowOutUpRight, Video } from 'lucide-react'
 import { readings, schedule, slides } from '../content/cs231n/resources'
 import { type Lesson } from '../content/cs231n/lessons'
@@ -143,12 +143,20 @@ export function Reader(props: LessonView) {
   const idx = tabs.findIndex(t=>t.id===tab)
   const active = tabs[idx]
   const next = tabs[idx+1]
+  const practice=tab==='assignment'?workshopFor(lesson.id):undefined
+  const opened=activeWorkshop(lesson.id,tab,entry)
+  const WorkshopPage=opened && workshopPages[opened.key]
   const done = completed(entry,lesson)[idx]
   const action = chapterFor(lesson.id) && tab==='concepts' ? '已读完本讲概念' : active.action
   return <div className="reader">
-    <Activity {...props}/>
+    {practice && <div className="l4-switch workshop-switch">
+      <button aria-pressed={!opened} onClick={()=>patch({[practice.open]:false})}>
+        L{lesson.id} {en?'assignments':'作业'}</button>
+      <button aria-pressed={!!opened} onClick={()=>patch({[practice.open]:true})}>{compact(practice.title,language)}</button>
+    </div>}
+    {WorkshopPage?<WorkshopPage {...props}/>:<Activity {...props}/>}
     <footer className="reader-actions">
-      {active.id !== 'quiz' && !(lesson.id===workshop.lesson && tab==='assignment' && entry.torchOpen) && <button aria-pressed={done} className={done?'finished':'primary'} onClick={()=>patch({[active.field]:!done})}>
+      {active.id !== 'quiz' && !opened && <button aria-pressed={done} className={done?'finished':'primary'} onClick={()=>patch({[active.field]:!done})}>
         <Check/>{done?(en?'Completed · Undo':'已完成 · 撤销'):(en?'Mark complete':action)}
       </button>}
       {next && <button className="secondary" aria-label={en?'Next activity: '+next.en:'下一项 · '+next.label} onClick={()=>go(next.id)}>{en?next.en:next.label}<ArrowRight/></button>}

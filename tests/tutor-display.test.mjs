@@ -55,6 +55,21 @@ test('Chinese subscripts and display breaks work without silently losing unescap
   assert.equal(mathStrict('htmlExtension'),'error')
 })
 
+test('remounting one experiment or changing code keeps the original reading order',()=>{
+  const live=new LiveMaterial()
+  const code=Symbol(),lab=Symbol()
+  live.set(lab,'mask=1')
+  live.set(code,'starter','code')
+  live.set(Symbol(),'question','check')
+  const initial=live.read()
+  live.set(lab)
+  live.set(Symbol(),'mask=1')
+  assert.equal(live.read(),initial)
+  live.set(code)
+  live.set(Symbol(),'reference','code')
+  assert.equal(live.read(),'mask=1\n\nreference\n\nquestion')
+})
+
 test('open preview follows each committed example, sending reads fresh data even when closed',()=>{
   const live=new LiveMaterial()
   const code=Symbol(),lab=Symbol()

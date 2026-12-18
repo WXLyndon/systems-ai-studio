@@ -1,24 +1,20 @@
 import { BookOpen, Code2, FileText } from 'lucide-react'
 import { sections as l5 } from '../../content/cs231n/l5/sections'
 import { sections as l6 } from '../../content/cs231n/l6/sections'
-import { workshop as workshopInfo } from '../progress'
-import { useMaterial, useStudyItem } from '../StudyItem'
+import { Workshop, notes } from '../Workshop'
+import { useStudyItem } from '../StudyItem'
 import { steps, checks } from '../../content/cs231n/l6/workshop'
 import { reviewNotebook } from '../../content/cs231n/resources'
 import conv from '../../content/cs231n/l5/convolution.py?raw'
 import arch from '../../content/cs231n/l6/architecture.py?raw'
 import training from '../../content/cs231n/l6/workshop.py?raw'
-import type { ChapterSection } from '../../content/cs231n/chapter'
 import type { Pair } from '../../content/cs231n/lessons'
 import type { LessonView } from '../Reader'
-import { Parallel, Resource, Formula, compact } from '../lessonUI'
+import { Parallel, Resource } from '../lessonUI'
 import { CodeCell, CodeDownloads, Guide, makeNotebook, Title } from '../Chapter'
 import { Review, Test } from '../ChapterPractice'
 import { Lab, labs } from './Labs'
 
-function notes(section:ChapterSection) {
-  return [...section.heading,...section.intro,...section.blocks.flatMap(b=>b.text),...section.tip].join('\n\n')
-}
 const codeSections = {5:[6,4,7],6:[2,6,7]}
 const books = {
   5:makeNotebook('CS231n-L5-Convolution.ipynb','cs231n_l5.py',conv,i=>notes(l5[codeSections[5][i]])),
@@ -86,58 +82,22 @@ function Assignment({id,language}:{id:5|6;language:LessonView['language']}) {
   </>
 }
 
-function Workshop({progress,language,patchProgress,capture}:LessonView) {
+export function TorchWorkshop(props:LessonView) {
+  const {language}=props
   const en=language==='en'
-  const index=progress.section??0
-  const section=steps[index], q=checks[index]
-  useMaterial([...q.ask,...q.options].join('\n'))
-  const known=progress.known??[], answers=progress.answers??{}
-  const done=known.includes(index), correct=answers[index]===q.correct
-  function jump(i:number) {
-    patchProgress({section:i})
-    document.querySelector('.torch-steps')?.scrollIntoView({block:'start'})
-  }
-  return <div className="workshop">
+  return <div className="cnn"><Workshop {...props} steps={steps} checks={checks}
+    finish={['Ready for A2 Q4.','可以开始 A2 Q4 的 CIFAR-10 实践。']}
+    activity={i=><CodeCell book={workshop} id={i} en={en}/>}>
     <Title language={language} text={['PyTorch · Train a stripe classifier','PyTorch 专项 · 训练条纹分类器']}/>
     <Parallel language={language} text={['Run the five cells in order in your own notebook. Answer each check here and confirm the run yourself. Progress is separate from L6 assignments. No code or results are uploaded to the studio.',
       '在自己的 Notebook 中顺序运行五格。每步答对检查题，再手动确认运行结果。专项进度与 L6 作业分开记录，平台不接收运行代码或结果。']}/>
     <CodeDownloads en={en} book={workshop}/>
     {assignmentLinks(en)}
-    <div className="torch-steps">
-      <div className="row"><h3>{en?'CPU workshop':'CPU 实践'}</h3><span className="score">{known.length} / {steps.length}</span></div>
-      <div className="number-strip">{steps.map((s,i)=><button key={i} className={known.includes(i)?'good':''}
-        aria-current={index===i?'step':undefined} onClick={()=>jump(i)}>{i+1} · {compact(s.label,language)}</button>)}</div>
-    </div>
-    <Title language={language} text={section.heading}/>
-    <Parallel text={section.intro} language={language}/>
-    {section.blocks.map((b,i)=><div key={i} className="l4-block">
-      {b.math && <Formula expression={b.math}/>}<Parallel text={b.text} language={language}/>
-    </div>)}
-    <CodeCell book={workshop} id={index} en={en}/>
-    <div className="takeaway"><Parallel text={section.tip} language={language}/></div>
-    <div className="l4-question">
-      <Parallel language={language} text={q.ask}/>
-      <div className="answers">{q.options.map((o,i)=><button key={o} disabled={done} aria-pressed={answers[index]===i}
-        className={answers[index]===i?correct?'correct':'wrong':''}
-        onClick={()=>patchProgress({answers:{...answers,[index]:i}})}><span>{'ABC'[i]}</span>{o}</button>)}</div>
-      {answers[index]!==undefined && <div className="explanation" role="status">
-        <h3>{correct?(en?'Correct':'回答正确'):(en?'Try again':'再试一次')}</h3>
-        <Parallel text={q.why} language={language}/>
-      </div>}
-    </div>
-    <div className="code-controls">
-      <button className={done?'finished':'primary'} disabled={!done&&!correct} aria-pressed={done}
-        onClick={()=>patchProgress({known:done?known.filter(i=>i!==index):[...known,index]})}>
-        {done?(en?'Verified · Undo':'已验证 · 撤销'):(en?'I verified the output':'我已运行并核对结果')}</button>
-      {index<steps.length-1 && <button className="secondary" onClick={()=>jump(index+1)}>{en?'Next step':'下一步'}</button>}
-      <button className="excerpt" onClick={()=>capture(notes(section))}>{en?'Save to notes':'摘录到笔记'}</button>
-    </div>
-    {known.length===steps.length && <p className="score">{known.length}/{steps.length} · {en?'Ready for A2 Q4.':'可以开始 A2 Q4 的 CIFAR-10 实践。'}</p>}
-  </div>
+  </Workshop></div>
 }
 
 export default function VisionChapter(props:LessonView) {
-  const {lesson,language,entry,patch,tab}=props
+  const {lesson,language,tab}=props
   const id=lesson.id===5?5:6
   const en=language==='en'
   const sections=id===5?l5:l6
@@ -155,13 +115,7 @@ export default function VisionChapter(props:LessonView) {
       </>
     }}/>}
     {tab==='visualizer' && <Lab id={id} language={language}/>}
-    {tab==='assignment' && <>
-      {id===workshopInfo.lesson && <div className="l4-switch workshop-switch">
-        <button aria-pressed={!entry.torchOpen} onClick={()=>patch({torchOpen:false})}>{en?'L6 assignments':'L6 作业'}</button>
-        <button aria-pressed={!!entry.torchOpen} onClick={()=>patch({torchOpen:true})}>{en?'PyTorch workshop':'PyTorch 专项实践'}</button>
-      </div>}
-      {id===workshopInfo.lesson && entry.torchOpen?<Workshop {...props}/>:<Assignment id={id} language={language}/>}
-    </>}
+    {tab==='assignment' && <Assignment id={id} language={language}/>}
     {tab==='quiz' && <Test {...props}/>}
     {tab==='review' && <Review {...props}/>}
   </div>

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Bookmark, Check, ChevronDown, CirclePlay, Code2, PanelLeftClose, Search, X } from 'lucide-react'
 import { groups, lessons } from '../content/cs231n/lessons'
 import { completed, type Study } from './journal'
-import { workshop as practice } from './progress'
+import { activeWorkshop, workshopFor } from './progress'
 import { compact } from './lessonUI'
 
 export function Sidebar({study, select, close}: {study: Study;select:(id:number, workshop?:boolean)=>void;close:()=>void}) {
@@ -12,8 +12,8 @@ export function Sidebar({study, select, close}: {study: Study;select:(id:number,
   const en = study.language==='en'
   const search = query.toLowerCase().trim()
   const visible = lessons.filter(l => (!stars || study.entries[l.id]?.favorite)
-    && [`L${l.id}`, `Lecture ${String(l.id).padStart(2,'0')}`, ...l.title, ...l.topic, ...(l.keywords ?? [])].join(' ').toLowerCase().includes(search))
-  const workshop = study.lesson===practice.lesson && study.tab==='assignment' && study.entries[practice.lesson]?.torchOpen
+    && [`L${l.id}`, `Lecture ${String(l.id).padStart(2,'0')}`, ...l.title, ...l.topic, ...(l.keywords ?? []), ...(workshopFor(l.id)?.title??[])].join(' ').toLowerCase().includes(search))
+  const workshop=activeWorkshop(study.lesson,study.tab,study.entries[study.lesson]??{})
   const starLabel = en ? 'Favorites only' : '只看收藏'
   return <>
     <div className="catalog-top">
@@ -50,11 +50,14 @@ export function Sidebar({study, select, close}: {study: Study;select:(id:number,
               {active ? <CirclePlay size={16}/> : record.watched && !all && <Check className="watched" size={14} aria-label={en?'Video watched':'已看视频'}/>}
             </button>
           })}
-          {expanded && items.some(l=>l.id===practice.lesson) && <button className="outline-item workshop-link"
-            aria-current={workshop?'page':undefined} onClick={()=>select(practice.lesson,true)}>
-            <Code2 size={16}/><span>{en?'PyTorch workshop':'PyTorch 专项实践'}</span>
-            <small>{study.entries[practice.lesson]?.chapters?.[practice.key]?.known?.length??0} / {practice.size}</small>
-          </button>}
+          {expanded && items.map(({id})=>{
+            const practice=workshopFor(id)
+            return practice && <button key={practice.key} className="outline-item workshop-link"
+              aria-current={workshop===practice?'page':undefined} onClick={()=>select(id,true)}>
+              <Code2 size={16}/><span>{compact(practice.title,study.language)}</span>
+              <small>{study.entries[id]?.chapters?.[practice.key]?.known?.length??0} / {practice.size}</small>
+            </button>
+          })}
         </div>
       })}
       {!visible.length && <div className="empty">{stars?(en?'No matching bookmarks':'没有匹配的收藏'):(en?'No results':'没有匹配的课程')}

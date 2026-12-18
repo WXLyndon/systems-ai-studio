@@ -11,20 +11,41 @@ export type Chapters = Partial<Record<ChapterKey,ChapterProgress>>
 
 export const courseId = registry.course
 export const defaultLesson = registry.defaultLesson
-export const workshop = {key:'torch' as const, ...registry.chapters.torch}
-export type MainKey = Exclude<ChapterKey,typeof workshop.key>
+type Catalog = typeof registry.chapters
+export type WorkshopKey = {[K in ChapterKey]: Catalog[K] extends {workshop:boolean} ? K : never}[ChapterKey]
+export type MainKey = Exclude<ChapterKey,WorkshopKey>
+type Practice = { key:WorkshopKey; lesson:number; size:number; open:`${WorkshopKey}Open`; title:readonly [string,string] }
+const titles:Record<WorkshopKey,Practice['title']>={
+  torch:['PyTorch workshop','PyTorch 专项实践'],
+  capstone:['Tiny Transformer','Tiny Transformer 综合实践'],
+}
 const keys = Object.keys(registry.chapters) as ChapterKey[]
 const primary = new Map<number,MainKey>()
-for (const key of keys) {
-  if (key!==workshop.key) primary.set(registry.chapters[key].lesson,key)
+const practices = new Map<number,Practice>()
+function isWorkshop(key:ChapterKey):key is WorkshopKey {
+  return 'workshop' in registry.chapters[key]
 }
 
-export function mainKey(lesson:number) {
-  return primary.get(lesson)
+for (const key of keys) {
+  const {lesson,size}=registry.chapters[key]
+  if (isWorkshop(key)) {
+    if (practices.has(lesson)) throw new Error('Duplicate workshop host')
+    practices.set(lesson,{key,lesson,size,open:`${key}Open`,title:titles[key]})
+  } else primary.set(lesson,key)
+}
+
+// Preserve the original PyTorch export and its flat torchOpen storage field.
+export const workshop = {key:'torch' as const, ...registry.chapters.torch}
+export const workshopFor = (lesson:number)=>practices.get(lesson)
+export const mainKey = (lesson:number)=>primary.get(lesson)
+
+export function activeWorkshop(id:number,tab:Tab,entry:Entry) {
+  const practice=workshopFor(id)
+  return tab==='assignment' && practice && entry[practice.open] ? practice : undefined
 }
 
 export function activeKey(id:number,tab:Tab,entry:Entry) {
-  return id===workshop.lesson && tab==='assignment' && entry.torchOpen ? workshop.key : mainKey(id)
+  return activeWorkshop(id,tab,entry)?.key ?? mainKey(id)
 }
 
 export function updateProgress(entry:Entry,key:ChapterKey,change:ChapterProgress):Entry {

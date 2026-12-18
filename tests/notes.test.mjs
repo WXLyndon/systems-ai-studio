@@ -22,6 +22,15 @@ test('notebook groups headings, excerpts, lists and multiline math without inter
   assert.deepEqual(noteBlocks(' \n \n'),[])
 })
 
+test('mixed line endings and emoji use editor offsets, preserving the original backup text',()=>{
+  const note='A\r\nB\rC\n🎯TARGET_FINAL. end'
+  const notes=notesFor({entries:{11:{note}}},lessons)
+  const [hit]=searchNotes(notes,'target_final')
+  assert.equal(hit.start,8)
+  assert.equal('A\nB\nC\n🎯TARGET_FINAL. end'.slice(hit.start,hit.end),'TARGET_FINAL')
+  assert.ok(notebookMarkdown(notes).includes(note))
+})
+
 test('literal note search preserves UTF-16 selection offsets, titles, archived notes and Markdown',()=>{
   const text='🎯 注意力\nQ[k]+(v)* = **3**'
   const from={entries:{2:{note:' '},8:{note:text},9:{note:'archived'},11:{note:'old'}}}

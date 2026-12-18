@@ -1,0 +1,99 @@
+import type { ChapterSection, Question } from '../chapter'
+import type { Pair } from '../lessons'
+
+export const steps:ChapterSection[] = [
+  {
+    label:["Tokens","词元"], heading:["Build a next-token task","把下一个字符变成标签"],
+    intro:["Our alphabet is abcdefgh. Pick a cue, then alternate markers e, f, g, h with that cue. One batch contains all eight cues. This tiny corpus is generated locally.","词表为 abcdefgh。先选一个提示字符，然后让标记 e、f、g、h 与提示字符交替出现。一个批次覆盖八种提示字符，全部数据在本地生成。"],
+    blocks:[
+      {math:"X=s_{0:T},\\quad Y=s_{1:T+1},\\quad B=T=V=8",
+        text:["For cue a, split aeafagaha into two overlapping length-8 windows. At position 0 the model reads a and predicts e. At position 1 it reads ae and must recall a. Never put the answer at the current input position.","提示字符为 a 时，把 aeafagaha 切成两个相差一位、长度均为 8 的窗口。位置 0 读入 a 并预测 e，位置 1 读入 ae，要回忆 a。检查当前位置的输入是否偷带了答案。"]},
+      {text:["Cell 1 sets a CPU seed and one thread. Use integer IDs for embedding lookup. The vocabulary is deliberately small so you can trace every prediction on paper.","第 1 格固定随机种子，使用单个 CPU 线程。词嵌入按整数编号查表。词表刻意做小，方便逐字符手算预测过程。"]},
+    ],
+    tip:["Trace x[0, 3] and y[0, 3]. Check both windows before training.","写出 x[0, 3] 和 y[0, 3]，先检查窗口再开始训练。"],
+  },
+  {
+    label:["Attention","注意力"], heading:["Split heads and block the future","拆分多头并屏蔽未来"],
+    intro:["Map 32 features to four heads of width 8. A single projection produces Q, K and V. Each head may read the current and earlier keys, including the diagonal.","将 32 维特征分给 4 个头，每头 8 维。一次投影产生 Q、K、V。每个头可以读取当前位置及之前的键，保留对角线。"],
+    blocks:[
+      {math:"(B,T,D)\\to(B,T,H,d)\\to(B,H,T,d)",
+        text:["Reshape the feature axis, then transpose. Directly reshaping to the last shape silently mixes positions. Cell 2 uses two sequences of length five to catch accidental axis swaps.","先拆特征轴，再转置。直接 reshape 成最终形状会打乱时间位置。第 2 格特意用两条长度 5 的序列，便于发现维度错位。"]},
+      {math:"A=\\operatorname{softmax}_{j}(QK^\\top/\\sqrt d+M),\\quad O=AV",
+        text:["Set M to negative infinity above the diagonal before normalizing. Check that forbidden weights are zero and rows sum to one. Compare the output with PyTorch scaled dot-product attention using is_causal=True.","归一化前将对角线上方的分数设为负无穷。验证禁区权重为零、各行和为一。用 PyTorch 的 is_causal=True 结果交叉核验。"]},
+    ],
+    tip:["Merge by swapping the axes back. Why can a forbidden score of zero still attract attention?","合并时先交换回原来的轴。为何把禁区分数设为零仍会分到权重？"],
+  },
+  {
+    label:["Block","残差块"], heading:["Wire a pre-norm decoder","搭建前置归一化解码器"],
+    intro:["Add a learned position vector to each token embedding. Use two decoder blocks, a final LayerNorm and a separate vocabulary projection. There is no dropout or cross-attention in this model.","词嵌入加上可学习的位置向量，经过两个解码块、末层 LayerNorm 和独立词表投影。本模型关闭 dropout，也不使用交叉注意力。"],
+    blocks:[
+      {math:"U=X+\\operatorname{Attn}(\\operatorname{LN}_1(X))",
+        text:["Normalize each token across its features. The attention branch mixes positions. Its output must return to width 32 for the residual addition.","对每个词元沿特征维归一化。注意力支路混合不同位置的信息，输出必须回到 32 维才能与残差相加。"]},
+      {math:"Z=U+\\operatorname{FFN}(\\operatorname{LN}_2(U))",
+        text:["The second branch runs 32 → 64 → 32 with GELU at every position. Change inputs from position 4 onward. Earlier logits must stay fixed and at least one later logit should change.","第二条支路在每个位置执行 32 → 64 → 32 的变换，中间经过 GELU。从下标 4 开始改变输入。前四行 logits 必须不变，后面至少有一个分数改变。"]},
+    ],
+    tip:["Use U in both paths of the second addition. A shape check alone cannot catch a stale residual.","第二次相加的两条路径都从 U 出发。只核对形状无法发现误用旧残差的问题。"],
+  },
+  {
+    label:["Training","训练"], heading:["Memorize a batch, then challenge it","记住一个批次，再换个顺序"],
+    intro:["Keep all 64 input positions. Flatten the batch and time axes together. Pass raw vocabulary scores and integer targets to cross entropy.","保留全部 64 个预测位置。将批次轴和时间轴一起展平，原始词表分数与整数标签直接传给交叉熵。"],
+    blocks:[
+      {math:"\\mathcal L=-\\frac{1}{BT}\\sum_{b,t}\\log p_\\theta(y_{bt}\\mid x_{b,\\le t})",
+        text:["Use AdamW with decay 0.01. With scalar parameter 2, gradient 0.5, initial moments zero and learning rate 0.002, the first weight is about 1.99796. Cell 4 checks this update independently.","使用权重衰减为 0.01 的 AdamW。参数为 2、梯度为 0.5、初始矩为零、学习率为 0.002 时，首步权重约为 1.99796。第 4 格单独核对这一步。"]},
+      {math:"\\eta_s=0.01\\begin{cases}s/5&s\\le5\\\\(1+\\cos(\\pi(s-5)/75))/2&s>5\\end{cases}",
+        text:["Steps count optimizer updates, starting at 1. Overfit this batch in 80 steps. Expect training loss below 0.05. Then evaluate reversed markers hgfe without updating. Compare the losses to see the effect of a change in the data distribution.","步号按优化器更新计，从 1 开始。用 80 步让训练损失低于 0.05。再将标记顺序反转成 hgfe，只评估不更新，观察分布变化如何影响结果。"]},
+    ],
+    tip:["Predict the learning rates at steps 1, 5, 30 and 80. Explain why a low training loss tells us little about unseen sequences.","预测第 1、5、30、80 步的学习率。说明为什么训练损失很小仍不能说明模型会处理新序列。"],
+  },
+  {
+    label:["Resume","续训"], heading:["Split the gradient, then resume one update","拆分梯度，再从快照续训"],
+    intro:["Return to the end of warmup. Cell 5 uses a separate model so the trained generator stays intact. Compare gradients before clipping with a full batch of eight.","回到预热结束时。第 5 格用独立模型，保留训练好的生成器。先在裁剪前对照八个样本组成的大批次梯度。"],
+    blocks:[
+      {math:"g=\\sum_i\\frac{n_i}{\\sum_j n_j}\\nabla\\bar{\\ell}_i",
+        text:["Weight each microbatch mean by its share of valid tokens. Four groups of two get equal weight. Groups of 3, 3 and 2 need different weights. Accumulate first, then clip the global norm once, step once and advance the schedule once.","局部均值按有效词元占比加权。四组各两个样本时权重相同，分成 3、3、2 时末组应减小权重。全部累积后，整体裁剪一次、更新一次、学习率步号推进一次。"]},
+      {text:["Save weights, AdamW moments, step and CPU RNG state in memory after step 5. Rebuild the optimizer on the new parameters. Resume step 6 and compare weights and moments with continuous training using tolerances. The fixed batch needs no sampler cursor.","在第 5 步后把权重、AdamW 状态、步号和 CPU 随机状态存入内存。在新参数上创建优化器。恢复第 6 步，用数值容差核对权重与矩估计。固定批次无需采样器位置。"]},
+    ],
+    tip:["Try removing optimizer restoration. Which check fails? Real shuffled data also needs a reproducible sample order and cursor.","试着省略优化器恢复，哪个检查会失败？使用打乱的数据时还需恢复样本顺序与读取位置。"],
+  },
+  {
+    label:["Decode","生成"], heading:["Generate eight characters and audit the cost","续写八个字符，核对计算成本"],
+    intro:["Start with a and repeatedly select the largest logit at the last visible position. Recompute the whole prefix each time. The last call sees eight tokens and predicts a ninth.","从 a 开始，每次取最后一个可见位置得分最大的字符，重新计算整个前缀。最后一次输入八个词元，预测第九个字符。"],
+    blocks:[
+      {math:"P=(2V+T_{\\max})D+L(4D^2+2DF+4D)+2D",
+        text:["The position table has T_max = 8 rows even for shorter prefixes. Count both token tables, positions, four attention projections, both FFN matrices and all norm scales and biases. Linear layers have no bias. FP32 parameters, gradients and two Adam moments occupy 16P bytes. Exclude activations, step counters and temporary storage.","位置表容量固定为 8，缩短前缀不会改变参数量。分别计输入嵌入、输出投影、位置表、四个注意力投影、两块前馈矩阵和所有归一化的缩放与偏置。线性层无偏置。FP32 参数、梯度及两份 Adam 矩共 16P 字节，激活、计步器和临时空间另算。"]},
+      {math:"C=2BT[L(4D^2+2DF+2TD)+DV]",
+        text:["Use the actual prefix length T, L = 2 blocks and FFN width F = 64. Count a multiply-add as two FLOPs. Include both dense attention products, projections, FFN and the vocabulary head for one full forward pass. Exclude backward, Softmax, normalization and elementwise operations. Compare this estimate with the code.","按实际前缀长度 T、层数 L = 2 和前馈层宽度 F = 64 核算。一次乘加计两次浮点运算。只算一次完整前向的两个稠密注意力矩阵乘、投影、前馈层和词表头。反向、Softmax、归一化、逐元素运算另计。对照代码验算。"]},
+    ],
+    tip:["Expect aeafagaha, 17,472 parameters, 279,552 state bytes and 2,260,992 FLOPs. Which terms grow quadratically with sequence length?","核对 aeafagaha、17,472 个参数、279,552 字节状态和 2,260,992 FLOPs。哪几项随序列长度平方增长？"],
+  },
+]
+
+export const readiness:Pair[] = [
+  ['Turn nine characters into eight aligned predictions. What would a real tokenizer change?','把九个字符变成八组预测，解释换成真实分词器后哪些环节要变。'],
+  ['Implement attention from matrix products. Make a future-token perturbation test fail by removing the mask.','从矩阵乘法实现注意力，去掉掩码，验证未来词元扰动能使测试失败。'],
+  ['Write both pre-norm residual paths and trace every shape through the vocabulary head.','写出两条前置归一化残差路径，标出直到词表输出的张量形状。'],
+  ['Fit the tiny batch, then explain the reversed-order loss and the AdamW step counter.','拟合小批次，解释标记反序后的损失和 AdamW 的计步方式。'],
+  ['Match gradients for 3 + 3 + 2, then resume step 6 with restored moments and learning rate.','核对 3 + 3 + 2 的梯度，恢复矩估计和学习率后续跑第 6 步。'],
+  ['Decode from a single prompt. Derive parameter, state and FLOP counts and name the excluded costs.','从一个提示字符生成序列，手算参数、状态和 FLOPs，指出未计入的成本。'],
+]
+
+export const checks:Question[] = [
+  {ask:["For cue a, which target follows the input prefix aeaf?","提示字符为 a 时，前缀 aeaf 的下一个目标是什么？"],
+    options:["f","a","g"], correct:1,
+    why:["The next character repeats the cue. The last input is f.","目标重复提示字符 a，当前输入末位为 f。"]},
+  {ask:["At query index 3, how many keys may one causal head read, with no padding?","没有填充时，因果注意力下标 3 的查询可读取几个键？"],
+    options:["3","5","4"], correct:2,
+    why:["Indices 0 through 3 are visible, including the current token.","从 0 到 3 都可见，包括当前词元。"]},
+  {ask:["Which tensor enters the second LayerNorm in a pre-norm block?","前置归一化模块中，第二个 LayerNorm 接收什么输入？"],
+    options:["U","X","LN₁(X)"], correct:0,
+    why:["Both paths of the second residual start at the first residual sum U.","第二次残差相加的两条路径都从第一次相加的结果 U 出发。"]},
+  {ask:["With peak 0.01 at step 5 and cosine decay through step 80, what is the rate at step 30?","第 5 步达到 0.01 峰值，再余弦衰减到第 80 步。第 30 步学习率是多少？"],
+    options:["0.005","0.0075","0.01"], correct:1,
+    why:["The decay phase is 25/75. The cosine of π/3 is 0.5, giving 75% of peak.","衰减进度为 25/75，π/3 的余弦为 0.5，学习率为峰值的 75%。"]},
+  {ask:["Split eight equal-length examples into 3, 3 and 2. Which weight belongs to the last mean loss?","八个等长样本分成 3、3、2。最后一组的平均损失应乘多少？"],
+    options:["1/3","3/8","1/4"], correct:2,
+    why:["The last group contains 16 of 64 valid tokens. Equal weighting would overcount it.","末组有 16 个有效词元，总数 64。平均分配会高估末组权重。"]},
+  {ask:["Which part of dense attention quadruples when T doubles at fixed batch, width and depth?","固定批次、宽度和深度，T 翻倍时哪部分计算量变为四倍？"],
+    options:["QKᵀ, AV","QKV projection / 投影","FFN"], correct:0,
+    why:["Both products involve all pairs of positions. Token-wise projections and FFN work scale linearly in T.","两次矩阵乘覆盖所有位置对。逐词元投影和前馈层计算量随 T 线性增长。"]},
+]

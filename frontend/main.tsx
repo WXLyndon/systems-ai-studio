@@ -3,10 +3,10 @@ import { createRoot } from 'react-dom/client'
 import { Bot, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Languages, Maximize, Minimize, NotebookPen, PanelLeft, Video } from 'lucide-react'
 import { groups, lessons } from '../content/cs231n/lessons'
 import { loadJournal, useJournal, type Language, type Snapshot, type Tab } from './journal'
-import { activeKey, updateProgress, workshop, writeStudy } from './progress'
+import { activeKey, updateProgress, workshopFor, writeStudy } from './progress'
 import { Reader, tabs, type LessonView } from './Reader'
 import { Sidebar } from './Sidebar'
-import { Notes, download } from './Notes'
+import { Notes, download, revealMatch } from './Notes'
 import NotebookLibrary from './NotebookLibrary'
 import { LiveMaterial } from './liveMaterial'
 import { ItemContext, MaterialContext, type StudyItem } from './StudyItem'
@@ -90,10 +90,10 @@ function App({start}: {start: Snapshot}) {
   useEffect(()=>{
     scroll.current?.scrollTo(0,0)
     document.querySelector('.tabs [aria-current]')?.scrollIntoView({block:'nearest',inline:'nearest'})
-  }, [id,tab,entry.torchOpen])
+  }, [id,tab,chapter])
   useEffect(()=>{
     document.querySelector('.catalog [aria-current]')?.scrollIntoView({block:'nearest'})
-  }, [id, drawer, panes.left,entry.torchOpen,tab])
+  }, [id, drawer, panes.left,chapter,tab])
 
   useLayoutEffect(()=>{
     setPassage('')
@@ -136,10 +136,10 @@ function App({start}: {start: Snapshot}) {
     else setPanes({...panes,[side]:open})
   }
   function select(n:number, openWorkshop=false) {
-    const showWorkshop = n===workshop.lesson && openWorkshop
-    const updated = n===workshop.lesson && (showWorkshop || entries[n]?.torchOpen)
-      ? {...entries,[n]:{...entries[n],torchOpen:showWorkshop}} : entries
-    save({...study,lesson:n,tab:showWorkshop?'assignment':tab,entries:updated})
+    const practice=workshopFor(n)
+    const updated = practice && (openWorkshop || entries[n]?.[practice.open])
+      ? {...entries,[n]:{...entries[n],[practice.open]:openWorkshop}} : entries
+    save({...study,lesson:n,tab:practice && openWorkshop?'assignment':tab,entries:updated})
     setDrawer(undefined)
   }
   function go(t:Tab) {
@@ -163,8 +163,7 @@ function App({start}: {start: Snapshot}) {
     changePanel('right',true)
     requestAnimationFrame(()=>{
       const editor=document.querySelector<HTMLTextAreaElement>('#notes')
-      editor?.focus()
-      editor?.setSelectionRange(start,end)
+      if (editor) revealMatch(editor,start,end)
     })
   }
   function capture(text:string) {

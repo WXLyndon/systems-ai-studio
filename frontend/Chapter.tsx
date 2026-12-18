@@ -29,15 +29,15 @@ function notebook({cells,file}:Notebook) {
   download(file,JSON.stringify(doc,null,2))
 }
 
-export function NotebookButton({en,book}: {en:boolean; book:Notebook}) {
-  return <button className="secondary" onClick={()=>notebook(book)}><Download/>{en?'Download notebook':'下载完整 Notebook'}</button>
+export function NotebookButton({en,book,label}: {en:boolean; book:Notebook; label?:string}) {
+  return <button className="secondary" onClick={()=>notebook(book)}><Download/>{label??(en?'Download notebook':'下载完整 Notebook')}</button>
 }
 
 export function CodeCell({id,en,book}: {id:number; en:boolean; book:Notebook}) {
   const [copied,setCopied] = useState<'ok'|'manual'>()
   const {cells} = book
   const {source,title} = cells[id]
-  useMaterial(`Example ${id+1} · ${title}\n${source}`)
+  useMaterial(`Example ${id+1} · ${title}\n${source}`,'code')
   async function copy() {
     try { await navigator.clipboard.writeText(source); setCopied('ok') }
     catch { setCopied('manual') }

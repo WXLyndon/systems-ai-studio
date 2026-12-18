@@ -225,6 +225,24 @@ class JournalTests(unittest.TestCase):
                 self.assertEqual(self.put(bad, 2)[0], 400)
         self.assertEqual(Journal(self.path).read(), {"revision": 2, "state": state})
 
+    def test_workshop_backups_round_trip_old_and_new_flags(self):
+        data = study()
+        data["entries"]["6"] = {"torchOpen": True, "torchSection": 3, "torchKnown": [0, 2]}
+        data["entries"]["11"] = {"l11Section": 8, "note": "shared", "l11Answers": {"0": 2}}
+        self.assertEqual(self.preview(data)[1]["state"], data)
+        self.assertEqual(self.put(data)[0], 200)
+        data["entries"]["11"].update(capstoneOpen=True, capstoneSection=5,
+                                     capstoneAnswers={"0": 1, "5": 0}, capstoneKnown=[0, 5])
+        self.assertEqual(self.put(self.preview(data)[1]["state"], 1)[0], 200)
+        for key, value in [("capstoneOpen", 1), ("capstoneSection", 6), ("capstoneKnown", [3, 3]),
+                           ("capstoneAnswers", {"6": 0}), ("capstoneAnswers", {"0": 3})]:
+            with self.subTest(field=key):
+                invalid = self.request()[1]["state"]
+                invalid["entries"]["11"][key] = value
+                self.assertEqual(self.preview(invalid)[0], 400)
+                self.assertEqual(self.put(invalid, 2)[0], 400)
+        self.assertEqual(self.request()[1], {"revision": 2, "state": data})
+
     def test_sequence_and_distributed_upgrades_round_trip_together(self):
         state = study("earlier notes")
         entries = state["entries"]

@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { lessons, type Lesson } from '../content/cs231n/lessons'
 import { chapterFor } from './chapters'
-import { courseId, defaultLesson, mainKey, readStudy, writeStudy, type Chapters, type StoredEntry } from './progress'
+import { courseId, defaultLesson, mainKey, readStudy, writeStudy, type Chapters, type StoredEntry, type WorkshopKey } from './progress'
 
 export type Language = 'en' | 'zh' | 'stack' | 'split'
 export type Tab = 'lecture' | 'concepts' | 'visualizer' | 'assignment' | 'quiz' | 'review'
-export interface Entry {
+export interface Entry extends Partial<Record<`${WorkshopKey}Open`,boolean>> {
   note?: string
   watched?: boolean
   read?: boolean
@@ -15,7 +15,6 @@ export interface Entry {
   answer?: number
   reviewed?: boolean
   chapters?: Chapters
-  torchOpen?: boolean
 }
 export interface Study {
   course: string

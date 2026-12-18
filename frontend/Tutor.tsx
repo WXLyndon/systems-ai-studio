@@ -5,9 +5,10 @@ import type { StudyItem } from './StudyItem'
 import type { Draft, TutorDrafts } from './tutorDrafts'
 import type { LessonView } from './Reader'
 import { chapterFor } from './chapters'
-import { activeKey, workshop } from './progress'
+import { activeKey, activeWorkshop, type WorkshopKey } from './progress'
 import type { ChapterSection } from '../content/cs231n/chapter'
-import { steps, checks } from '../content/cs231n/l6/workshop'
+import * as torch from '../content/cs231n/l6/workshop'
+import * as capstone from '../content/cs231n/l11/workshop'
 import { attachments, check, defaults, labels, modes, post, references, stream, uuid, withoutPrivate,
   type History, type Mode, type Source } from './tutorChat'
 import { TutorAnswer } from './TutorAnswer'
@@ -34,6 +35,7 @@ const errors:Record<string,string[]> = {
 // chapter has a sections.ts under its manifest key.
 const sections = import.meta.glob<ChapterSection[]>('../content/cs231n/l*/sections.ts',
   {eager:true,import:'sections'})
+const practices={torch,capstone} satisfies Record<WorkshopKey,typeof torch>
 const noUpdates = () => () => {}
 
 type Props = {
@@ -69,13 +71,15 @@ export default function Tutor({view,selected,clear,close,scope,item,drafts,repor
   const follow = useRef(true)
   const turns = history?.turns??[]
   const key = activeKey(id,view.tab,entry)
-  const inWorkshop = key===workshop.key
+  const practice = activeWorkshop(id,view.tab,entry)
+  const content = practice && practices[practice.key]
   const index = view.progress.section??0
-  const section = inWorkshop ? steps[index] : key ? sections[`../content/cs231n/${key}/sections.ts`][index] : undefined
-  const questions = inWorkshop ? checks : chapterFor(id)?.questions??[]
-  const answers = view.progress.answers??(inWorkshop?{}:undefined)
+  const section = content ? content.steps[index] : key ? sections[`../content/cs231n/${key}/sections.ts`][index] : undefined
+  const questions = content ? content.checks : chapterFor(id)?.questions??[]
+  const answers = view.progress.answers??(content?{}:undefined)
   const topic = (view.tab==='lecture' ? lesson.topic : item?.label??section?.label??lesson.topic)[en?0:1]
-  const sources = references(lesson,entry,section,questions,answers,selected,code,turns,item?.text,view.tab)
+  const current=practice && section ? {...lesson,lead:practice.title,task:section.heading} : lesson
+  const sources = references(current,entry,section,questions,answers,selected,code,turns,item?.text,view.tab)
   // Only the open preview subscribes to the experiment, never the whole studio.
   const snapshot = useSyncExternalStore(preview && enabled.concept ? material.subscribe : noUpdates,material.read)
   const items = attachments(sources,enabled,snapshot)

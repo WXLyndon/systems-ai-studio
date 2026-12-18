@@ -11,9 +11,14 @@ import type { Card, Question } from '../content/cs231n/chapter'
 import type { ComponentType } from 'react'
 import type { LessonView } from './Reader'
 import { deferred } from './PanelBoundary'
-import { mainKey, type MainKey } from './progress'
+import { mainKey, type MainKey, type WorkshopKey } from './progress'
 
 const VisionChapter = deferred(()=>import('./cnn/VisionChapter'))
+
+export const workshopPages:Record<WorkshopKey,ComponentType<LessonView>> = {
+  torch:deferred(async()=>({default:(await import('./cnn/VisionChapter')).TorchWorkshop})),
+  capstone:deferred(()=>import('./capstone/Capstone')),
+}
 
 // Keys come from the shared manifest. Bodies and experiments stay lazy.
 type Chapter = {Page:ComponentType<LessonView>; questions:Question[]; cards:Card[]}

@@ -1,5 +1,5 @@
 import { createContext, useContext, useLayoutEffect, useState } from 'react'
-import type { LiveMaterial } from './liveMaterial'
+import type { LiveMaterial, MaterialKind } from './liveMaterial'
 import type { Pair } from '../content/cs231n/lessons'
 
 export type StudyItem = {kind:'quiz'|'card'|'lab'|'assignment'; index:number; label:Pair; text:string}
@@ -8,10 +8,10 @@ export const ItemContext = createContext<(item?:StudyItem)=>void>(()=>{})
 export const MaterialContext = createContext<LiveMaterial|null>(null)
 
 // Only public lesson material belongs here. Each visible example owns one slot.
-export function useMaterial(text:string) {
+export function useMaterial(text:string,kind:MaterialKind='example') {
   const material=useContext(MaterialContext)
   const [key]=useState(()=>Symbol())
-  useLayoutEffect(()=>{ material?.set(key,text) },[material,key,text])
+  useLayoutEffect(()=>{ material?.set(key,text,kind) },[material,key,text,kind])
   useLayoutEffect(()=>()=>{ material?.set(key) },[material,key])
 }
 

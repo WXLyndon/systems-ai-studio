@@ -12,13 +12,16 @@ export function searchNotes(notes:Note[],input:string) {
   const query=input.trim()
   const pattern=query && new RegExp(query.replace(/[.*+?()^${}|[\]\\]/g,'\\$&'),'iu')
   return notes.flatMap(note=>{
-    const match=pattern?pattern.exec(note.text):null
+    // Textarea selection indices count UTF-16 units after newline normalization.
+    // Keep the original note intact for exports and backups.
+    const text=note.text.replace(/\r\n?/g,'\n')
+    const match=pattern?pattern.exec(text):null
     if (pattern && !match && !pattern.test(['L'+note.id,...(note.lesson?.title??[])].join(' '))) return []
     const start=match?.index??0
     const end=start+(match?.[0].length??0)
     const offset=Math.max(0,start-32)
-    return [{...note,start,end,before:(offset?'…':'')+note.text.slice(offset,start),
-      hit:note.text.slice(start,end),after:note.text.slice(end,end+90)+(end+90<note.text.length?'…':'')}]
+    return [{...note,start,end,before:(offset?'…':'')+text.slice(offset,start),
+      hit:text.slice(start,end),after:text.slice(end,end+90)+(end+90<text.length?'…':'')}]
   })
 }
 
