@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import { Check, CheckCheck, Code, Download, List, NotebookPen, PanelRightClose, Quote, Search, Eye, Pencil } from 'lucide-react'
 import { completed, type SaveStatus } from './journal'
 import { tabs, type LessonView } from './Reader'
+import { formatSelection } from './noteLibrary'
 import { deferred, PanelBoundary } from './PanelBoundary'
 
 export function download(name: string, text: string) {
@@ -50,14 +51,10 @@ export function Notes({view,status,close,preview,toggle,library}: {
   const saveTitle = en?'Export notes':'导出笔记'
   function insert(mark:string) {
     const el = editor.current!
-    const start = el.selectionStart, end = el.selectionEnd
-    const value=el.value
-    const selected = value.slice(start,end)
-    const prefix = mark==='`' || !start || value[start-1]==='\n' ? mark : '\n'+mark
-    const content = mark==='`'?selected+'`':selected.replaceAll('\n','\n'+mark)
-    patch({note:value.slice(0,start)+prefix+content+value.slice(end)})
+    const {note,start,end}=formatSelection(el.value,el.selectionStart,el.selectionEnd,mark)
+    patch({note})
     el.focus()
-    requestAnimationFrame(()=>el.setSelectionRange(start+prefix.length, start+prefix.length+selected.length))
+    requestAnimationFrame(()=>el.setSelectionRange(start,end))
   }
   return <>
     <section className="checklist">

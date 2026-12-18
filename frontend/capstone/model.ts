@@ -30,8 +30,10 @@ export function uniformWeights(query:number,causal:boolean) {
   return Array.from({length:windowSize},(_,i)=>i<n?1/n:0)
 }
 
+export const peakRate=.01
+
 export function schedule(step:number) {
-  return step<=5 ? .01*step/5 : .005*(1+Math.cos(Math.PI*(step-5)/75))
+  return step<=5 ? peakRate*step/5 : peakRate/2*(1+Math.cos(Math.PI*(step-5)/75))
 }
 
 export function groups(micro:number) {

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {noteBlocks} from '../frontend/noteBlocks.ts'
-import {notesFor,searchNotes,notebookMarkdown,noteChanges} from '../frontend/noteLibrary.ts'
+import {formatSelection,notesFor,searchNotes,notebookMarkdown,noteChanges} from '../frontend/noteLibrary.ts'
 import {lessons} from '../content/cs231n/lessons.ts'
 
 test('notebook groups headings, excerpts, lists and multiline math without interpreting fenced text',()=>{
@@ -20,6 +20,21 @@ test('notebook groups headings, excerpts, lists and multiline math without inter
   assert.deepEqual(noteBlocks(parts[1].text).at(-1),{kind:'list',items:['$x$']})
   assert.deepEqual(noteBlocks('```js\n# incomplete'),[{kind:'code',text:'# incomplete'}])
   assert.deepEqual(noteBlocks(' \n \n'),[])
+})
+
+test('formatting selects through the last list or quote line and keeps code delimiters outside',()=>{
+  for(const mark of ['- ','> ']) {
+    const formatted=formatSelection('alpha\nbeta',0,10,mark)
+    assert.equal(formatted.note,mark+'alpha\n'+mark+'beta')
+    assert.equal(formatted.note.slice(formatted.start,formatted.end),'alpha\n'+mark+'beta')
+    const text='🎯甲\n\n乙'
+    const part=formatSelection('x'+text+'!',1,1+text.length,mark)
+    assert.equal(part.note,'x\n'+mark+'🎯甲\n'+mark+'\n'+mark+'乙!')
+    assert.equal(part.note.slice(part.start,part.end),'🎯甲\n'+mark+'\n'+mark+'乙')
+  }
+  assert.deepEqual(formatSelection('abc',1,2,'`'),{note:'a`b`c',start:2,end:3})
+  assert.deepEqual(formatSelection('',0,0,'`'),{note:'``',start:1,end:1})
+  assert.deepEqual(formatSelection('x\n',2,2,'- '),{note:'x\n- ',start:4,end:4})
 })
 
 test('mixed line endings and emoji use editor offsets, preserving the original backup text',()=>{

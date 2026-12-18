@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import { useMaterial } from '../StudyItem'
 import { Bars, Slider, Switch } from '../StudyChapter'
-import { budget, example, groups, schedule, uniformWeights, vocab, windowSize } from './model'
+import { budget, example, groups, peakRate, schedule, uniformWeights, vocab, windowSize } from './model'
 
 type Props={en:boolean}
 const fmt=(n:number)=>Number(n.toFixed(6))
@@ -66,7 +66,7 @@ function Residual({en}:Props) {
 
 function Rates({en}:Props) {
   const [step,set]=useState(30)
-  const point=(s:number)=>[26+(s-1)*360/79,142-schedule(s)*120]
+  const point=(s:number)=>[26+(s-1)*360/79,142-schedule(s)/peakRate*120]
   const [x,y]=point(step)
   const result='step = '+step+' / 80 · lr = '+fmt(schedule(step))
   useMaterial('Warmup 5, cosine to 80. '+result)
@@ -76,7 +76,7 @@ function Rates({en}:Props) {
       <polyline points={Array.from({length:80},(_,i)=>point(i+1).join(',')).join(' ')} fill="none" stroke="#59d7b0" strokeWidth="3"/>
       <path d={'M'+x+' 142V'+y} stroke="#fdab7b"/>
       <circle cx={x} cy={y} r="5" fill="#ff9965"/>
-      <g fontSize={12} fill="#ced8e5"><text x="62" y="17">0.01</text><text x="23" y="160">1</text><text x="41" y="160">5</text><text x="374" y="160">80</text></g>
+      <g fontSize={12} fill="#ced8e5"><text x="62" y="17">{peakRate}</text><text x="23" y="160">1</text><text x="41" y="160">5</text><text x="374" y="160">80</text></g>
     </svg>
     <Slider label={en?'Update':'更新步'} min={1} max={80} value={step} set={set}/>
     <output>{result}</output>

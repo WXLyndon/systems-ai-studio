@@ -8,6 +8,17 @@ export function notesFor(study:Study,lessons:Lesson[]):Note[] {
     entry.note?.trim() ? [{id,text:entry.note,lesson:lessons.find(l=>String(l.id)===id)}] : [])
 }
 
+export function formatSelection(value:string,start:number,end:number,mark:string) {
+  const selected=value.slice(start,end)
+  const inline=mark==='`'
+  const prefix=inline || !start || value[start-1]==='\n' ? mark : '\n'+mark
+  const content=inline ? selected : selected.replaceAll('\n','\n'+mark)
+  const suffix=inline ? mark : ''
+  const from=start+prefix.length
+  const note=value.slice(0,start)+prefix+content+suffix+value.slice(end)
+  return {note,start:from,end:from+content.length}
+}
+
 export function searchNotes(notes:Note[],input:string) {
   const query=input.trim()
   const pattern=query && new RegExp(query.replace(/[.*+?()^${}|[\]\\]/g,'\\$&'),'iu')
