@@ -38,8 +38,8 @@ export const lessons: Lesson[] = [
   {
     id: 2, title: ['Image Classification', '图像分类与线性分类器'], video: 'pdqofxJeBN8',
     topic: ['Linear classification', '线性分类'],
-    keywords: ['k-NN KNN train validation test splits geometry logits Softmax temperature cross-entropy LogSumExp gradient NumPy PyTorch',
-      '近邻投票 训练集 验证集 测试集 数据划分 线性打分 三种视角 决策边界 温度 交叉熵 梯度推导 数值稳定 代码验证'],
+    keywords: ['k-NN KNN train validation test splits geometry logits Softmax temperature cross-entropy LogSumExp gradient NumPy PyTorch M7 MLE BCE KL Huber F1 Xavier Kaiming early stopping',
+      '近邻投票 训练集 验证集 测试集 数据划分 线性打分 三种视角 决策边界 温度 交叉熵 梯度推导 数值稳定 代码验证 似然 回归 熵 召回率 初始化 信号传播 标准化 数据增强 早停'],
     lead: ['A linear classifier assigns a score to each class by taking a weighted sum of the input features and adding a bias. The class with the highest score wins.',
       '线性分类器把输入特征加权求和，再加上偏置，得到每个类别的分数。得分最高的类别就是模型的预测。'],
     formula: String.raw`\mathbf{s} = W\mathbf{x} + \mathbf{b},\qquad \hat{y}=\arg\max_{k}\,s_k`,

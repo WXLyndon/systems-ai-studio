@@ -1,0 +1,198 @@
+import { useState } from 'react'
+import { RotateCcw } from 'lucide-react'
+import { useMaterial } from '../StudyItem'
+import { Bars, Slider, Switch } from '../StudyChapter'
+import { coin, losses, labels, information, metrics, validation, initialization,
+  signals, methods, preprocess, stopping, curve, pixels } from './model'
+
+type Props={en:boolean}
+const fmt=(x:number)=>Number.isFinite(x)?String(Number(x.toPrecision(5))):'∞'
+const colors=['#61debb','#ffab7a','#9fafff']
+
+// All series use the same scale and evenly spaced x coordinates.
+function Plot({lines,axis,at,max,until}:{
+  lines:{name:string; values:number[]}[]
+  axis:[string,string,string]; at:number; max:number; until?:number
+}) {
+  const x=(i:number)=>46+322*i/(lines[0].values.length-1)
+  const y=(v:number)=>155-132*v/max
+  return <>
+    <div className="foundation-key">{lines.map(({name},i)=>
+      <span key={name} style={{color:colors[i]}}>{name}</span>)}</div>
+    <svg className="study-chart" viewBox="0 0 400 186" role="img" aria-label={lines.map(l=>l.name).join(', ')}>
+      <g fill="#b7c4d4" fontSize="12">
+        {[0,max/2,max].map(v=><g key={v}>
+          <path d={'M46 '+y(v)+'H368'} stroke="#374252" strokeDasharray="3 4"/>
+          <text x="40" y={y(v)+4} textAnchor="end">{Number(v.toPrecision(3))}</text>
+        </g>)}
+        {axis.map((name,i)=><text key={i} x={46+161*i} y="174" textAnchor="middle">{name}</text>)}
+      </g>
+      <path d={'M'+x(at)+' 23V155'} stroke="#95a2b4" strokeDasharray="3 3"/>
+      {lines.map(({name,values},i)=>{
+        const points=values.map((v,j)=>x(j)+','+y(v))
+        return <g key={name} stroke={colors[i]} strokeWidth="2.5" fill="none">
+          {until!==undefined && <polyline points={points.slice(until).join(' ')} strokeDasharray="4 5" opacity=".45"/>}
+          <polyline points={points.slice(0,(until??values.length-1)+1).join(' ')}/>
+          <circle cx={x(at)} cy={y(values[at])} r="4" fill="#10151e"/>
+        </g>
+      })}
+    </svg>
+  </>
+}
+
+function Likelihood({en}:Props) {
+  const [p,set]=useState(.5)
+  const {variance,likelihood}=coin(p)
+  const result='E[X] = '+p+' · Var = '+fmt(variance)+' · L = '+fmt(likelihood)
+  useMaterial('HHTH, p='+p+', '+result)
+  return <>
+    <Plot lines={[{name:en?'P(HHTH) vs p':'正正反正的概率随 p 变化',values:Array.from({length:101},(_,i)=>coin(i/100).likelihood)}]}
+      axis={['0','p = 0.5','1']} at={Math.round(p*100)} max={.12}/>
+    <Slider label={en?'Heads p':'正面 p'} value={p} min={0} max={1} step={.01} set={set}/>
+    <output>{result}<br/>{en?'Mean NLL':'平均 NLL'} = {fmt(-Math.log(likelihood)/4)}</output>
+  </>
+}
+
+function Regression() {
+  const [error,set]=useState(4)
+  const [delta,adjust]=useState(1)
+  const {value,gradient}=losses(error,delta)
+  const names=['MSE','MAE','Huber']
+  const result=names.map((n,i)=>n+' = '+fmt(value[i])+' · ∂L/∂r = '+fmt(gradient[i])).join('\n')
+  useMaterial('r='+error+', δ='+delta+'\n'+result)
+  return <>
+    <Plot lines={names.map((name,j)=>({name,values:Array.from({length:81},(_,i)=>losses((i-40)/10,delta).value[j])}))}
+      axis={['−4','r = 0','4']} at={Math.round(error*10)+40} max={16}/>
+    <Slider label="r" min={-4} max={4} step={.1} value={error} set={set}/>
+    <Slider label="δ" min={.5} max={2} step={.5} value={delta} set={adjust}/>
+    <output>{result}</output>
+  </>
+}
+
+function Tags() {
+  const [a,setA]=useState(2)
+  const [b,setB]=useState(1)
+  const {independent,exclusive,bce,ce}=labels(a,b)
+  const result='BCE [1, 1] = '+fmt(bce)+' · CE [0] = '+fmt(ce)
+  useMaterial('z=['+[a,b]+'], sigmoid='+independent.map(fmt)+', softmax='+exclusive.map(fmt)+', '+result)
+  return <>
+    <Slider label="z₀" min={-8} max={8} value={a} set={setA}/>
+    <Slider label="z₁" min={-8} max={8} value={b} set={setB}/>
+    <Bars max={1} labels={['Sigmoid 0','Sigmoid 1','Softmax 0','Softmax 1']} values={[...independent,...exclusive]}/>
+    <output>{result}</output>
+  </>
+}
+
+function Divergence() {
+  const [p,setP]=useState(.75)
+  const [q,setQ]=useState(.5)
+  const {entropy,ce,kl,reverse}=information(p,q)
+  const result='H(p) = '+fmt(entropy)+' · H(p,q) = '+fmt(ce)+'\nKL(p‖q) = '+fmt(kl)+' · KL(q‖p) = '+fmt(reverse)
+  useMaterial('Binary p='+p+', q='+q+'\n'+result)
+  return <>
+    <Slider label="p" min={0} max={1} step={.01} value={p} set={setP}/>
+    <Slider label="q" min={0} max={1} step={.01} value={q} set={setQ}/>
+    <div className="foundation-split">{[p,q].map((v,i)=><div key={i}>
+      <b>{i?'q':'p'}</b><div><i style={{width:v*100+'%'}}/></div><span>{v} / {fmt(1-v)}</span>
+    </div>)}</div>
+    <output>{result}</output>
+  </>
+}
+
+function Threshold({en}:Props) {
+  const [t,set]=useState(.7)
+  const {tp,fp,fn,tn,accuracy,precision,recall,f1}=metrics(t)
+  const result='TP '+tp+' · FP '+fp+' · FN '+fn+' · TN '+tn+'\nAcc = '+fmt(accuracy)+' · P = '+
+    (precision===null?'—':fmt(precision))+'\nR = '+fmt(recall)+' · F1 = '+fmt(f1)+' · 5FN + FP = '+(5*fn+fp)
+  useMaterial('Validation [score,label]='+JSON.stringify(validation)+', threshold ≥ '+t+'\n'+result)
+  return <>
+    <Slider label={en?'Threshold':'阈值'} min={0} max={1} step={.01} value={t} set={set}/>
+    <div className="foundation-batch">{validation.map(([score,y])=>{
+      const flag=score>=t
+      return <div key={score} className={flag===!!y?'hit':'miss'}>
+        {score.toFixed(2)}<b>{flag===!!y?'T':'F'}{flag?'P':'N'}</b>
+      </div>
+    })}</div>
+    <output>{result}</output>
+  </>
+}
+
+function Weights({en}:Props) {
+  const [inputs,setIn]=useState(64)
+  const [outputs,setOut]=useState(32)
+  const [method,choose]=useState(2)
+  const {variance,observed,sample}=initialization(method,inputs,outputs)
+  const result='σ = '+fmt(Math.sqrt(variance))+'\nW[0, :4] = ['+sample.map(fmt).join(', ')+']'
+  useMaterial(methods[method]+', fan in/out='+inputs+'/'+outputs+', Var='+variance+', measured='+observed+'\n'+result)
+  return <>
+    <Switch choices={methods} index={method} set={choose}/>
+    <Slider label="fan in" min={16} max={128} step={16} value={inputs} set={setIn}/>
+    <Slider label="fan out" min={16} max={128} step={16} value={outputs} set={setOut}/>
+    <Bars labels={en?['Target Var','Sample Var']:['目标方差','实测方差']} values={[variance,observed]}/>
+    <output>{result}</output>
+  </>
+}
+
+function Flow({en}:Props) {
+  const [method,choose]=useState(3)
+  const [depth,set]=useState(8)
+  const [layer,inspect]=useState(4)
+  const {forward,backward}=signals(method,depth)
+  const result='RMS(x'+layer+') = '+fmt(forward[layer])+' · RMS(g'+layer+') = '+fmt(backward[layer])+
+    '\nRMS(x'+depth+') = '+fmt(forward[depth])+' · RMS(g0) = '+fmt(backward[0])
+  useMaterial('Width 32, '+methods[method]+', depth='+depth+', layer='+layer+
+    '\nx RMS='+forward.map(fmt)+'\ng RMS='+backward.map(fmt))
+  return <>
+    <Switch choices={methods} index={method} set={choose}/>
+    <Plot lines={[{name:en?'Activation →':'激活 →',values:forward},{name:en?'← Gradient':'← 梯度',values:backward}]}
+      axis={['0',en?'Layer':'层',String(depth)]} at={layer} max={Math.ceil(Math.max(...forward,...backward))}/>
+    <Slider label={en?'Depth':'深度'} min={1} max={12} value={depth} set={n=>{set(n);inspect(Math.min(n,layer))}}/>
+    <Slider label={en?'Inspect':'查看层'} min={0} max={depth} value={layer} set={inspect}/>
+    <output>{result}</output>
+  </>
+}
+
+function Validation({en}:Props) {
+  const [flip,choose]=useState(0)
+  const [patience,set]=useState(2)
+  const {image,mean,sd,heldOut}=preprocess(!!flip)
+  const {best,stop}=stopping(patience)
+  const result=(en?'Stop':'停止')+' = '+(stop??(en?'not reached':'未触发'))+
+    ' · '+(en?'Restore':'恢复')+' = '+best+' · loss = '+curve[best-1]
+  useMaterial('Horizontal flip='+!!flip+', pixels='+pixels+', normalized='+image.map(fmt)+', z(9)='+fmt(heldOut)+
+    ', independent validation loss='+curve+', patience='+patience+', best='+best+', stop='+stop)
+  return <>
+    <Switch choices={en?['Original','Flip train image']:['原图','训练图水平翻转']} index={flip} set={choose}/>
+    <div className="foundation-image">
+      <div>{image.map(v=><b key={v} style={{backgroundColor:'rgba(89,215,176,'+(.24+.13*v)+')'}}>{fmt(v)}</b>)}</div>
+      <span>μ = {mean}<br/>σ = {fmt(sd)}<br/>z(9) = {fmt(heldOut)}</span>
+    </div>
+    <Plot lines={[{name:en?'Example validation loss · circle marks best':'示例验证损失 · 圆点为最佳轮次',values:curve}]}
+      axis={['1',en?'Epoch 5':'第 5 轮','9']} at={best-1} until={stop===null?undefined:stop-1} max={1}/>
+    <Slider label={en?'Patience':'耐心值'} min={1} max={5} value={patience} set={set}/>
+    <output>{result}</output>
+  </>
+}
+
+const experiments=[Likelihood,Regression,Tags,Divergence,Threshold,Weights,Flow,Validation]
+const prompts=[
+  ['Find the peak for HHTH.','寻找正、正、反、正的似然峰值。'],
+  ['Move the residual across ±δ.','让残差穿过 ±δ。'],
+  ['Raise both logits together.','同时调高两个分数。'],
+  ['Match the distributions, then swap them.','先让分布吻合，再交换两个不同的分布。'],
+  ['Find the cheapest inspection rule.','找出代价最低的送检规则。'],
+  ['Change the output width before comparing scales.','改变输出宽度，对比初始化尺度。'],
+  ['Inspect both signals at the same layer.','比较同一层的两种信号。'],
+  ['Flip the training image. Separately test patience on the loss curve.','先翻转训练图，再单独用损失曲线测试早停。'],
+]
+
+export function Experiment({index,en}:Props & {index:number}) {
+  const [version,reset]=useState(0)
+  const Figure=experiments[index]
+  return <section className="l4-board study-lab">
+    <div className="row"><strong>{prompts[index][en?0:1]}</strong>
+      <button className="secondary" onClick={()=>reset(n=>n+1)}><RotateCcw/>{en?'Reset':'重置'}</button>
+    </div>
+    <Figure key={version} en={en}/>
+  </section>
+}

@@ -1,0 +1,25 @@
+.foundations .study-lab .row { flex-wrap:nowrap; font-size:14px; line-height:1.55 }
+.foundations .study-lab .secondary { flex-shrink:0 }
+.foundations .study-lab output { white-space:pre-line }
+.foundations .code-cell .row { flex-wrap:wrap }
+.foundations .study-lab .study-bars > div { grid-template-columns:6em minmax(0,1fr) auto }
+.foundations .study-bars code { min-width:0 }
+.foundation-key { display:flex; flex-wrap:wrap; gap:14px; font-size:13px; margin-top:20px }
+.foundation-batch,.foundation-split,.foundation-image { font:13px var(--mono); color:var(--copy) }
+.foundation-batch { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:5px }
+.foundation-batch > div { text-align:center; border-radius:7px; padding:10px 0; background:#222b39 }
+.foundation-batch b { display:block; color:var(--mint); margin-top:6px }
+.foundation-batch .miss { background:#3d2721 }
+.foundation-batch .miss b { color:var(--accent) }
+.foundation-split > div { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:9px; margin:10px 0 }
+.foundation-split span { min-width:12ch; text-align:right }
+.foundation-split div div { background:var(--accent); border-radius:4px; overflow:hidden }
+.foundation-split i { display:block; height:14px; background:var(--mint) }
+.foundation-image { display:flex; gap:18px; align-items:center; flex-wrap:wrap; line-height:1.8 }
+.foundation-image > div { display:grid; grid-template-columns:repeat(2,1fr); gap:3px }
+.foundation-image b { padding:10px; text-align:center; border-radius:4px }
+@container (max-width:440px) {
+  .foundation-batch,.foundation-image { font-size:11px }
+  .foundations .study-lab .secondary { font-size:12px; padding-inline:8px }
+  .foundations .study-lab .study-bars > div { font-size:11px }
+}

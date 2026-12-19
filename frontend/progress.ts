@@ -16,6 +16,7 @@ export type WorkshopKey = {[K in ChapterKey]: Catalog[K] extends {workshop:boole
 export type MainKey = Exclude<ChapterKey,WorkshopKey>
 type Practice = { key:WorkshopKey; lesson:number; size:number; open:`${WorkshopKey}Open`; title:readonly [string,string] }
 const titles:Record<WorkshopKey,Practice['title']>={
+  foundations:['Deep learning foundations','深度学习基础补遗'],
   torch:['PyTorch workshop','PyTorch 专项实践'],
   capstone:['Tiny Transformer','Tiny Transformer 综合实践'],
 }

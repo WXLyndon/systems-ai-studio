@@ -7,6 +7,7 @@ import type { LessonView } from './Reader'
 import { chapterFor } from './chapters'
 import { activeKey, activeWorkshop, type WorkshopKey } from './progress'
 import type { ChapterSection } from '../content/cs231n/chapter'
+import * as foundations from '../content/cs231n/l2/workshop'
 import * as torch from '../content/cs231n/l6/workshop'
 import * as capstone from '../content/cs231n/l11/workshop'
 import { attachments, check, defaults, labels, modes, post, references, stream, uuid, withoutPrivate,
@@ -35,7 +36,7 @@ const errors:Record<string,string[]> = {
 // chapter has a sections.ts under its manifest key.
 const sections = import.meta.glob<ChapterSection[]>('../content/cs231n/l*/sections.ts',
   {eager:true,import:'sections'})
-const practices={torch,capstone} satisfies Record<WorkshopKey,typeof torch>
+const practices={foundations,torch,capstone} satisfies Record<WorkshopKey,typeof torch>
 const noUpdates = () => () => {}
 
 type Props = {

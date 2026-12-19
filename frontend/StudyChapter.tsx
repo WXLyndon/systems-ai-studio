@@ -40,8 +40,7 @@ export function Switch({choices,index,set}:{choices:string[];index:number;set:(i
     <button key={i} aria-pressed={i===index} onClick={()=>set(i)}>{text}</button>)}</div>
 }
 
-export function Bars({labels,values,unit=''}:{labels:string[];values:number[];unit?:string}) {
-  const max=Math.max(...values,1e-12)
+export function Bars({labels,values,unit='',max=Math.max(...values,1e-12)}:{labels:string[];values:number[];unit?:string;max?:number}) {
   return <div className="study-bars">{values.map((v,i)=><div key={i}>
     <span>{labels[i]}</span><i><b style={{width:v/max*100+'%'}}/></i>
     <code>{Number(v.toPrecision(4))}{unit}</code>

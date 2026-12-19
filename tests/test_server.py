@@ -243,6 +243,26 @@ class JournalTests(unittest.TestCase):
                 self.assertEqual(self.put(invalid, 2)[0], 400)
         self.assertEqual(self.request()[1], {"revision": 2, "state": data})
 
+    def test_foundations_and_l2_backup_keep_distinct_boundaries(self):
+        old = study("shared notes")
+        old["entries"]["2"].update(l2Section=9, l2Known=[0, 9], l2Answers={"9": 1})
+        self.assertEqual(self.put(old)[0], 200)
+        data = self.request()[1]["state"]
+        data["entries"]["2"].update(foundationsOpen=True, foundationsSection=7,
+                                    foundationsKnown=[7], foundationsAnswers={"7": 2})
+        self.assertEqual(self.put(self.preview(data)[1]["state"], 1)[0], 200)
+        for field, value in [("foundationsOpen", 1), ("foundationsSection", 8),
+                             ("foundationsKnown", [0, 0]), ("foundationsKnown", [8]),
+                             ("foundationsAnswers", {"8": 1}), ("foundationsAnswers", {"7": 3})]:
+            with self.subTest(field=field):
+                bad = self.request()[1]["state"]
+                bad["entries"]["2"][field] = value
+                self.assertEqual(self.preview(bad)[0], 400)
+                self.assertEqual(self.put(bad, 2)[0], 400)
+        self.assertEqual(self.request()[1], {"revision": 2, "state": data})
+        self.assertEqual(self.put(self.preview(old)[1]["state"], 2)[0], 200)
+        self.assertEqual(self.request()[1]["state"], old)
+
     def test_sequence_and_distributed_upgrades_round_trip_together(self):
         state = study("earlier notes")
         entries = state["entries"]

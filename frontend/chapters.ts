@@ -16,6 +16,7 @@ import { mainKey, type MainKey, type WorkshopKey } from './progress'
 const VisionChapter = deferred(()=>import('./cnn/VisionChapter'))
 
 export const workshopPages:Record<WorkshopKey,ComponentType<LessonView>> = {
+  foundations:deferred(()=>import('./foundations/Foundations')),
   torch:deferred(async()=>({default:(await import('./cnn/VisionChapter')).TorchWorkshop})),
   capstone:deferred(()=>import('./capstone/Capstone')),
 }
