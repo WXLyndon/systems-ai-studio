@@ -40,6 +40,15 @@ export const workshop = {key:'torch' as const, ...registry.chapters.torch}
 export const workshopFor = (lesson:number)=>practices.get(lesson)
 export const mainKey = (lesson:number)=>primary.get(lesson)
 
+export function workshopChanges(current:Study,incoming:Study) {
+  return Array.from(practices.values(),({key,lesson,size,title})=>{
+    const before=current.entries[lesson]?.chapters?.[key]?.known??[]
+    const after=incoming.entries[lesson]?.chapters?.[key]?.known??[]
+    const removed=before.filter(i=>!after.includes(i)).map(i=>i+1).sort((a,b)=>a-b)
+    return {key,lesson,size,title,before:before.length,after:after.length,removed}
+  })
+}
+
 export function activeWorkshop(id:number,tab:Tab,entry:Entry) {
   const practice=workshopFor(id)
   return tab==='assignment' && practice && entry[practice.open] ? practice : undefined

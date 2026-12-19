@@ -23,8 +23,8 @@ export default function Foundations(props:LessonView) {
       </>}>
       <Title language={language} text={['Deep learning foundations','深度学习基础补遗']}/>
       <Parallel language={language} text={[
-        'Pick any section alongside L2–L6. Predict the result, change one control and check the matching notebook cell on CPU. Each cell runs independently. Answer the question and confirm completion. Cards are for recall only.',
-        '配合 L2–L6 任选一节。先预测，调一个参数，再用 CPU 核对对应代码格。每格都可独立运行。答对检查题后手动确认完成，翻卡不计进度。']}/>
+        'Study alongside L2–L6. Predict the result and change one control. Copy the settings into the top of the matching notebook cell and run it on CPU. Each cell checks fixed examples separately. Answer correctly and confirm completion. Cards are for recall only.',
+        '配合 L2–L6 任选一节。先预测，再调一个控件。把参数手动填到 Notebook 对应格的开头，用 CPU 单独运行。每格另有固定样例用于自检。答对检查题后手动确认完成，翻卡不计进度。']}/>
       <CodeDownloads book={book} en={language==='en'}/>
     </Workshop>
   </div>

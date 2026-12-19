@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, CheckCheck, Download, FileJson, FileText, Search, Upload, X } from 'lucide-react'
 import { lessons } from '../content/cs231n/lessons'
 import { completed, type Study, type SaveStatus, type RestoreResult, type Snapshot } from './journal'
-import { readStudy, writeStudy } from './progress'
+import { readStudy, workshopChanges, writeStudy } from './progress'
 import { notesFor, notebookMarkdown, noteChanges, searchNotes } from './noteLibrary'
 import { download } from './Notes'
 import './notebookLibrary.css'
@@ -35,12 +35,22 @@ function summary(study:Study) {
 function Comparison({study,candidate,t}:{study:Study;candidate:Candidate;t:Translate}) {
   const current=summary(study), incoming=summary(candidate.state)
   const changes=noteChanges(study,candidate.state)
+  const workshops=workshopChanges(study,candidate.state)
   return <section className="import-review">
     <strong><FileJson size={16}/>{candidate.name}</strong>
     <table>
       <thead><tr><th>{t('学习记录','Study records')}</th><th>{t('本窗口','Here')}</th><th>{t('导入后','After')}</th></tr></thead>
-      <tbody>{[t('有笔记的讲次','Lectures with notes'),t('笔记总字数','Characters'),t('已完成任务','Completed tasks'),t('上次位置','Last lecture')].map((label,i)=>
-        <tr key={label}><th>{label}</th><td>{current[i]}</td><td>{incoming[i]}</td></tr>)}</tbody>
+      <tbody>
+        {[t('有笔记的讲次','Lectures with notes'),t('笔记总字数','Characters'),t('讲次已完成任务','Completed lecture tasks'),t('上次位置','Last lecture')].map((label,i)=>
+          <tr key={label}><th>{label}</th><td>{current[i]}</td><td>{incoming[i]}</td></tr>)}
+        {workshops.map(({key,lesson,title,size,before,after,removed})=>
+          <tr key={key}>
+            <th>L{lesson} · {t(title[1],title[0])}
+              {!!removed.length && <div className="loss">{t('将清除完成标记','Completion marks lost')} · {removed.join(', ')}</div>}
+            </th>
+            <td>{before}/{size}</td><td className={removed.length?'loss':undefined}>{after}/{size}</td>
+          </tr>)}
+      </tbody>
     </table>
     <p>{t('笔记变化','Note changes')} · {t('新增','Added')} {changes.added.length} · {t('修改','Changed')} {changes.changed.length} · {t('移除','Removed')} {changes.removed.length}</p>
     {!!changes.changed.length && <p>{t('将改写','Changed')} · {changes.changed.join(', ')}</p>}

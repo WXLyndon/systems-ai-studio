@@ -53,10 +53,11 @@
 .import-review strong { color:var(--text) }
 .import-review table { width:100%; border-collapse:collapse; margin:10px 0; font-variant-numeric:tabular-nums }
 .import-review th,.import-review td { font-weight:400; text-align:right; padding:4px 0; border-bottom:1px solid var(--line) }
-.import-review th:first-child { text-align:left }
+.import-review th:first-child { text-align:left; padding-right:8px }
+.import-review :is(td,th:not(:first-child)) { white-space:nowrap; padding-left:8px }
 .import-review thead th { color:var(--muted) }
 .import-review td:last-child,.import-success { color:var(--mint) }
-.restore-body .loss { color:#ffae8c }
+.restore-body .loss,.import-review td.loss { color:#ffae8c }
 .import-confirm { display:flex; align-items:baseline; gap:7px }
 .import-confirm input { accent-color:var(--sun) }
 .import-confirm:has(:disabled) { color:var(--muted) }

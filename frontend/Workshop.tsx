@@ -7,9 +7,10 @@ import { Parallel, Formula, compact } from './lessonUI'
 import { Title } from './Chapter'
 import './workshop.css'
 
-export function notes(section:ChapterSection,includeMath=false) {
-  const blocks=section.blocks.flatMap(b=>includeMath && b.math ? ['$$'+b.math+'$$',...b.text] : b.text)
-  return [...section.heading,...section.intro,...blocks,...section.tip].join('\n\n')
+export function notes(section:ChapterSection,includeMath=false,language:LessonView['language']='stack') {
+  const lines=(pair:Pair)=>language==='en'||language==='zh'?[compact(pair,language)]:pair
+  const blocks=section.blocks.flatMap(({text,math})=>includeMath && math ? ['$$'+math+'$$',...lines(text)] : lines(text))
+  return [...lines(section.heading),...lines(section.intro),...blocks,...lines(section.tip)].join('\n\n')
 }
 
 function Recall({card,language}: {card:Card; language:LessonView['language']}) {
@@ -79,7 +80,7 @@ export function Workshop({progress,language,patchProgress,capture,steps,checks,f
         {done?(en?'Verified · Undo':'已验证 · 撤销'):supplement?(en?'Complete section':'确认完成本节'):
           (en?'I verified the output':'我已运行并核对结果')}</button>
       {index<steps.length-1 && <button className="secondary" onClick={()=>jump(index+1)}>{en?'Next step':'下一步'}</button>}
-      <button className="excerpt" onClick={()=>capture(notes(section,!!supplement))}>{en?'Save to notes':'摘录到笔记'}</button>
+      <button className="excerpt" onClick={()=>capture(notes(section,true,language))}>{en?'Save to notes':'摘录到笔记'}</button>
     </div>
     {known.length===steps.length && <p className="score">{known.length}/{steps.length} · {compact(finish,language)}</p>}
   </div>

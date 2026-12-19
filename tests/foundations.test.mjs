@@ -55,6 +55,31 @@ test('the workshop renders a single activity, cell and recall front with correct
   }
 })
 
+test('workshop excerpts follow the selected language and keep each formula once',async()=>{
+  const vite=await createServer({configFile:false,envDir:false,server:{middlewareMode:true,ws:false,watch:null},
+    optimizeDeps:{noDiscovery:true}})
+  try {
+    const {notes}=await vite.ssrLoadModule('/frontend/Workshop.tsx')
+    for(const lesson of [2,6,11]){
+      const {steps}=await import('../content/cs231n/l'+lesson+'/workshop.ts')
+      for(const step of steps){
+        for(const language of ['en','zh','stack','split']){
+          const lines=notes(step,true,language).split('\n\n')
+          for(const [en,zh] of [step.heading,step.intro,...step.blocks.map(b=>b.text),step.tip]){
+            assert.equal(lines.includes(en),language!=='zh')
+            assert.equal(lines.includes(zh),language!=='en')
+          }
+          const formulas=step.blocks.filter(b=>b.math).map(b=>'$$'+b.math+'$$')
+          assert.deepEqual(lines.filter(line=>line.startsWith('$$')),formulas)
+        }
+        assert.equal(notes(step,true),notes(step,true,'split'))
+      }
+    }
+  } finally {
+    await vite.close()
+  }
+})
+
 test('L2 notes and legacy quiz survive switching between all three workshops',()=>{
   const raw={lesson:2,tab:'assignment',language:'zh',entries:{
     2:{l2Section:9,l2Answers:{9:1},l2Known:[0,9],note:'shared',answer:0},

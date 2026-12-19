@@ -3,6 +3,26 @@ import assert from 'node:assert/strict'
 import {noteBlocks} from '../frontend/noteBlocks.ts'
 import {formatSelection,notesFor,searchNotes,notebookMarkdown,noteChanges} from '../frontend/noteLibrary.ts'
 import {lessons} from '../content/cs231n/lessons.ts'
+import {readStudy,workshopChanges,writeStudy} from '../frontend/progress.ts'
+
+test('restore compares confirmed workshop steps even when lecture totals or counts match',()=>{
+  const raw={entries:{
+    2:{l2Known:[1],foundationsKnown:[0,1,2,3,4,5,6,7]},
+    6:{torchKnown:[4,1]},
+    11:{capstoneAnswers:{0:1}},
+  }}
+  const current=readStudy(raw)
+  const backup=readStudy({entries:{2:{l2Known:[1]},6:{torchKnown:[1,3]},11:{capstoneKnown:[0]}}})
+  const changes=workshopChanges(current,backup)
+  assert.deepEqual(changes.map(({lesson,before,after,size,removed})=>[lesson,before,after,size,removed]),[
+    [2,8,0,8,[1,2,3,4,5,6,7,8]],
+    [6,2,2,5,[5]],
+    [11,0,1,6,[]],
+  ])
+  const empty=readStudy({entries:{}})
+  assert.ok(workshopChanges(empty,current).every(row=>row.before===0 && !row.removed.length))
+  assert.deepEqual(writeStudy(current),raw)
+})
 
 test('notebook groups headings, excerpts, lists and multiline math without interpreting fenced text',()=>{
   const raw=['## Meaning','> **First**','> ','> - $x$','- a','- b','3. three','4. four',
