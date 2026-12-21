@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { createRoot } from 'react-dom/client'
 import { Bot, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Languages, Maximize, Minimize, NotebookPen, PanelLeft, Video } from 'lucide-react'
 import { groups, lessons } from '../content/cs231n/lessons'
-import { loadJournal, useJournal, type Language, type Snapshot, type Tab } from './journal'
+import { JournalRecovery, loadJournal, useJournal, type Language, type Snapshot, type Tab } from './journal'
 import { activeKey, updateProgress, workshopFor, writeStudy } from './progress'
 import { Reader, tabs, type LessonView } from './Reader'
 import { Sidebar } from './Sidebar'
@@ -122,12 +122,7 @@ function App({start}: {start: Snapshot}) {
     return ()=>document.removeEventListener('selectionchange',selectText)
   },[])
 
-  function closeTutor() {
-    setAnswering(undefined)
-    changePanel('right',false)
-  }
   function toggleRight(ai:boolean) {
-    if (ai && tutorVisible) return closeTutor()
     setTutoring(ai)
     changePanel('right',!show('right') || tutoring!==ai)
   }
@@ -247,15 +242,16 @@ function App({start}: {start: Snapshot}) {
         ? en?' Conflicting old entries are preserved separately in the original export.':' 旧记录有重复编号，冲突条目已保留，可导出原始记录查看。'
         : en?' Restored legacy entry numbers.':' 已识别旧版讲次编号。')}
       <button onClick={()=>download('studio-original.json',JSON.stringify({...writeStudy(start.state),
-        lesson:start.recoveredLesson??start.state.lesson,...(start.originalEntries && {entries:start.originalEntries})},null,2))}>
+        lesson:start.recoveredLesson??start.state.lesson,...(start.originalEntries && {entries:start.originalEntries})}))}>
         {en?'Export original':'导出原始记录'}
       </button>
       <button onClick={()=>setRecovery(false)}>{en?'Dismiss':'知道了'}</button>
     </div>}
     {(status==='conflict'||status==='failed'||status==='unverified') && <div className="warning" role="alert">
       {status==='unverified'?(en?'Restore unverified. Keep your backup and reload.':'无法确认恢复结果，请保留备份，刷新核对。'):
-        status==='conflict'?'另一个窗口已保存更新。请先导出本窗口的记录，再刷新页面。':'本地保存失败，请检查服务和可用空间。'}
-      <button onClick={()=>download('studio-draft.json',JSON.stringify(writeStudy(study),null,2))}>导出当前记录</button>
+        status==='conflict'?(en?'The service restarted or the journal changed. Export your draft before reloading.':
+          '服务已重启或记录已更新。请先导出本窗口的记录，再刷新页面。'):'本地保存失败，请检查服务和可用空间。'}
+      <button onClick={()=>download('studio-draft.json',JSON.stringify(writeStudy(study)))}>{en?'Export draft':'导出当前记录'}</button>
       {status==='failed' && <button onClick={retry}>重试</button>}
     </div>}
     <div className="workspace">
@@ -300,7 +296,7 @@ function App({start}: {start: Snapshot}) {
         {handle('right')}
         <PanelBoundary key={id} en={en} openNotes={()=>setTutoring(false)}>
           <Tutor view={view} material={material} selected={passage} drafts={drafts} scope={scope} item={item}
-            reportPending={setAnswering} visible={tutorVisible} clear={()=>setPassage('')} close={closeTutor}/>
+            reportPending={setAnswering} visible={tutorVisible} clear={()=>setPassage('')} close={()=>changePanel('right',false)}/>
         </PanelBoundary>
       </aside>}
     </div>
@@ -315,8 +311,14 @@ async function start() {
   try {
     const snapshot = await loadJournal()
     root.render(<App start={snapshot}/>)
-  } catch {
-    root.render(<div className="startup">无法打开本地学习记录。请检查本地服务，确认数据库可读。<button className="primary" onClick={start}>重试</button></div>)
+  } catch (error) {
+    const recovery = error instanceof JournalRecovery ? error : undefined
+    const original = recovery?.original
+    root.render(<div className="startup" role="alert">
+      {recovery?.message ?? '无法打开本地学习记录。请检查本地服务，确认数据库可读。'}
+      {original && <button onClick={()=>download('studio-original.json',original)}>导出原始记录</button>}
+      <button className="primary" onClick={start}>重试</button>
+    </div>)
   }
 }
 void start()

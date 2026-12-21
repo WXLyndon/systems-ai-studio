@@ -40,12 +40,38 @@ export const workshop = {key:'torch' as const, ...registry.chapters.torch}
 export const workshopFor = (lesson:number)=>practices.get(lesson)
 export const mainKey = (lesson:number)=>primary.get(lesson)
 
+function chapterChanges(before:ChapterProgress={},after:ChapterProgress={}) {
+  const answers=Object.keys(before.answers??{}).map(Number)
+    .filter(i=>before.answers?.[i]!==after.answers?.[i]).map(i=>i+1)
+  const removed=(before.known??[]).filter(i=>!after.known?.includes(i)).map(i=>i+1).sort((a,b)=>a-b)
+  const from=before.section??0, to=after.section??0
+  return {answers,removed,section:from===to?undefined:[from+1,to+1]}
+}
+
+const lectureFlags=['watched','read','lab','practice','reviewed','favorite'] as const
+
+export function lectureChanges(current:Study,incoming:Study) {
+  const next=new Map(Object.entries(incoming.entries))
+  return Object.entries(current.entries).flatMap(([id,before])=>{
+    const after=next.get(id)??{}
+    const flags=lectureFlags.filter(field=>before[field] && !after[field])
+    const answer=before.answer!==undefined && before.answer!==after.answer
+    const key=mainKey(Number(id))
+    const left=key && before.chapters?.[key], right=key && after.chapters?.[key]
+    // Even {} switches grading away from a preserved single-question result.
+    const newQuiz=before.answer!==undefined && !left?.answers && !!right?.answers
+    const changes=chapterChanges(left,right)
+    if (!flags.length && !answer && !newQuiz && !changes.answers.length && !changes.removed.length && !changes.section) return []
+    return [{id,flags,answer,newQuiz,...changes}]
+  })
+}
+
 export function workshopChanges(current:Study,incoming:Study) {
   return Array.from(practices.values(),({key,lesson,size,title})=>{
-    const before=current.entries[lesson]?.chapters?.[key]?.known??[]
-    const after=incoming.entries[lesson]?.chapters?.[key]?.known??[]
-    const removed=before.filter(i=>!after.includes(i)).map(i=>i+1).sort((a,b)=>a-b)
-    return {key,lesson,size,title,before:before.length,after:after.length,removed}
+    const before=current.entries[lesson]?.chapters?.[key]
+    const after=incoming.entries[lesson]?.chapters?.[key]
+    return {key,lesson,size,title,before:before?.known?.length??0,after:after?.known?.length??0,
+      ...chapterChanges(before,after)}
   })
 }
 

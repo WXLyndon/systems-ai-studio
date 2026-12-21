@@ -3,7 +3,36 @@ import assert from 'node:assert/strict'
 import {noteBlocks} from '../frontend/noteBlocks.ts'
 import {formatSelection,notesFor,searchNotes,notebookMarkdown,noteChanges} from '../frontend/noteLibrary.ts'
 import {lessons} from '../content/cs231n/lessons.ts'
-import {readStudy,workshopChanges,writeStudy} from '../frontend/progress.ts'
+import {lectureChanges,readStudy,workshopChanges,writeStudy} from '../frontend/progress.ts'
+
+test('restore identifies individual losses even with equal totals, partial quizzes and archived entries',()=>{
+  const current=readStudy({entries:{
+    2:{favorite:true,watched:true,l2Answers:{0:0,2:1,3:1},l2Known:[9,0,2],l2Section:4,
+      foundationsKnown:[2],foundationsAnswers:{1:0}},
+    3:{read:true,lab:true,practice:true,reviewed:true},
+    5:{answer:1},
+    9:{favorite:true},
+    12:{answer:0},
+  }})
+  const backup=readStudy({entries:{
+    2:{l2Answers:{0:2,1:1,3:1},l2Known:[1,2,3],foundationsKnown:[2]},
+    4:{watched:true,read:true,lab:true,practice:true,reviewed:true,favorite:true},
+    5:{answer:1,l5Answers:{}},
+    12:{answer:2},
+  }})
+  const empty={answers:[],removed:[],section:undefined,flags:[],answer:false,newQuiz:false}
+  assert.deepEqual(lectureChanges(current,backup),[
+    {...empty,id:'2',flags:['watched','favorite'],answers:[1,3],removed:[1,10],section:[5,1]},
+    {...empty,id:'3',flags:['read','lab','practice','reviewed']},
+    {...empty,id:'5',newQuiz:true},
+    {...empty,id:'9',flags:['favorite']},
+    {...empty,id:'12',answer:true},
+  ])
+  const [foundations]=workshopChanges(current,backup)
+  assert.deepEqual(foundations.answers,[2])
+  assert.deepEqual(foundations.removed,[])
+  assert.deepEqual(lectureChanges(current,readStudy(writeStudy(current))),[])
+})
 
 test('restore compares confirmed workshop steps even when lecture totals or counts match',()=>{
   const raw={entries:{

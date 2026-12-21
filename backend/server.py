@@ -6,6 +6,7 @@ import http.client
 import json
 import mimetypes
 import re
+import secrets
 import sqlite3
 import unicodedata
 import webbrowser
@@ -25,6 +26,10 @@ DIST = ROOT / "dist"
 DEFAULT_DB = ROOT / "local" / "studio.sqlite"
 DEFAULT_LESSON = catalog.DEFAULT_LESSON
 MAX_BYTES = 2 * 1024 * 1024
+MAX_REVISION = 2**63 - 1
+# The 2 MiB limit applies to the importable state, independent of revision digits.
+MAX_PUT_BYTES = MAX_BYTES + len('{"revision":' + str(MAX_REVISION) + ',"state":}')
+INSTANCE_HEADER = "X-Studio-Instance"
 TABS = ("lecture", "concepts", "visualizer", "assignment", "quiz", "review")
 
 
@@ -70,8 +75,34 @@ def legacy_entries(entries):
     return canonical, conflicts
 
 
+def safe_numbers(value):
+    # Include opaque extensions. A browser must never round them on its next save.
+    if type(value) in (int, float):
+        return abs(value) <= 2**53 - 1
+    if isinstance(value, list):
+        return all(map(safe_numbers, value))
+    if isinstance(value, dict):
+        return all(map(safe_numbers, value.values()))
+    return True
+
+
+def read_only_reason(state):
+    if isinstance(state, dict) and state.get("course", catalog.course["course"]) != catalog.course["course"]:
+        return "course"
+    if not safe_numbers(state):
+        return "number"
+
+
+def check_state_size(state):
+    payload = json.dumps(state, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    if len(payload.encode("utf-8")) > MAX_BYTES:
+        raise OverflowError
+
+
 def valid_state(state, *, legacy=False):
     if not isinstance(state, dict) or not tutor.valid_lesson(state.get("lesson")):
+        return False
+    if not legacy and read_only_reason(state):
         return False
     if state.get("tab") not in TABS or state.get("language") not in ("stack", "split", "en", "zh"):
         return False
@@ -116,6 +147,10 @@ class DuplicateKey(ValueError):
     pass
 
 
+class UnsafeNumber(ValueError):
+    pass
+
+
 def unique_fields(pairs):
     obj = dict(pairs)
     if len(obj) != len(pairs):
@@ -126,7 +161,10 @@ def unique_fields(pairs):
 def preview_import(raw):
     # Read the original bytes so duplicate JSON keys are still detectable.
     state = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique_fields)
-    if not isinstance(state, dict) or state.get("course", catalog.course["course"]) != catalog.course["course"]:
+    reason = read_only_reason(state)
+    if reason == "number":
+        raise UnsafeNumber
+    if not isinstance(state, dict) or reason:
         raise ValueError
     result = journal_view(state)
     if result.get("conflictingKeys"):
@@ -136,11 +174,7 @@ def preview_import(raw):
     clean = result["state"]
     if not valid_state(clean):
         raise ValueError
-    # Reject non-finite values, unpaired surrogates and oversized save payloads.
-    payload = json.dumps({"revision": 2**63-1, "state": clean}, ensure_ascii=False,
-                         separators=(",", ":"), allow_nan=False).encode("utf-8")
-    if len(payload) > MAX_BYTES:
-        raise OverflowError
+    check_state_size(clean)
     return result
 
 
@@ -158,6 +192,10 @@ class Journal:
         with closing(sqlite3.connect(self.path)) as db:
             version, raw = db.execute("SELECT revision, data FROM journal WHERE id=1").fetchone()
         state = json.loads(raw)
+        reason = read_only_reason(state)
+        if reason:
+            # Keep the original JSON as text, before the browser parses any numbers.
+            return {"revision": version, "readOnly": reason, "original": raw}
         return {"revision": version, **journal_view(state)}
 
     def save(self, revision, state):
@@ -169,6 +207,8 @@ class Journal:
                 return False
             previous = json.loads(row[0])
             if previous is not None:
+                if read_only_reason(previous):
+                    return False
                 if not isinstance(previous, dict) or not isinstance(previous.get("entries"), dict):
                     raise ValueError("Invalid saved entries")
                 _, conflicts = legacy_entries(previous["entries"])
@@ -182,11 +222,13 @@ class Journal:
 
 
 class StudioHandler(BaseHTTPRequestHandler):
-    def reply(self, status, data, mime="application/json"):
+    def reply(self, status, data, mime="application/json", *, instance=None):
         body = data if isinstance(data, bytes) else json.dumps(data).encode()
         self.send_response(status)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(body)))
+        if instance is not None:
+            self.send_header(INSTANCE_HEADER, instance)
         self.send_header("Cache-Control", "no-store" if mime == "application/json" else "no-cache")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
@@ -208,9 +250,9 @@ class StudioHandler(BaseHTTPRequestHandler):
         if path == "/api/journal":
             try:
                 result = self.server.journal.read()
-            except (sqlite3.Error, ValueError):
+            except (sqlite3.Error, ValueError, RecursionError):
                 return self.reply(500, "Unable to read journal")
-            return self.reply(200, result)
+            return self.reply(200, result, instance=self.server.instance)
         if path == "/api/tutor/status":
             return self.reply(200, {"available": bool(tutor.codex.executable())})
         if path == "/api/tutor":
@@ -240,6 +282,8 @@ class StudioHandler(BaseHTTPRequestHandler):
                 preview = preview_import(self.rfile.read(size))
             except DuplicateKey:
                 return self.reply(400, "duplicate")
+            except UnsafeNumber:
+                return self.reply(400, "number")
             except OverflowError:
                 return self.reply(413, "size")
             except (ValueError, TypeError, RecursionError):
@@ -292,14 +336,19 @@ class StudioHandler(BaseHTTPRequestHandler):
             return self.reply(415, "Expected JSON")
         try:
             size = int(self.headers.get("Content-Length", 0))
-            if not 0 < size <= MAX_BYTES:
+            if not 0 < size <= MAX_PUT_BYTES:
                 return self.reply(413, "Invalid size")
-            request = json.loads(self.rfile.read(size))
+            request = json.loads(self.rfile.read(size), object_pairs_hook=unique_fields)
             revision, state = request["revision"], request["state"]
-            if type(revision) is not int or not 0 <= revision < 2**63-1 or not valid_state(state):
+            if type(revision) is not int or not 0 <= revision < MAX_REVISION or not valid_state(state):
                 raise ValueError
+            check_state_size(state)
+            if self.headers.get(INSTANCE_HEADER) != self.server.instance:
+                return self.reply(409, "Studio restarted")
             if not self.server.journal.save(revision, state):
                 return self.reply(409, "Journal changed in another window")
+        except OverflowError:
+            return self.reply(413, "Invalid size")
         except (ValueError, KeyError, TypeError, RecursionError):
             return self.reply(400, "Invalid journal request")
         except sqlite3.Error:
@@ -336,6 +385,9 @@ def running_studio(port, db_path):
 def create_server(port, db_path):
     server = ThreadingHTTPServer(("127.0.0.1", port), StudioHandler)
     try:
+        # Unlike the launcher's stable path identity, this expires even after
+        # restoring a copy of the same database at the same revision.
+        server.instance = secrets.token_hex(16)
         server.journal = Journal(db_path)
         server.tutor = tutor.Tutor(tutor_path(db_path))
     except Exception:

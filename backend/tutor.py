@@ -63,6 +63,15 @@ def prompt(data):
     return guide, text
 
 
+def check_previous(db, data):
+    last = db.execute("SELECT lesson, request FROM turns WHERE session=? ORDER BY id DESC LIMIT 1",
+                      (data["session"],)).fetchone()
+    if ((last and last["lesson"] != data["lesson"])
+            or (last["request"] if last else None) != data["previous"]
+            or db.execute("SELECT 1 FROM turns WHERE request=?", (data["request"],)).fetchone()):
+        raise codex.TutorError("stale")
+
+
 class Tutor:
     def __init__(self, path):
         self.path = path
@@ -103,12 +112,7 @@ class Tutor:
             if self.active:
                 raise codex.TutorError("busy")
             with closing(self.connect()) as db:
-                last = db.execute("SELECT lesson, request FROM turns WHERE session=? ORDER BY id DESC LIMIT 1",
-                                  (data["session"],)).fetchone()
-                if ((last and last["lesson"] != data["lesson"])
-                        or (last["request"] if last else None) != data["previous"]
-                        or db.execute("SELECT 1 FROM turns WHERE request=?", (data["request"],)).fetchone()):
-                    raise codex.TutorError("stale")
+                check_previous(db, data)
             stop = threading.Event()
             self.active = (data["request"], stop)
             return stop
@@ -141,6 +145,9 @@ class Tutor:
                 if not output.strip():
                     raise codex.TutorError("provider")
                 with closing(self.connect()) as db, db:
+                    # Another instance may have advanced this chat during generation.
+                    db.execute("BEGIN IMMEDIATE")
+                    check_previous(db, data)
                     db.execute("""INSERT INTO turns(lesson,session,request,mode,question,answer)
                         VALUES (:lesson,:session,:request,:mode,:question,:answer)""", {**data, "answer": output})
                 self.active = None

@@ -3,6 +3,7 @@ import json
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -88,6 +89,25 @@ class TutorTests(unittest.TestCase):
         self.answer.side_effect = lambda *_: (s for s in ["retry"])
         self.assertEqual(self.ask()[-1]["type"], "done")
 
+    def test_two_instances_cannot_commit_replies_to_the_same_previous_turn(self):
+        self.ask()
+        first = self.server.tutor
+        second = tutor.Tutor(first.path)
+        a = question(previous="a"*32, request="c"*32)
+        b = question(previous="a"*32, request="d"*32)
+        # Both initial checks pass. Only the first completed reply may commit.
+        stop_a, stop_b = first.begin(a), second.begin(b)
+        events = []
+        def emit(kind, text=""):
+            events.append((kind, text))
+        first.stream(a, tutor.prompt(a), stop_a, emit)
+        self.assertEqual(events[-1], ("done", ""))
+        second.stream(b, tutor.prompt(b), stop_b, emit)
+        self.assertEqual(events[-1], ("error", "stale"))
+        self.assertIsNone(second.active)
+        self.assertEqual([turn["request"] for turn in self.history()["turns"]], ["a"*32, "c"*32])
+        self.assertEqual(self.ask(previous="c"*32, request="d"*32)[-1]["type"], "done")
+
     def test_error_never_saves_partial_and_does_not_lock(self):
         def failing(*_):
             yield "partial"
@@ -152,7 +172,7 @@ class AdapterTests(unittest.TestCase):
         for n in [1, 2, 3]:
             self.assertIn(f"level {n}", tutor.prompt(question(mode="hint", level=n))[0])
 
-    def run_protocol(self, scenario):
+    def run_protocol(self, scenario, *, text="question", stop=None, timeout=3):
         fake = r"""
 import json,sys
 def read(method):
@@ -185,8 +205,14 @@ if scenario in ('pages','late_tools','cycle','unverified'):
           nextCursor='second' if scenario=='cycle' else None)
 else:
     reply(5,data=[{'tools':{'external':{}} if scenario=='tools' else {}}])
+if scenario=='stalled':
+    import time
+    time.sleep(5)
+    sys.exit()
 turn=read('turn/start')
 assert turn['threadId']=='t' and turn['environments']==[]
+if scenario=='long':
+    assert turn['input'][0]['text']=='讲'*32000
 if scenario=='broken':
     import os,time
     os.close(0)
@@ -200,12 +226,43 @@ if scenario=='timeout':
     assert read('turn/interrupt')==dict(threadId='t',turnId='a')
     sys.exit()
 send(method='item/agentMessage/delta',params=dict(threadId='wrong',turnId='a',delta='no'))
+if scenario=='phases':
+    def complete(phase,text):
+        send(method='item/completed',params=dict(threadId='t',turnId='a',
+             item={'type':'agentMessage','phase':phase,'text':text}))
+    complete('commentary','Checking.')
+    complete(None,'')
+    send(method='item/agentMessage/delta',params=dict(threadId='t',turnId='a',delta='Res'))
+    send(method='item/agentMessage/delta',params=dict(threadId='t',turnId='a',delta='ult'))
+    complete('final_answer','Result: 2')
+    send(method='turn/completed',params=dict(threadId='t',turn={'id':'a','status':'completed'}))
+    sys.exit()
 send(method='item/agentMessage/delta',params=dict(threadId='t',turnId='a',delta='yes'))
 send(method='item/completed',params=dict(threadId='t',turnId='a',item={'type':'agentMessage','text':'yes!'}))
 send(method='turn/completed',params=dict(threadId='t',turn={'id':'a','status':'completed'}))
 """
         with patch.object(codex, "command", return_value=[sys.executable, "-c", fake, scenario]):
-            return list(codex.answer("test", "question", threading.Event(), timeout=.55 if scenario in ("timeout", "broken") else 3))
+            return list(codex.answer("test", text, stop or threading.Event(),
+                                     timeout=.55 if scenario in ("timeout", "broken") else timeout))
+
+    def test_message_boundaries_and_completion_suffix(self):
+        self.assertEqual("".join(self.run_protocol("phases")), "Checking.\n\nResult: 2")
+
+    def test_large_prompt_writes_are_complete_and_interruptible(self):
+        text = "讲"*32000
+        self.assertEqual(self.run_protocol("long", text=text), ["yes", "!"])
+        for reason in ("timeout", "cancelled"):
+            with self.subTest(reason=reason):
+                stop = threading.Event()
+                if reason == "cancelled":
+                    timer = threading.Timer(.5, stop.set)
+                    timer.start()
+                    self.addCleanup(timer.cancel)
+                start = time.monotonic()
+                with self.assertRaisesRegex(codex.TutorError, reason):
+                    self.run_protocol("stalled", text=text, stop=stop, timeout=.6 if reason=="timeout" else 10)
+                # Includes the one-second grace period before killing a stuck child.
+                self.assertLess(time.monotonic()-start, 3.5)
 
     def test_stdio_protocol_and_safety(self):
         self.assertEqual(self.run_protocol("ok"), ["yes", "!"])

@@ -88,7 +88,7 @@ export default function Tutor({view,selected,clear,close,scope,item,drafts,repor
   const over = (preview && context.length>32000) || draft.length>4000
   const canSend = history?.available && !pending && !over && draft.trim() && (!enabled.code || code.trim())
   const newChat = t('新建对话','New chat')
-  const closeTitle = t('收起助教','Close tutor')
+  const closeTitle = t('收起助教','Hide tutor')
   const saveTitle = t('存到笔记','Save to notes')
   const languageTitle = t('回答语言','Reply language')
   const modeTitle = t('教学模式','Teaching mode')
@@ -329,7 +329,7 @@ export default function Tutor({view,selected,clear,close,scope,item,drafts,repor
             void ask()
           }}}/>
         <div className="row">
-          <small>{pending?t('切到笔记可继续，关闭助教会停止','Notes keep the reply running. Closing stops it.'):t('只读 · 发送至 Codex 云端','Read-only · Codex cloud')}</small>
+          <small>{pending?t('收起后继续生成，点「停止」可中止','Hiding keeps the reply running. Select Stop to cancel.'):t('只读 · 发送至 Codex 云端','Read-only · Codex cloud')}</small>
           {pending ? <button className="secondary" disabled={stopping} onClick={stop}>
             <Square size={13}/>{t('停止','Stop')}</button> :
             <button className="primary" disabled={!canSend} onClick={ask}>{t('发送','Send')}<ArrowUp/></button>}

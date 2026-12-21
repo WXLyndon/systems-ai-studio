@@ -40,40 +40,53 @@ def failure(error):
 
 
 def exchange(proc, cwd, instructions, text, cancelled, timeout):
+    deadline = time.monotonic() + timeout
+    os.set_blocking(proc.stdin.fileno(), False)
+    pending = bytearray()
+
     def send(method, params, seq=None):
         packet = {"method": method, "params": params}
         if seq is not None:
             packet["id"] = seq
-        proc.stdin.write(json.dumps(packet, ensure_ascii=False).encode() + b"\n")
-        proc.stdin.flush()
+        if not pending:
+            poll.register(proc.stdin, selectors.EVENT_WRITE)
+        pending.extend(json.dumps(packet, ensure_ascii=False).encode() + b"\n")
 
-    send("initialize", {"clientInfo": {"name": "systems_ai_studio", "version": "1.0.0"},
-                        "capabilities": {"experimentalApi": True}}, 1)
-    deadline = time.monotonic() + timeout
     tick = time.monotonic()
     thread = turn = None
     cursors = set()  # check every page before turn/start, fail closed on cycles
     buffer = b""
     message = ""
+    separate = False
     with selectors.DefaultSelector() as poll:
         poll.register(proc.stdout, selectors.EVENT_READ)
+        send("initialize", {"clientInfo": {"name": "systems_ai_studio", "version": "1.0.0"},
+                            "capabilities": {"experimentalApi": True}}, 1)
         while True:
             now = time.monotonic()
-            if cancelled.is_set() or now > deadline:
-                if turn:
-                    with suppress(OSError):  # the child may already have closed stdin
+            if cancelled.is_set() or now >= deadline:
+                if turn and not pending:
+                    with suppress(OSError):  # best effort only, never wait for a stalled child
                         send("turn/interrupt", {"threadId": thread, "turnId": turn}, 7)
+                        os.write(proc.stdin.fileno(), pending)
                 raise TutorError("cancelled" if cancelled.is_set() else "timeout")
             if now - tick > 2:
                 yield None  # also detect browser disconnects during startup or reasoning
                 tick = now
             if b"\n" not in buffer:
-                if not poll.select(.15):
-                    continue
-                chunk = os.read(proc.stdout.fileno(), 65536)
-                if not chunk or len(buffer) > 4 * 1024 * 1024:
-                    raise TutorError("provider")
-                buffer += chunk
+                # Drain stdout even when the child has stopped reading a long prompt.
+                for key, _ in poll.select(min(.15, deadline-now)):
+                    if key.fileobj is proc.stdin:
+                        with suppress(BlockingIOError):
+                            written = os.write(key.fd, pending)
+                            del pending[:written]
+                            if not pending:
+                                poll.unregister(proc.stdin)
+                    else:
+                        chunk = os.read(key.fd, 65536)
+                        if not chunk or len(buffer) > 4 * 1024 * 1024:
+                            raise TutorError("provider")
+                        buffer += chunk
                 continue
             line, buffer = buffer.split(b"\n", 1)
             packet = json.loads(line)
@@ -132,14 +145,22 @@ def exchange(proc, cwd, instructions, text, cancelled, timeout):
                     kind = data["item"]["type"]
                     if kind not in ("userMessage", "agentMessage", "reasoning"):
                         raise TutorError("blocked")
-                elif method == "item/agentMessage/delta":
-                    message += data["delta"]
-                    yield data["delta"]
-                elif method == "item/completed" and data["item"]["type"] == "agentMessage":
-                    final = data["item"]["text"]
-                    if final.startswith(message) and len(final) > len(message):
-                        yield final[len(message):]
-                    message = ""
+                elif method == "item/agentMessage/delta" or (
+                        method == "item/completed" and data["item"]["type"] == "agentMessage"):
+                    # An item may arrive as deltas, just a completion, or both.
+                    # Separate successive messages, never chunks of one message.
+                    if method == "item/completed":
+                        final = data["item"]["text"]
+                        delta = final[len(message):] if final.startswith(message) else ""
+                    else:
+                        delta = data["delta"]
+                    if delta:
+                        yield ("\n\n" if separate else "") + delta
+                        separate = False
+                        message += delta
+                    if method == "item/completed" and message:
+                        separate = True
+                        message = ""
                 elif method == "turn/completed" and data["turn"]["id"] == turn:
                     if data["turn"]["status"] != "completed":
                         raise failure(data["turn"].get("error"))

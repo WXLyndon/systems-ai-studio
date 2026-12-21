@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, CheckCheck, Download, FileJson, FileText, Search, Upload, X } from 'lucide-react'
 import { lessons } from '../content/cs231n/lessons'
 import { completed, type Study, type SaveStatus, type RestoreResult, type Snapshot } from './journal'
-import { readStudy, workshopChanges, writeStudy } from './progress'
+import { lectureChanges, readStudy, workshopChanges, writeStudy } from './progress'
 import { notesFor, notebookMarkdown, noteChanges, searchNotes } from './noteLibrary'
 import { download } from './Notes'
 import './notebookLibrary.css'
@@ -35,7 +35,14 @@ function summary(study:Study) {
 function Comparison({study,candidate,t}:{study:Study;candidate:Candidate;t:Translate}) {
   const current=summary(study), incoming=summary(candidate.state)
   const changes=noteChanges(study,candidate.state)
+  const lectures=lectureChanges(study,candidate.state)
   const workshops=workshopChanges(study,candidate.state)
+  const labels={
+    watched:t('视频','Video'),read:t('阅读','Reading'),lab:t('实验','Lab'),
+    practice:t('作业','Assignment'),reviewed:t('复习','Review'),favorite:t('收藏','Bookmark'),
+  }
+  const answerLoss=(items:number[])=>t('将改写或清除作答','Answers changed or lost')+' · '+items.join(', ')
+  const position=([from,to]:number[])=>t('小节','Section')+' '+from+' → '+to
   return <section className="import-review">
     <strong><FileJson size={16}/>{candidate.name}</strong>
     <table>
@@ -43,15 +50,29 @@ function Comparison({study,candidate,t}:{study:Study;candidate:Candidate;t:Trans
       <tbody>
         {[t('有笔记的讲次','Lectures with notes'),t('笔记总字数','Characters'),t('讲次已完成任务','Completed lecture tasks'),t('上次位置','Last lecture')].map((label,i)=>
           <tr key={label}><th>{label}</th><td>{current[i]}</td><td>{incoming[i]}</td></tr>)}
-        {workshops.map(({key,lesson,title,size,before,after,removed})=>
+        {workshops.map(({key,lesson,title,size,before,after,removed,answers,section})=>
           <tr key={key}>
             <th>L{lesson} · {t(title[1],title[0])}
               {!!removed.length && <div className="loss">{t('将清除完成标记','Completion marks lost')} · {removed.join(', ')}</div>}
+              {!!answers.length && <div className="loss">{answerLoss(answers)}</div>}
+              {section && <div>{position(section)}</div>}
             </th>
             <td>{before}/{size}</td><td className={removed.length?'loss':undefined}>{after}/{size}</td>
           </tr>)}
       </tbody>
     </table>
+    {!!lectures.length && <div className="lecture-changes">
+      <strong>{t('逐讲进度变化','Lecture progress changes')}</strong>
+      {lectures.map(({id,flags,answer,newQuiz,answers,removed,section})=>
+        <p key={id}><b>L{id}</b>
+          {!!flags.length && <span className="loss">{t('将清除标记','Marks lost')} · {flags.map(f=>labels[f]).join(', ')}</span>}
+          {answer && <span className="loss">{t('单题答案将改写或清除','Single answer changed or lost')}</span>}
+          {newQuiz && <span className="loss">{t('自测将改为整章计分','Grading switches to the chapter quiz')}</span>}
+          {!!answers.length && <span className="loss">{answerLoss(answers)}</span>}
+          {!!removed.length && <span className="loss">{t('将清除已掌握卡片','Mastered cards lost')} · {removed.join(', ')}</span>}
+          {section && <span>{position(section)}</span>}
+        </p>)}
+    </div>}
     <p>{t('笔记变化','Note changes')} · {t('新增','Added')} {changes.added.length} · {t('修改','Changed')} {changes.changed.length} · {t('移除','Removed')} {changes.removed.length}</p>
     {!!changes.changed.length && <p>{t('将改写','Changed')} · {changes.changed.join(', ')}</p>}
     {!!changes.removed.length && <p className="loss">{t('将移除','Removed')} · {changes.removed.join(', ')}</p>}
@@ -108,6 +129,9 @@ export default function NotebookLibrary({study,status,original,generating,close,
       if (response.status===404) return setError(t('请重启新版本机服务以使用导入。','Restart the updated local server to enable import.'))
       if (response.status===413) return setError(tooLarge)
       const data=await response.json()
+      if (!response.ok && data==='number') return setError(t(
+        '备份中的数字超出浏览器安全范围。请保留原件并核对大整数编号。未写入。',
+        'A number is outside the safe range. Keep the original and check large IDs. No changes made.'))
       if (!response.ok) return setError(data==='duplicate'
         ?t('文件有重复字段或讲次编号冲突，请核对原件。未写入。','Duplicate fields or conflicting lecture numbers. No changes made.')
         :t('文件无效，请选择 CS231n 学习记录 JSON。','Invalid file. Choose a CS231n study JSON file.'))
@@ -133,7 +157,7 @@ export default function NotebookLibrary({study,status,original,generating,close,
       setConfirmed(false)
       setError({
         busy:t('请等待本窗口保存完成。','Wait for pending saves.'),
-        conflict:t('另一窗口已更新记录。已停止导入，请刷新后重新核对。','Another window saved changes. Import stopped. Reload and compare again.'),
+        conflict:t('服务已重启或记录已更新。已停止导入，请刷新后重新核对。','The service restarted or the journal changed. Import stopped. Reload and compare again.'),
         invalid:t('服务端拒绝了该记录。未覆盖原数据。','The server rejected the record. No changes made.'),
         unverified:t('未能确认写入结果。请保留备份，刷新后核对，勿重复提交。','Could not verify the write. Keep your backup and reload before retrying.'),
       }[result])

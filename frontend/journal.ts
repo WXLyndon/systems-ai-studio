@@ -24,6 +24,7 @@ export interface Study {
   entries: Record<number, Entry>
 }
 export interface Snapshot {
+  instance: string
   revision: number
   state: Study
   recoveredLesson?: number
@@ -45,10 +46,25 @@ export function completed(entry: Entry, lesson: Lesson) {
   return [!!entry.watched, !!entry.read, !!entry.lab, !!entry.practice, passed, !!entry.reviewed]
 }
 
+const instanceHeader = 'X-Studio-Instance'
+export class JournalRecovery extends Error {
+  original?: string
+}
+
 export async function loadJournal(): Promise<Snapshot> {
   const response = await fetch('/api/journal', { cache: 'no-store' })
   if (!response.ok) throw new Error('Cannot open journal')
+  const instance = response.headers.get(instanceHeader)
+  if (!instance) throw new JournalRecovery('请先重启更新后的本地服务，再刷新页面。')
   const record = await response.json()
+  if (record.readOnly) {
+    const error = new JournalRecovery(record.readOnly==='course'
+      ? '学习记录的课程标识与 CS231n 不符，已禁止写入。请导出原始记录核对。'
+      : '学习记录含有浏览器无法安全处理的数字，已禁止写入。请导出原始记录核对。')
+    error.original = record.original
+    throw error
+  }
+  record.instance = instance
   record.state = record.state===null ? initial : readStudy(record.state)
   if (!lessons.some(l => l.id === record.state.lesson)) {
     if (!Number.isInteger(record.state.lesson)) throw new Error('Invalid lecture')
@@ -62,6 +78,7 @@ export function useJournal(start: Snapshot) {
   const [study, setStudy] = useState(start.state)
   const [status, setStatus] = useState<SaveStatus>('saved')
   const [queue] = useState(() => {
+    const headers = { 'Content-Type': 'application/json', [instanceHeader]: start.instance }
     let revision = start.revision
     let writing = false
     let pending: Study | undefined
@@ -78,7 +95,7 @@ export function useJournal(start: Snapshot) {
       try {
         const body = JSON.stringify({ revision, state: writeStudy(next) })
         const result = await fetch('/api/journal', {
-          method: 'PUT', headers: { 'Content-Type': 'application/json' },
+          method: 'PUT', headers,
           // Keep short saves alive on a quick reload, below the browser's 64 KiB budget.
           body, keepalive: new Blob([body]).size < 60 * 1024,
         })
@@ -114,13 +131,14 @@ export function useJournal(start: Snapshot) {
       }
       try {
         const result=await fetch('/api/journal',{
-          method:'PUT',headers:{'Content-Type':'application/json'},body,
+          method:'PUT',headers,body,
         })
         if (result.status===409) return stop('conflict')
         if (result.status===400 || result.status===413) return 'invalid'
         if (!result.ok) return stop('unverified')
         const saved=await loadJournal()
-        if (saved.revision!==revision+1 || JSON.stringify(writeStudy(saved.state))!==JSON.stringify(state))
+        if (saved.instance!==start.instance || saved.revision!==revision+1 ||
+            JSON.stringify(writeStudy(saved.state))!==JSON.stringify(state))
           return stop('unverified')
         revision=saved.revision
         setStudy(saved.state)

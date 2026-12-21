@@ -57,6 +57,9 @@
 .import-review :is(td,th:not(:first-child)) { white-space:nowrap; padding-left:8px }
 .import-review thead th { color:var(--muted) }
 .import-review td:last-child,.import-success { color:var(--mint) }
+.lecture-changes { margin-bottom:10px }
+.lecture-changes p { display:grid; grid-template-columns:auto 1fr; column-gap:10px; margin-top:5px }
+.lecture-changes span { grid-column:2 }
 .restore-body .loss,.import-review td.loss { color:#ffae8c }
 .import-confirm { display:flex; align-items:baseline; gap:7px }
 .import-confirm input { accent-color:var(--sun) }

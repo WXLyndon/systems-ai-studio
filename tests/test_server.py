@@ -35,6 +35,17 @@ class JournalTests(unittest.TestCase):
         self.addCleanup(self.server.server_close)
         self.addCleanup(worker.join)
         self.addCleanup(self.server.shutdown)
+        self.instance = self.server.instance
+
+    def read_instance(self):
+        with closing(http.client.HTTPConnection(*self.server.server_address, timeout=3)) as conn:
+            conn.request("GET", "/api/journal")
+            response = conn.getresponse()
+            self.assertEqual(response.status, 200)
+            response.read()
+            instance = response.getheader("X-Studio-Instance")
+            self.assertTrue(instance)
+            return instance
 
     def request(self, url="/api/journal", payload=None, headers=None):
         connection = http.client.HTTPConnection(*self.server.server_address, timeout=3)
@@ -45,9 +56,10 @@ class JournalTests(unittest.TestCase):
         body = response.read()
         return response.status, json.loads(body) if response.getheader("Content-Type") == "application/json" else body
 
-    def put(self, data, revision=0):
-        payload = json.dumps({"revision": revision, "state": data})
-        return self.request(payload=payload, headers={"Content-Type": "application/json"})
+    def put(self, data, revision=0, *, instance=None):
+        payload = json.dumps({"revision": revision, "state": data}, ensure_ascii=False, separators=(",", ":"))
+        return self.request(payload=payload.encode(), headers={"Content-Type": "application/json",
+                            "X-Studio-Instance": instance or self.instance})
 
     def preview(self, data, origin=True, mime="application/json"):
         connection = http.client.HTTPConnection(*self.server.server_address, timeout=3)
@@ -115,6 +127,67 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(self.put(first)[0], 200)
         self.assertEqual(self.put(study("stale note"))[0], 409)
         self.assertEqual(self.request()[1]["state"], first)
+
+    def test_instance_is_required_and_expires_even_at_same_path_and_revision(self):
+        self.assertEqual(self.read_instance(), self.instance)
+        self.assertEqual(self.put(study("keep"))[0], 200)
+        payload = json.dumps({"revision": 1, "state": study("old client")})
+        self.assertEqual(self.request(payload=payload, headers={"Content-Type":"application/json"})[0], 409)
+        for path in (self.path, self.path.with_name("other.sqlite")):
+            with create_server(0, path) as other:
+                if path != self.path:
+                    self.assertTrue(other.journal.save(0, study("other")))
+                self.assertEqual(other.journal.read()["revision"], 1)
+                self.assertNotEqual(other.instance, self.instance)
+                self.assertEqual(self.put(study("stale"), 1, instance=other.instance)[0], 409)
+        self.assertEqual(self.request()[1], {"revision": 1, "state": study("keep")})
+
+    def test_course_and_numeric_boundaries_are_shared_by_preview_and_save(self):
+        safe = {**study(), "course": catalog.course["course"]}
+        safe["entries"]["2"]["chapters"] = {"old": [2**53-1, -(2**53-1), 0.25]}
+        self.assertEqual(self.put(self.preview(safe)[1]["state"])[0], 200)
+        for bad in [{**study(), "course": course} for course in (None, "", "other")] + [
+            {**study(), "entries": {"2": {"chapters": {"ids": [n]}}}}
+            for n in (2**53, -(2**53+1), 1e30, float("inf"), float("nan"))
+        ]:
+            self.assertEqual(self.preview(bad), (400, "invalid" if "course" in bad else "number"))
+            self.assertEqual(self.put(bad, 1)[0], 400)
+        self.assertEqual(self.request()[1], {"revision": 1, "state": safe})
+
+    def test_incompatible_old_records_offer_original_text_and_block_overwrites(self):
+        for reason, record in [("course", {**study(), "course": "other"}),
+                               ("number", {**study(), "entries": {"02": {"chapters": [2**53+1]}}})]:
+            raw = json.dumps(record, indent=2)
+            with closing(sqlite3.connect(self.path)) as db, db:
+                db.execute("UPDATE journal SET data=? WHERE id=1", (raw,))
+            self.assertEqual(self.request(), (200, {"revision": 0, "readOnly": reason, "original": raw}))
+            self.assertEqual(self.put(study())[0], 409)
+            self.assertEqual(self.request()[1]["original"], raw)
+
+    def test_backup_limit_is_independent_of_revision_envelope(self):
+        def encode(data):
+            return json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode()
+
+        room = MAX_BYTES - len(encode(study("笔记")))
+        for revision, margin in [(0, 23), (9, 0), (10, 0)]:
+            with closing(sqlite3.connect(self.path)) as db, db:
+                db.execute("UPDATE journal SET revision=?", (revision,))
+            data = study("笔记" + "x"*(room-margin))
+            self.assertEqual(len(encode(data)), MAX_BYTES-margin)
+            self.assertEqual(self.put(data, revision)[0], 200)
+            backup = encode(self.request()[1]["state"])
+            self.assertEqual(self.preview(backup), (200, {"state": data, "normalized": False}))
+        oversized = study("笔记" + "x"*(room+1))
+        self.assertEqual(self.put(oversized, 11)[0], 413)
+        # The server rejects oversized uploads before reading any body. Do not
+        # race the connection close by sending two megabytes after the headers.
+        with closing(http.client.HTTPConnection(*self.server.server_address, timeout=3)) as conn:
+            conn.request("POST", "/api/journal/preview", headers={
+                "Origin": f"http://127.0.0.1:{self.server.server_port}",
+                "Content-Type": "application/json", "Content-Length": str(len(encode(oversized))),
+            })
+            self.assertEqual(conn.getresponse().status, 413)
+        self.assertEqual(self.request()[1]["revision"], 11)
 
     def test_catalog_limits_agree_for_journal_and_tutor(self):
         for lesson in catalog.LESSONS:
@@ -390,7 +463,7 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(self.request(payload="bad", headers={"Content-Type":"application/json"})[0], 400)
         self.assertEqual(self.request(payload="{}", headers={"Content-Type":"text/plain"})[0], 415)
         self.assertEqual(self.request(payload="{}", headers={
-            "Content-Type":"application/json", "Content-Length":str(MAX_BYTES+1)})[0], 413)
+            "Content-Type":"application/json", "Content-Length":str(server.MAX_PUT_BYTES+1)})[0], 413)
         self.assertEqual(self.request()[1]["revision"], 0)
 
     def test_server_boundaries(self):
