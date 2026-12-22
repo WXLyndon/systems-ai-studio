@@ -35,10 +35,12 @@ class TutorTests(unittest.TestCase):
         self.answer = mock.start()
         self.addCleanup(mock.stop)
 
-    def request(self, route, data=None, origin=None, mime="application/json"):
+    def request(self, route, data=None, origin=None, mime="application/json", *, instance=None):
         conn = http.client.HTTPConnection(*self.server.server_address, timeout=4)
         self.addCleanup(conn.close)
         headers = {"Content-Type": mime, "Origin": self.origin if origin is None else origin}
+        if instance != "":
+            headers["X-Studio-Instance"] = self.server.instance if instance is None else instance
         conn.request("GET" if data is None else "POST", "/api/tutor"+route,
                      None if data is None else json.dumps(data), headers)
         return conn.getresponse()
@@ -50,6 +52,20 @@ class TutorTests(unittest.TestCase):
 
     def history(self, lesson=3, session=""):
         return json.load(self.request(f"?lesson={lesson}&session={session}"))
+
+    def test_tutor_rejects_missing_and_stale_instances_before_accessing_chats(self):
+        with create_server(0, self.db.with_name("another.sqlite")) as other:
+            for instance in ("", other.instance):
+                for route, body in [("/status", None), ("?lesson=3", None), ("/ask", question(context="讲"*32000))]:
+                    with self.subTest(route=route, missing=not instance):
+                        response = self.request(route, body, instance=instance)
+                        self.assertEqual(response.status, 409)
+                        self.assertEqual(json.load(response), "instance")
+        self.answer.assert_not_called()
+        self.assertFalse(self.server.tutor.path.exists())
+        self.assertEqual(self.request("/status").status, 200)
+        self.assertEqual(self.ask()[-1]["type"], "done")
+        self.assertEqual(self.history()["turns"][0]["answer"], "2w")
 
     def test_sessions_are_local_complete_and_lecture_scoped(self):
         events = self.ask()
@@ -82,6 +98,10 @@ class TutorTests(unittest.TestCase):
         self.assertEqual(json.loads(response.readline())["type"], "start")
         self.assertEqual(json.loads(response.readline())["text"], "片段")
         self.assertEqual(self.request("/ask", question(request="c"*32)).status, 409)
+        for instance in ("", "old-window"):
+            denied = self.request("/cancel", {"request": "a"*32}, instance=instance)
+            self.assertEqual(denied.status, 409)
+            self.assertEqual(json.load(denied), "instance")
         self.assertFalse(json.load(self.request("/cancel", {"request": "c"*32}))["cancelled"])
         self.assertTrue(json.load(self.request("/cancel", {"request": "a"*32}))["cancelled"])
         self.assertEqual(json.loads(response.read()), {"type": "error", "text": "cancelled"})

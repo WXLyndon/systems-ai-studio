@@ -25,6 +25,7 @@ type Candidate = {
   recoveredLesson?:number
 }
 type Translate=(zh:string,en:string)=>string
+const maxJournalBytes=2*1024*1024
 
 function summary(study:Study) {
   const notes=notesFor(study,lessons)
@@ -50,11 +51,13 @@ function Comparison({study,candidate,t}:{study:Study;candidate:Candidate;t:Trans
       <tbody>
         {[t('有笔记的讲次','Lectures with notes'),t('笔记总字数','Characters'),t('讲次已完成任务','Completed lecture tasks'),t('上次位置','Last lecture')].map((label,i)=>
           <tr key={label}><th>{label}</th><td>{current[i]}</td><td>{incoming[i]}</td></tr>)}
-        {workshops.map(({key,lesson,title,size,before,after,removed,answers,section})=>
+        {workshops.map(({key,lesson,title,size,before,after,removed,answers,section,open})=>
           <tr key={key}>
             <th>L{lesson} · {t(title[1],title[0])}
               {!!removed.length && <div className="loss">{t('将清除完成标记','Completion marks lost')} · {removed.join(', ')}</div>}
               {!!answers.length && <div className="loss">{answerLoss(answers)}</div>}
+              {open!==undefined && <div>{open?t('主讲作业 → 专项','Assignment → Workshop')
+                :t('专项 → 主讲作业','Workshop → Assignment')}</div>}
               {section && <div>{position(section)}</div>}
             </th>
             <td>{before}/{size}</td><td className={removed.length?'loss':undefined}>{after}/{size}</td>
@@ -63,11 +66,13 @@ function Comparison({study,candidate,t}:{study:Study;candidate:Candidate;t:Trans
     </table>
     {!!lectures.length && <div className="lecture-changes">
       <strong>{t('逐讲进度变化','Lecture progress changes')}</strong>
-      {lectures.map(({id,flags,answer,newQuiz,answers,removed,section})=>
+      {lectures.map(({id,flags,answer,quizMode,answers,removed,section})=>
         <p key={id}><b>L{id}</b>
           {!!flags.length && <span className="loss">{t('将清除标记','Marks lost')} · {flags.map(f=>labels[f]).join(', ')}</span>}
           {answer && <span className="loss">{t('单题答案将改写或清除','Single answer changed or lost')}</span>}
-          {newQuiz && <span className="loss">{t('自测将改为整章计分','Grading switches to the chapter quiz')}</span>}
+          {quizMode && <span className="loss">{quizMode==='chapter'
+            ?t('自测将改为整章计分','Grading switches to the chapter quiz')
+            :t('自测将改为单题计分','Grading switches to the single question')}</span>}
           {!!answers.length && <span className="loss">{answerLoss(answers)}</span>}
           {!!removed.length && <span className="loss">{t('将清除已掌握卡片','Mastered cards lost')} · {removed.join(', ')}</span>}
           {section && <span>{position(section)}</span>}
@@ -121,7 +126,7 @@ export default function NotebookLibrary({study,status,original,generating,close,
     setBackedUp(false)
     setError('')
     const tooLarge=t('文件过大，学习记录上限为 2 MiB。','The journal size limit is 2 MiB.')
-    if (input.size>2*1024*1024) return setError(tooLarge)
+    if (input.size>maxJournalBytes) return setError(tooLarge)
     setChecking(true)
     try {
       // The local server checks the raw bytes before any JSON keys can collapse.
@@ -135,7 +140,11 @@ export default function NotebookLibrary({study,status,original,generating,close,
       if (!response.ok) return setError(data==='duplicate'
         ?t('文件有重复字段或讲次编号冲突，请核对原件。未写入。','Duplicate fields or conflicting lecture numbers. No changes made.')
         :t('文件无效，请选择 CS231n 学习记录 JSON。','Invalid file. Choose a CS231n study JSON file.'))
-      setCandidate({name:input.name,base:study,state:readStudy(data.state),
+      // Check the exact UTF-8 state that restore will submit. Normalizing a
+      // backup (notably exponent notation) can change its byte length.
+      const state=readStudy(data.state)
+      if (new Blob([JSON.stringify(writeStudy(state))]).size>maxJournalBytes) return setError(tooLarge)
+      setCandidate({name:input.name,base:study,state,
         normalized:data.normalized,recoveredLesson:data.recoveredLesson})
     } catch {
       setError(t('无法校验文件，请检查本机服务。未写入。','Could not validate the file. Check the local service. No changes made.'))

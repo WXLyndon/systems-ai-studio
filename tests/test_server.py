@@ -189,6 +189,36 @@ class JournalTests(unittest.TestCase):
             self.assertEqual(conn.getresponse().status, 413)
         self.assertEqual(self.request()[1]["revision"], 11)
 
+    def test_browser_float_sizes_match_for_backup_preview_and_save(self):
+        def backup(numbers, margin):
+            # These literals are the original UTF-8 bytes, before Python formats floats.
+            raw = ('{"lesson":2,"tab":"concepts","language":"zh","entries":{"2":'
+                   '{"chapters":{"weights":[' + numbers + ']},"note":"笔记"}}}').encode()
+            return raw.replace("笔记".encode(), "笔记".encode() + b"x"*(MAX_BYTES-margin-len(raw)))
+
+        def put_bytes(raw, revision):
+            payload = b'{"revision":' + str(revision).encode() + b',"state":' + raw + b'}'
+            return self.request(payload=payload, headers={"Content-Type":"application/json",
+                                "X-Studio-Instance":self.instance})[0]
+
+        # Python writes 1e-07. A browser can save these weights even at the exact limit.
+        compact = backup(",".join(["1e-7"]*32), 23)
+        self.assertEqual(self.preview(compact)[0], 200)
+        self.assertEqual(put_bytes(compact, 0), 200)
+        self.assertEqual(put_bytes(compact.replace(b'"zh"', b'"en"'), 1), 200)
+        exact = backup(",".join(["-1e-7","1e-8","5e-324","0.000001","-0.000012345"]*10), 0)
+        self.assertEqual(self.preview(exact)[0], 200)
+        self.assertEqual(put_bytes(exact, 2), 200)
+        self.assertEqual(put_bytes(exact.replace(b'xx"', b'xxx"'), 3), 413)
+        # A short input can grow when JSON.stringify expands 1e-6 to 0.000001.
+        self.assertEqual(self.preview(backup(",".join(["1e-6"]*20), 45)), (413, "size"))
+        # Dropping .0, the sign of zero, or the optional course marker can offset that growth.
+        self.assertEqual(self.preview(backup("-0.0,1.0,1e-6", 0))[0], 200)
+        course = b'"course":"cs231n",'
+        with_course = b'{' + course + backup("1e-6", len(course))[1:]
+        self.assertEqual(self.preview(with_course)[0], 200)
+        self.assertEqual(self.request()[1]["revision"], 3)
+
     def test_catalog_limits_agree_for_journal_and_tutor(self):
         for lesson in catalog.LESSONS:
             self.assertTrue(tutor.valid_lesson(lesson))

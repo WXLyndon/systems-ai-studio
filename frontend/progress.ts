@@ -58,19 +58,24 @@ export function lectureChanges(current:Study,incoming:Study) {
     const answer=before.answer!==undefined && before.answer!==after.answer
     const key=mainKey(Number(id))
     const left=key && before.chapters?.[key], right=key && after.chapters?.[key]
-    // Even {} switches grading away from a preserved single-question result.
-    const newQuiz=before.answer!==undefined && !left?.answers && !!right?.answers
+    // A chapter can retain its old single answer. Even an empty answers map
+    // enables chapter grading, while removing it can reactivate the old result.
+    const wasSingle=before.answer!==undefined && !left?.answers
+    const isSingle=after.answer!==undefined && !right?.answers
+    const quizMode=key && wasSingle!==isSingle ? (isSingle?'single':'chapter') : undefined
     const changes=chapterChanges(left,right)
-    if (!flags.length && !answer && !newQuiz && !changes.answers.length && !changes.removed.length && !changes.section) return []
-    return [{id,flags,answer,newQuiz,...changes}]
+    if (!flags.length && !answer && !quizMode && !changes.answers.length && !changes.removed.length && !changes.section) return []
+    return [{id,flags,answer,quizMode,...changes}]
   })
 }
 
 export function workshopChanges(current:Study,incoming:Study) {
-  return Array.from(practices.values(),({key,lesson,size,title})=>{
+  return Array.from(practices.values(),({key,lesson,size,title,open})=>{
     const before=current.entries[lesson]?.chapters?.[key]
     const after=incoming.entries[lesson]?.chapters?.[key]
+    const wasOpen=!!current.entries[lesson]?.[open], isOpen=!!incoming.entries[lesson]?.[open]
     return {key,lesson,size,title,before:before?.known?.length??0,after:after?.known?.length??0,
+      open:wasOpen===isOpen?undefined:isOpen,
       ...chapterChanges(before,after)}
   })
 }

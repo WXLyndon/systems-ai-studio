@@ -70,8 +70,8 @@ export async function check(response:Response) {
   return response
 }
 
-export function post(action:'ask'|'cancel', data:object, signal?:AbortSignal) {
-  return fetch('/api/tutor/'+action,{method:'POST',headers:{'Content-Type':'application/json'},
+export function post(action:'ask'|'cancel', data:object, headers:Record<string,string>, signal?:AbortSignal) {
+  return fetch('/api/tutor/'+action,{method:'POST',headers:{'Content-Type':'application/json',...headers},
     body:JSON.stringify(data),signal,keepalive:action==='cancel'}).then(check)
 }
 

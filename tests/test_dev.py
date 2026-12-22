@@ -31,7 +31,12 @@ class DevelopmentTests(unittest.TestCase):
             port = int(env["STUDIO_DEV_API_PORT"])
             self.assertTrue(server.running_studio(port, db))
             with closing(http.client.HTTPConnection("127.0.0.1", port, timeout=3)) as conn:
-                conn.request("GET", "/api/tutor?lesson=2")
+                conn.request("GET", "/api/journal")
+                response = conn.getresponse()
+                instance = response.getheader("X-Studio-Instance")
+                response.read()
+                self.assertTrue(instance)
+                conn.request("GET", "/api/tutor?lesson=2", headers={"X-Studio-Instance": instance})
                 self.assertEqual(json.loads(conn.getresponse().read())["sessions"], [])
             return CompletedProcess(cmd, 1)
 

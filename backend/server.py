@@ -11,6 +11,7 @@ import sqlite3
 import unicodedata
 import webbrowser
 from contextlib import closing
+from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -93,9 +94,29 @@ def read_only_reason(state):
         return "number"
 
 
+def browser_number_delta(value):
+    """Byte difference from JSON.stringify for finite, safe-range JSON numbers."""
+    if isinstance(value, dict):
+        return sum(map(browser_number_delta, value.values()))
+    if isinstance(value, list):
+        return sum(map(browser_number_delta, value))
+    if type(value) is not float:
+        return 0
+    # Both encoders use shortest round-trip digits. JavaScript drops .0 and
+    # negative zero, spells 1e-06 as 0.000001, and spells 1e-07 as 1e-7.
+    text = repr(value)
+    if value.is_integer():
+        browser = str(int(value))
+    elif "e" in text and abs(value) >= 1e-6:
+        browser = format(Decimal(text), "f")
+    else:
+        browser = text.replace("e-0", "e-")
+    return len(browser) - len(text)
+
+
 def check_state_size(state):
     payload = json.dumps(state, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-    if len(payload.encode("utf-8")) > MAX_BYTES:
+    if len(payload.encode("utf-8")) + browser_number_delta(state) > MAX_BYTES:
         raise OverflowError
 
 
@@ -174,7 +195,8 @@ def preview_import(raw):
     clean = result["state"]
     if not valid_state(clean):
         raise ValueError
-    check_state_size(clean)
+    # writeStudy removes the optional course marker after verifying it.
+    check_state_size({key: value for key, value in clean.items() if key != "course"})
     return result
 
 
@@ -241,6 +263,9 @@ class StudioHandler(BaseHTTPRequestHandler):
         host = self.headers.get("Host")
         return host in hosts and self.headers.get("Origin", f"http://{host}") == f"http://{host}"
 
+    def same_instance(self):
+        return self.headers.get(INSTANCE_HEADER) == self.server.instance
+
     def do_GET(self):
         if not self.allowed():
             return self.reply(403, "Invalid host or origin")
@@ -253,6 +278,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             except (sqlite3.Error, ValueError, RecursionError):
                 return self.reply(500, "Unable to read journal")
             return self.reply(200, result, instance=self.server.instance)
+        if path in ("/api/tutor", "/api/tutor/status") and not self.same_instance():
+            return self.reply(409, "instance")
         if path == "/api/tutor/status":
             return self.reply(200, {"available": bool(tutor.codex.executable())})
         if path == "/api/tutor":
@@ -298,7 +325,12 @@ class StudioHandler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length", 0))
             if not 0 < size <= 256 * 1024:
                 return self.reply(413, "length")
-            data = json.loads(self.rfile.read(size))
+            # Consume a bounded upload before replying so even a long stale
+            # question receives the conflict response instead of a reset.
+            raw = self.rfile.read(size)
+            if not self.same_instance():
+                return self.reply(409, "instance")
+            data = json.loads(raw)
             if self.path == "/api/tutor/cancel":
                 if not tutor.valid_id(data["request"]):
                     raise ValueError
@@ -343,7 +375,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             if type(revision) is not int or not 0 <= revision < MAX_REVISION or not valid_state(state):
                 raise ValueError
             check_state_size(state)
-            if self.headers.get(INSTANCE_HEADER) != self.server.instance:
+            if not self.same_instance():
                 return self.reply(409, "Studio restarted")
             if not self.server.journal.save(revision, state):
                 return self.reply(409, "Journal changed in another window")

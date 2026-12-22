@@ -5,8 +5,14 @@ import assert from 'node:assert/strict'
 export async function checkTutorPanel(page, url) {
   const cancelled=[]
   const asks=[]
+  const instances=[]
+  let restarted=false
   await page.route('**/api/**',async route=>{
     const req=route.request()
+    if (new URL(req.url()).pathname.startsWith('/api/tutor')) {
+      instances.push(req.headers()['x-studio-instance'])
+      if (restarted) return route.fulfill({status:409,json:'instance'})
+    }
     switch (new URL(req.url()).pathname) {
       case '/api/journal':
         return route.fulfill({headers:{'X-Studio-Instance':'test'},json:{revision:0,state:null}})
@@ -57,4 +63,28 @@ export async function checkTutorPanel(page, url) {
   await page.getByText('已停止。本轮未存档。').waitFor()
   assert.equal(asks.length,1)
   assert.deepEqual(cancelled,asks)
+  assert.deepEqual(instances,['test','test','test'])
+
+  const editor=page.getByLabel('向助教提问')
+  await button('新建对话').click()
+  await editor.fill('another draft')
+  await page.getByRole('button',{name:/上下文预览/}).click()
+  await page.getByRole('checkbox',{name:'作业代码'}).check()
+  await page.getByLabel('粘贴作业代码').fill('example()')
+  restarted=true
+  await button('发送').click()
+  const expired=page.locator('.tutor-error').filter({hasText:'本机服务已重启'})
+  await expired.waitFor()
+  assert.ok(await button('发送').isDisabled())
+  await hide()
+  await open()
+  await expired.waitFor()
+  assert.equal(await editor.inputValue(),'another draft')
+  assert.ok(await button('发送').isDisabled())
+  await page.getByText('查看代码草稿').click()
+  assert.equal(await page.getByLabel('代码草稿',{exact:true}).inputValue(),'example()')
+  await page.getByRole('combobox',{name:'本讲对话'}).selectOption({index:0})
+  assert.equal(await editor.inputValue(),'test')
+  assert.ok(await button('发送').isDisabled())
+  assert.deepEqual(instances.slice(3),['test','test','test'])
 }

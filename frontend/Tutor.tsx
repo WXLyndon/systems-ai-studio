@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowUp, Bot, ChevronDown, FilePlus2, Lightbulb, PanelRightClose, Plus, SlidersHorizontal, Square, X } from 'lucide-react'
 import type { LiveMaterial } from './liveMaterial'
 import type { StudyItem } from './StudyItem'
 import type { Draft, TutorDrafts } from './tutorDrafts'
 import type { LessonView } from './Reader'
+import { instanceHeader } from './journal'
 import { chapterFor } from './chapters'
 import { activeKey, activeWorkshop, type WorkshopKey } from './progress'
 import type { ChapterSection } from '../content/cs231n/chapter'
@@ -21,6 +22,8 @@ const errors:Record<string,string[]> = {
   blocked:['Tutor stopped because a tool or permission was requested.','只读教学限制已阻止工具或权限请求。'],
   busy:['Another answer is in progress. Please retry shortly.','另一个回答正在生成，稍后再试。'],
   stale:['This chat changed in another window. Reload it before sending.','会话已经更新，请重新载入再提问。'],
+  instance:['The service restarted. Copy your drafts and code, then export unsaved notes before refreshing.',
+    '本机服务已重启。请先复制提问和代码草稿、导出未保存的笔记，再刷新页面。'],
   cancelled:['Stopped. This turn was not saved.','已停止。本轮未存档。'],
   timeout:['Timed out. Try a shorter question.','等待超时，请稍后重试或缩短问题。'],
   limit:['Codex usage limit reached. Try again later.','Codex 当前额度或速率受限，请稍后再试。'],
@@ -40,6 +43,7 @@ const practices={foundations,torch,capstone} satisfies Record<WorkshopKey,typeof
 const noUpdates = () => () => {}
 
 type Props = {
+  instance:string
   material:LiveMaterial
   view:LessonView; selected:string; clear:()=>void; close:()=>void
   scope:string; item?:StudyItem; drafts:TutorDrafts
@@ -47,7 +51,8 @@ type Props = {
 }
 type Pending = {request:string; controller:AbortController}
 
-export default function Tutor({view,selected,clear,close,scope,item,drafts,reportPending,visible,material}:Props) {
+export default function Tutor({instance,view,selected,clear,close,scope,item,drafts,reportPending,visible,material}:Props) {
+  const headers = useMemo(()=>({[instanceHeader]:instance}),[instance])
   const {lesson,entry,capture,language} = view
   const en = language==='en'
   const t = (zh:string,english:string)=>en?english:zh
@@ -86,7 +91,8 @@ export default function Tutor({view,selected,clear,close,scope,item,drafts,repor
   const items = attachments(sources,enabled,snapshot)
   const context = items.join('\n\n')
   const over = (preview && context.length>32000) || draft.length>4000
-  const canSend = history?.available && !pending && !over && draft.trim() && (!enabled.code || code.trim())
+  const expired = error==='instance'
+  const canSend = history?.available && !expired && !pending && !over && draft.trim() && (!enabled.code || code.trim())
   const newChat = t('新建对话','New chat')
   const closeTitle = t('收起助教','Hide tutor')
   const saveTitle = t('存到笔记','Save to notes')
@@ -111,7 +117,7 @@ export default function Tutor({view,selected,clear,close,scope,item,drafts,repor
     setHistory(undefined)
     setError('')
     follow.current = true
-    fetch('/api/tutor?'+query,{signal:controller.signal}).then(check)
+    fetch('/api/tutor?'+query,{headers,signal:controller.signal}).then(check)
       .then(r=>r.json()).then((data:History)=>{
         if (!controller.signal.aborted) {
           const session=data.session??uuid()
@@ -119,9 +125,14 @@ export default function Tutor({view,selected,clear,close,scope,item,drafts,repor
           setHistory({...data,session})
           if (!data.available) setError('missing')
         }
-      }).catch(e=>{if (!controller.signal.aborted) setError(e.message in errors?e.message:'network')})
+      }).catch(e=>{
+        if (controller.signal.aborted) return
+        // A rejected history load must still let the learner copy their local draft.
+        if (e.message==='instance' && target.id) setEditor(drafts.select(id,target.id))
+        setError(e.message in errors?e.message:'network')
+      })
     return ()=>controller.abort()
-  },[id,target,drafts])
+  },[id,target,drafts,headers])
 
   // A hidden panel unmounts as soon as the stream ends. Acknowledge a
   // failure only once the matching conversation can actually display it.
@@ -143,12 +154,12 @@ export default function Tutor({view,selected,clear,close,scope,item,drafts,repor
       const job = active.current
       if (!job) return
       active.current = null
-      void post('cancel',{request:job.request}).catch(()=>job.controller.abort())
+      void post('cancel',{request:job.request},headers).catch(()=>job.controller.abort())
       job.controller.abort()
     }
     window.addEventListener('pagehide',dispose)
     return ()=>{window.removeEventListener('pagehide',dispose);dispose()}
-  },[])
+  },[headers])
 
   useEffect(()=>{
     const node = feed.current
@@ -157,10 +168,15 @@ export default function Tutor({view,selected,clear,close,scope,item,drafts,repor
 
   function switchChat(session:string) {
     setHistory(undefined)
-    setTarget({id:session})
+    // After a restart only drafts in this page are available. Do not try to
+    // resolve their session IDs against a different tutor database.
+    if (expired) setEditor(drafts.select(id,session))
+    else {
+      setTarget({id:session})
+      setEditor({question:'',code:''})
+    }
     setEnabled(defaults)
     setPreview(false)
-    setEditor({question:'',code:''})
     setLevel(1)
     clear()
   }
@@ -170,9 +186,10 @@ export default function Tutor({view,selected,clear,close,scope,item,drafts,repor
     if (!job || stopping) return
     setStopping(true)
     try {
-      const result = await (await post('cancel',{request:job.request})).json()
+      const result = await (await post('cancel',{request:job.request},headers)).json()
       if (!result.cancelled) job.controller.abort()
-    } catch {
+    } catch (e) {
+      if (e instanceof Error && e.message==='instance') setError('instance')
       job.controller.abort()
     }
   }
@@ -205,7 +222,7 @@ export default function Tutor({view,selected,clear,close,scope,item,drafts,repor
     setError('')
     let answer = ''
     try {
-      const response = await post('ask',data,job.controller.signal)
+      const response = await post('ask',data,headers,job.controller.signal)
       await stream(response,delta=>{
         answer += delta
         setPartial(answer)
@@ -229,7 +246,10 @@ export default function Tutor({view,selected,clear,close,scope,item,drafts,repor
     }
   }
 
-  const unsent = drafts.sessions(id).filter(s=>s!==history?.session && !history?.sessions.some(h=>h.session===s))
+  const sessions = expired ? [] : history?.sessions??[]
+  const unsent = drafts.sessions(id).filter(s=>expired || (s!==history?.session && !sessions.some(h=>h.session===s)))
+  const selectedChat = expired ? drafts.selected(id) : history?.session??''
+  const showNewChat = expired ? !unsent.includes(selectedChat) : !turns.length
   const sessionTitle = t('本讲对话','Lecture chats')
   const hintTitle = t('提示等级','Hint level')
   const attached = (Object.keys(labels) as Source[]).filter(k=>enabled[k] && sources[k].trim())
@@ -240,13 +260,13 @@ export default function Tutor({view,selected,clear,close,scope,item,drafts,repor
         <button className="icon" onClick={close} aria-label={closeTitle} title={closeTitle}><PanelRightClose/></button>
       </div>
       <div className="tutor-row">
-        <select aria-label={sessionTitle} value={history?.session??''} disabled={!history || pending}
+        <select aria-label={sessionTitle} value={selectedChat} disabled={pending || (expired ? !unsent.length : !history)}
           onChange={e=>switchChat(e.target.value)}>
-          {!turns.length && <option value={history?.session??''}>L{id} · {newChat}</option>}
+          {showNewChat && <option value={selectedChat}>L{id} · {newChat}</option>}
           {unsent.map((s,i)=><option key={s} value={s}>L{id} · {t('未发送草稿','Draft')} {i+1}</option>)}
-          {history?.sessions.map(s=><option key={s.session} value={s.session}>L{id} · {s.title} ({s.count})</option>)}
+          {sessions.map(s=><option key={s.session} value={s.session}>L{id} · {s.title} ({s.count})</option>)}
         </select>
-        <button className="icon" aria-label={newChat} title={newChat} disabled={!history || (!turns.length && !draft && !code) || pending}
+        <button className="icon" aria-label={newChat} title={newChat} disabled={!history || (!turns.length && !draft && !code) || pending || expired}
           onClick={()=>switchChat(uuid())}><Plus/></button>
       </div>
       <div className="tutor-row">
@@ -267,7 +287,7 @@ export default function Tutor({view,selected,clear,close,scope,item,drafts,repor
     <div className="tutor-feed" ref={feed} role="log" aria-label={sessionTitle}
       onScroll={e=>{const n=e.currentTarget; follow.current=n.scrollHeight-n.scrollTop-n.clientHeight<56}}>
       {!history && !error && <p role="status">{t('读取对话…','Loading…')}</p>}
-      {history && !turns.length && !pending && <div className="tutor-intro">
+      {history && !turns.length && !pending && !expired && <div className="tutor-intro">
         <div className="eyebrow">CS231n / L{String(id).padStart(2,'0')}</div>
         <h3>{topic}</h3>
         <p>{t('选中正文就可以引用。试试从这个问题开始。','Select a passage to refer to it, or start with this question.')}</p>
@@ -289,10 +309,10 @@ export default function Tutor({view,selected,clear,close,scope,item,drafts,repor
     </div>
     <div className="tutor-bottom">
       {error && <div className="tutor-error" role="alert">{errors[error][en?0:1]}
-        {(!history || ['stale','missing','network'].includes(error)) &&
+        {!expired && (!history || ['stale','missing','network'].includes(error)) &&
           <button onClick={()=>setTarget({id:history?.session??target.id})}>{t('重新载入','Reload')}</button>}
       </div>}
-      <button className="preview-toggle" aria-expanded={preview} disabled={pending || !history}
+      <button className="preview-toggle" aria-expanded={preview} disabled={pending || !history || expired}
         onClick={()=>setPreview(!preview)}>
         <SlidersHorizontal size={15}/>{t('上下文预览','Preview context')} · {items.length}
         <span>L{id} · {topic}</span><ChevronDown size={15}/>
@@ -314,7 +334,11 @@ export default function Tutor({view,selected,clear,close,scope,item,drafts,repor
         <div className="tutor-chips">{attached.filter(k=>!['lecture','concept'].includes(k)).map(k=>
           <button key={k} title={sources[k].slice(0,120)} onClick={()=>k==='selection'?clear():setEnabled({...enabled,[k]:false})}>
             {labels[k][en?0:1]}<X size={12}/></button>)}</div>}
-      {!pending && history && code && !enabled.code && <div className="saved-snippet">
+      {expired && code && <details key={selectedChat} className="tutor-preview">
+        <summary>{t('查看代码草稿','View code draft')}</summary>
+        <textarea readOnly value={code} aria-label={t('代码草稿','Code draft')}/>
+      </details>}
+      {!expired && !pending && history && code && !enabled.code && <div className="saved-snippet">
         {t('代码草稿未附加','Code draft excluded')}
         <button onClick={()=>{setPreview(true);setEnabled({...enabled,code:true})}}>{t('附加代码','Attach code')}</button>
         <button onClick={()=>edit({code:''})}>{t('清除草稿代码','Clear code')}</button>
@@ -322,7 +346,7 @@ export default function Tutor({view,selected,clear,close,scope,item,drafts,repor
       {!preview && enabled.code && !code.trim() && <p>{t('请展开预览粘贴代码，或取消勾选作业代码。','Open the preview to paste code or deselect it.')}</p>}
       {over && <p role="alert">{errors.length[en?0:1]}</p>}
       <div className="tutor-editor">
-        <textarea ref={input} value={draft} onChange={e=>edit({question:e.target.value})} readOnly={pending || !history}
+        <textarea ref={input} value={draft} onChange={e=>edit({question:e.target.value})} readOnly={pending || !history || expired}
           aria-label={t('向助教提问','Ask the tutor')} placeholder={t('输入问题，⌘ / Ctrl + Enter 发送','Ask a question · ⌘ / Ctrl + Enter')}
           onKeyDown={e=>{if ((e.ctrlKey || e.metaKey) && e.key==='Enter' && !e.nativeEvent.isComposing) {
             e.preventDefault()

@@ -295,7 +295,7 @@ function App({start}: {start: Snapshot}) {
         className={`journal panel tutoring ${overlay?'floating':''}`}>
         {handle('right')}
         <PanelBoundary key={id} en={en} openNotes={()=>setTutoring(false)}>
-          <Tutor view={view} material={material} selected={passage} drafts={drafts} scope={scope} item={item}
+          <Tutor instance={start.instance} view={view} material={material} selected={passage} drafts={drafts} scope={scope} item={item}
             reportPending={setAnswering} visible={tutorVisible} clear={()=>setPassage('')} close={()=>changePanel('right',false)}/>
         </PanelBoundary>
       </aside>}

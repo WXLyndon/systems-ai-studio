@@ -46,7 +46,7 @@ export function completed(entry: Entry, lesson: Lesson) {
   return [!!entry.watched, !!entry.read, !!entry.lab, !!entry.practice, passed, !!entry.reviewed]
 }
 
-const instanceHeader = 'X-Studio-Instance'
+export const instanceHeader = 'X-Studio-Instance'
 export class JournalRecovery extends Error {
   original?: string
 }

@@ -20,11 +20,11 @@ test('restore identifies individual losses even with equal totals, partial quizz
     5:{answer:1,l5Answers:{}},
     12:{answer:2},
   }})
-  const empty={answers:[],removed:[],section:undefined,flags:[],answer:false,newQuiz:false}
+  const empty={answers:[],removed:[],section:undefined,flags:[],answer:false,quizMode:undefined}
   assert.deepEqual(lectureChanges(current,backup),[
     {...empty,id:'2',flags:['watched','favorite'],answers:[1,3],removed:[1,10],section:[5,1]},
     {...empty,id:'3',flags:['read','lab','practice','reviewed']},
-    {...empty,id:'5',newQuiz:true},
+    {...empty,id:'5',quizMode:'chapter'},
     {...empty,id:'9',flags:['favorite']},
     {...empty,id:'12',answer:true},
   ])
@@ -32,6 +32,21 @@ test('restore identifies individual losses even with equal totals, partial quizz
   assert.deepEqual(foundations.answers,[2])
   assert.deepEqual(foundations.removed,[])
   assert.deepEqual(lectureChanges(current,readStudy(writeStudy(current))),[])
+})
+
+test('restore reports grading and assignment switches even without changed answers or marks',()=>{
+  const single=readStudy({lesson:2,tab:'assignment',entries:{2:{answer:0},6:{torchOpen:false}}})
+  const chapter=readStudy({lesson:2,tab:'assignment',entries:{
+    2:{answer:0,l2Answers:{},foundationsOpen:true},6:{torchOpen:true},11:{capstoneOpen:true},
+  }})
+  for (const [from,to,mode,open] of [[chapter,single,'single',false],[single,chapter,'chapter',true]]) {
+    assert.deepEqual(lectureChanges(from,to).map(row=>[row.id,row.quizMode]),[['2',mode]])
+    assert.deepEqual(workshopChanges(from,to).map(row=>[row.lesson,row.open]),
+      [[2,open],[6,open],[11,open]])
+  }
+  const blank=readStudy({entries:{2:{l2Answers:{}},12:{answer:1}}})
+  assert.deepEqual(lectureChanges(readStudy({entries:{2:{},12:{}}}),blank),[])
+  assert.ok(workshopChanges(single,blank).every(row=>row.open===undefined))
 })
 
 test('restore compares confirmed workshop steps even when lecture totals or counts match',()=>{

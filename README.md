@@ -117,8 +117,8 @@ npm start
 ### 恢复学习记录
 
 1. 等当前窗口保存完成、助教结束回答，再打开「备份与恢复」。如发生多窗口冲突，先「导出当前记录」保留草稿，再刷新打开最新记录。
-2. 选择 JSON 备份、`studio-draft.json` 或 `studio-original.json`。本机服务通过 `POST /api/journal/preview` 只读校验。备份文件和保存的学习记录上限均为 2 MiB，版本号等传输字段另计。旧编号仅在唯一对应时转换，已下架讲次保留记录并将阅读位置转到 L2。遇到重复字段、冲突编号、课程不符、超出安全范围的数字或无效进度会停止。
-3. 核对笔记讲次、字数、讲次任务数、上次位置及将改写或移除的笔记。「逐讲进度变化」列出将清除的任务标记、收藏、已掌握卡片，以及作答和小节位置的变化。三个专项单独比较，缺少专项记录的旧备份按 0 显示。即使总数相同，也要核对将失去的题号、卡片号和步骤编号。
+2. 选择 JSON 备份、`studio-draft.json` 或 `studio-original.json`。本机服务通过 `POST /api/journal/preview` 只读校验。原文件和浏览器转换后待写入的学习记录均须在 2 MiB 以内，按 UTF-8 字节计，版本号等传输字段另计。旧编号仅在唯一对应时转换，已下架讲次保留记录并将阅读位置转到 L2。遇到重复字段、冲突编号、课程不符、超出安全范围的数字或无效进度会停止。
+3. 核对笔记讲次、字数、讲次任务数、上次位置及将改写或移除的笔记。「逐讲进度变化」列出将清除的任务标记、收藏、已掌握卡片，以及作答、单题与整章计分方式和小节位置的变化。三个专项单独比较，标明主讲作业与专项之间的切换，缺少专项记录的旧备份按 0 显示。即使总数相同，也要核对将失去的题号、卡片号和步骤编号。
 4. 恢复会替换全部学习记录。点击「先下载当前备份」，核对文件后勾选确认，再点「确认替换并恢复」。取消导入不会写入。
 5. 保存与恢复均校验服务实例和版本号。如果其他窗口已保存，或本机服务曾重启，旧窗口的写入会被拒绝。请先导出草稿，再刷新页面。恢复成功后自动回读核对。如果回读失败，请保留备份，刷新核对实际记录后再决定是否重试。要撤销恢复，按相同步骤导入先前下载的备份。
 
@@ -224,7 +224,7 @@ npm start
 
 - `npm test` 检查 L1–L8 和 L11 的公式、三个专项、交互计算、双语内容、资料入口与助教协议，并用临时数据库和随机回环端口测试读写、版本冲突和无效输入。
 - `npm run build` 执行 `tsc --noEmit` 和 Vite 生产构建。两条命令都无需安装课程用的 NumPy 或 PyTorch。
-- 另有浏览器回归用例 [tests/tutor.browser.mjs](tests/tutor.browser.mjs)。在已有 Playwright 环境中，传入独立的新页面和本地构建地址，运行 `await checkTutorPanel(page, url)`。用例会拦截该页面的 API 请求，模拟生成中的回答。运行后请关闭该测试页面。
+- 另有浏览器回归用例 [tests/tutor.browser.mjs](tests/tutor.browser.mjs)。在已有 Playwright 环境中，传入独立的新页面和本地构建地址，运行 `await checkTutorPanel(page, url)`。用例会拦截该页面的 API 请求，模拟生成中的回答和服务重启，检查停止请求与草稿保留。运行后请关闭该测试页面。
 - 课程代码另行核对。以 M7 为例，使用具备 NumPy 和 PyTorch 的解释器运行 `python3 -W error content/cs231n/l2/foundations.py`，再从页面下载 Notebook，独立执行各格及上面的调参示例。
 
 历史验证环境仅供复现。2026-12-14 在 macOS 上用 Node.js 26.15.0、npm 12.2.3、Python 3.15.3 验证过开发和构建流程。早期助教联调用过 Codex CLI 0.177.3，0.177.4 核对过 `app-server` 入口。L6 专项曾用 PyTorch 2.11 CPU 核对。M7 补遗的脚本和八个独立代码格用 NumPy 2.4.1、PyTorch 2.10.0 在 CPU 上核对。
@@ -232,7 +232,7 @@ npm start
 ## 章节注册与进度兼容
 
 - `content/cs231n/registry.json` 统一定义课程标识、初始讲次、目录分组、精讲章节和专项的长度。后端从同一文件读取有效讲次和进度范围。主讲每节各有一道题和一张复习卡，`size` 表示小节数。专项的 `size` 等于步骤数，每步一道检查题，只有基础补遗另配翻面卡。
-- `GET /api/journal` 在响应头 `X-Studio-Instance` 中返回本次启动的随机标识。保存和恢复的 `PUT` 需原样带回该请求头和已读取的 `revision`。标识缺失、不匹配或版本过期时返回 `409`。更新前后端后请重启本机服务，导出旧窗口草稿后再刷新。
+- `GET /api/journal` 在响应头 `X-Studio-Instance` 中返回本次启动的随机标识。保存、恢复和所有助教请求（状态、历史、提问、停止）都需原样带回页面打开时取得的标识。保存和恢复的 `PUT` 还需带回已读取的 `revision`。标识缺失、不匹配或版本过期时返回 `409`。更新前后端后请重启本机服务，复制旧窗口的提问草稿、导出未保存的笔记后再刷新。
 - 精讲章节沿用稳定的 `l数字` 标识。扩展现有导读时，在对应目录提供 `sections.ts`、`practice.ts` 和页面，在注册表增加章节，并在 `frontend/chapters.ts` 绑定练习和按需加载的页面。增加全新讲次时还要补齐目录分组、讲次元数据与资料入口。
 - 运行时使用课程标识 `cs231n` 和各讲的 `chapters` 映射，每项包含小节位置、作答和掌握记录。L2 与基础补遗使用 `l2` 和 `foundations`，L6 与 PyTorch 专项使用 `l6` 和 `torch`，L11 与 Tiny Transformer 专项使用 `l11` 和 `capstone`。每讲可注册一个专项，和本讲共用笔记与助教会话。
 - `frontend/progress.ts` 在读写时转换新旧结构。SQLite 表、接口和导出的 JSON 继续使用原有的 `l2Section`、`l6Answers`、`torchKnown` 等字段，无须迁移。L2 补遗按需写入 `foundationsOpen`、`foundationsSection`、`foundationsAnswers` 和 `foundationsKnown`。L6 保留 `torchOpen`、`torchSection`、`torchAnswers` 和 `torchKnown`，L11 使用 `capstoneOpen`、`capstoneSection`、`capstoneAnswers` 和 `capstoneKnown`。旧记录中已有的同名 `chapters` 扩展字段在保存和导出时原样保留，应用只从扁平字段读取章节进度。保留旧版单题与已开始新版自测但清空作答两种状态的区别。更改已发布的章节标识或题目顺序前，应先处理历史记录对应关系。
