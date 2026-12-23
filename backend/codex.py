@@ -133,7 +133,7 @@ def exchange(proc, cwd, instructions, text, cancelled, timeout):
                     send("mcpServerStatus/list", {"threadId": thread, "detail": "toolsAndAuthOnly",
                                                   "cursor": cursor}, 5)
                     continue
-                send("turn/start", {"threadId": thread, "environments": [], "effort": "low",
+                send("turn/start", {"threadId": thread, "environments": [], "effort": "high",
                                     "input": [{"type": "text", "text": text}]}, 6)
             elif seq == 6:
                 turn = result["turn"]["id"]
@@ -167,7 +167,7 @@ def exchange(proc, cwd, instructions, text, cancelled, timeout):
                     return
 
 
-def answer(instructions, text, cancelled, timeout=150):
+def answer(instructions, text, cancelled, timeout=240):
     env = {k: v for k, v in os.environ.items() if k not in
            ("OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL", "CODEX_THREAD_ID")}
     try:

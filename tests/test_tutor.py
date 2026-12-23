@@ -109,6 +109,22 @@ class TutorTests(unittest.TestCase):
         self.answer.side_effect = lambda *_: (s for s in ["retry"])
         self.assertEqual(self.ask()[-1]["type"], "done")
 
+    def test_timeout_discards_partial_reply_and_allows_retry(self):
+        def timed_out(*_):
+            yield None  # heartbeat during reasoning
+            yield "partial"
+            raise codex.TutorError("timeout")
+
+        self.answer.side_effect = timed_out
+        events = self.ask()
+        self.assertEqual([e["type"] for e in events], ["start", "ping", "delta", "error"])
+        self.assertEqual(events[-1]["text"], "timeout")
+        self.assertEqual(self.history()["turns"], [])
+
+        self.answer.side_effect = lambda *_: (s for s in ["retry"])
+        self.assertEqual(self.ask()[-1]["type"], "done")
+        self.assertEqual([turn["answer"] for turn in self.history()["turns"]], ["retry"])
+
     def test_two_instances_cannot_commit_replies_to_the_same_previous_turn(self):
         self.ask()
         first = self.server.tutor
@@ -192,7 +208,7 @@ class AdapterTests(unittest.TestCase):
         for n in [1, 2, 3]:
             self.assertIn(f"level {n}", tutor.prompt(question(mode="hint", level=n))[0])
 
-    def run_protocol(self, scenario, *, text="question", stop=None, timeout=3):
+    def mock_server(self, scenario):
         fake = r"""
 import json,sys
 def read(method):
@@ -240,6 +256,10 @@ if scenario=='broken':
     time.sleep(1)
     sys.exit()
 reply(6,turn={'id':'a'})
+if scenario=='effort':
+    send(method='item/agentMessage/delta',params=dict(threadId='t',turnId='a',delta=turn.get('effort')))
+    send(method='turn/completed',params=dict(threadId='t',turn={'id':'a','status':'completed'}))
+    sys.exit()
 if scenario=='request':
     send(id=100,method='item/commandExecution/requestApproval',params={})
 if scenario=='timeout':
@@ -261,9 +281,32 @@ send(method='item/agentMessage/delta',params=dict(threadId='t',turnId='a',delta=
 send(method='item/completed',params=dict(threadId='t',turnId='a',item={'type':'agentMessage','text':'yes!'}))
 send(method='turn/completed',params=dict(threadId='t',turn={'id':'a','status':'completed'}))
 """
-        with patch.object(codex, "command", return_value=[sys.executable, "-c", fake, scenario]):
+        return patch.object(codex, "command", return_value=[sys.executable, "-c", fake, scenario])
+
+    def run_protocol(self, scenario, *, text="question", stop=None, timeout=3):
+        with self.mock_server(scenario):
             return list(codex.answer("test", text, stop or threading.Event(),
                                      timeout=.55 if scenario in ("timeout", "broken") else timeout))
+
+    def test_all_modes_send_high_reasoning_effort(self):
+        with self.mock_server("effort"):
+            for mode in tutor.MODES:
+                with self.subTest(mode=mode):
+                    args = tutor.prompt(question(mode=mode, level=1))
+                    self.assertEqual(list(codex.answer(*args, threading.Event(), timeout=3)), ["high"])
+
+    def test_default_deadline_is_240_seconds(self):
+        with self.mock_server("ok"), patch.object(codex, "time") as clock:
+            clock.monotonic.return_value = 0
+            stream = codex.answer("test", "question", threading.Event())
+            self.addCleanup(stream.close)
+            self.assertEqual(next(stream), "yes")
+            clock.monotonic.return_value = 239.9
+            self.assertIsNone(next(stream))  # heartbeat while still within the deadline
+            self.assertEqual(next(stream), "!")
+            clock.monotonic.return_value = 240
+            with self.assertRaisesRegex(codex.TutorError, "timeout"):
+                next(stream)
 
     def test_message_boundaries_and_completion_suffix(self):
         self.assertEqual("".join(self.run_protocol("phases")), "Checking.\n\nResult: 2")
