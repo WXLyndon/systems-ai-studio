@@ -4,10 +4,20 @@ export type Draft = {question:string; code:string}
 
 // Owned by the mounted studio. Never put snippets or opt-ins in the journal.
 export class TutorDrafts {
-  choice?:Choice
+  private choices = new Map<string,Choice>()
+  private active?:string
   private current = new Map<number,string>()
   private byLesson = new Map<number,Map<string,Draft>>()
   private unread = new Map<string,string>()
+
+  rememberChoice(choice:Choice) {
+    this.active=choice.provider
+    this.choices.set(choice.provider,choice)
+  }
+
+  choice(provider=this.active) {
+    return provider ? this.choices.get(provider) : undefined
+  }
 
   rememberError(lesson:number,session:string,reason:string) {
     this.unread.set(lesson+'/'+session,reason)

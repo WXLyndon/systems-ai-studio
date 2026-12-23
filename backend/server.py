@@ -283,8 +283,15 @@ class StudioHandler(BaseHTTPRequestHandler):
         if path == "/api/tutor/status":
             return self.reply(200, {"available": self.server.tutor.providers.available()})
         if path == "/api/tutor/providers":
-            refresh = parse_qs(urlsplit(self.path).query).get("refresh") == ["1"]
-            return self.reply(200, self.server.tutor.providers.catalog(refresh))
+            query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+            keys = query.get("provider", [None])
+            if len(keys) != 1:
+                return self.reply(400, "invalid")
+            try:
+                rows = self.server.tutor.providers.catalog(query.get("refresh") == ["1"], keys[0])
+            except ValueError:
+                return self.reply(400, "invalid")
+            return self.reply(200, rows)
         if path == "/api/tutor":
             try:
                 query = parse_qs(urlsplit(self.path).query)

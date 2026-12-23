@@ -11,15 +11,16 @@ import type { ChapterSection } from '../content/cs231n/chapter'
 import * as foundations from '../content/cs231n/l2/workshop'
 import * as torch from '../content/cs231n/l6/workshop'
 import * as capstone from '../content/cs231n/l11/workshop'
-import { attachments, badge, check, defaultChoice, defaults, providerName, labels, modes, post, references, stream, uuid, withoutPrivate,
-  type Choice, type History, type Mode, type Source } from './tutorChat'
+import { attachments, badge, check, defaults, initialChoice, labels, legacyProvider, modes, post, providerName,
+  references, stream, tutorProtocol, uuid, validChoice, withoutPrivate,
+  type Choice, type History, type Mode, type Provider, type Source } from './tutorChat'
 import { TutorPicker } from './TutorPicker'
 import { TutorAnswer } from './TutorAnswer'
 import './tutor.css'
 
 const errors:Record<string,string[]> = {
   missing:['Tutor unavailable. Check installation, then reload.','未找到助教服务，请检查安装后重新载入。'],
-  selection:['Model or effort unavailable. Refresh the model picker.','模型或思考强度不可用，请刷新模型列表并重新选择。'],
+  selection:['Choose an available provider, model and effort before sending.','请先选择可用的供应商、模型和思考强度。'],
   login:['Sign in to the provider, then retry.','请先登录对应的助教服务，再重试。'],
   blocked:['Tutor stopped because a tool or permission was requested.','只读教学限制已阻止工具或权限请求。'],
   busy:['Another answer is in progress. Please retry shortly.','另一个回答正在生成，稍后再试。'],
@@ -31,7 +32,8 @@ const errors:Record<string,string[]> = {
   limit:['Usage limit reached. Try again later.','当前额度或速率受限，请稍后再试。'],
   storage:['Cannot read or save chat history. Check local storage.','对话记录读写失败，请检查本机存储。'],
   network:['Connection lost. Check the local service and reload the chat.','连接中断，请检查本地服务后重新载入会话。'],
-  restart:['Restart the local studio to enable the tutor.','请重启本地学习平台以启用助教。'],
+  restart:['Tutor versions differ. Copy your drafts, restart the local studio and refresh the page.',
+    '助教版本不兼容。请先复制草稿，再重启本地学习平台并刷新页面。'],
   changed:['The preview changed. Review it before sending again.','预览内容已变化，请核对后再发送。'],
   length:['Too long. Shorten the context or ask for a shorter answer.','内容过长，请精简上下文或要求简短回答。'],
   provider:['Tutor did not finish. Check login, connection and CLI version.','助教未完成回答，请检查登录、网络和 CLI 版本。'],
@@ -64,10 +66,21 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
   const [editor,setEditor] = useState<Draft>({question:'',code:''})
   const {question:draft,code} = editor
   const [enabled,setEnabled] = useState(defaults)
-  const [choice,setChoice] = useState(drafts.choice??defaultChoice)
+  const [choice,setChoice] = useState<Choice|null>(null)
   const [picker,setPicker] = useState(false)
   const [shareHistory,setShareHistory] = useState(false)
-  const pickerExpired = useCallback(()=>{setPicker(false);setError('instance')},[])
+  const incompatible = useCallback((reason:'instance'|'restart')=>{
+    setPicker(false)
+    setPreview(false)
+    setError(reason)
+  },[])
+  const updateProvider = useCallback((row:Provider)=>{
+    setHistory(h=>{
+      if (!h) return h
+      const providers=h.providers.map(p=>p.id===row.id?row:p)
+      return {...h,providers,available:providers.some(p=>p.available)}
+    })
+  },[])
   const [mode,setMode] = useState<Mode>('explain')
   const [level,setLevel] = useState(1)
   const [reply,setReply] = useState(en?'en':'zh')
@@ -91,16 +104,25 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
   const answers = view.progress.answers??(content?{}:undefined)
   const topic = (view.tab==='lecture' ? lesson.topic : item?.label??section?.label??lesson.topic)[en?0:1]
   const current=practice && section ? {...lesson,lead:practice.title,task:section.heading} : lesson
-  const foreign = turns.some(turn=>(turn.provider??'codex')!==choice.provider)
+  const providers=history?.providers??[]
+  const provider=providers.find(p=>p.id===choice?.provider)
+  const foreign = choice && turns.some(turn=>(turn.provider??legacyProvider)!==choice.provider)
+  const choiceLabel=choice?badge(choice,providers):t('选择模型','Select model')
+  const destination=choice?providerName(choice.provider,providers):''
+  // The one-turn grant must never rewrite the ordinary history preference.
+  const included = shareHistory ? {...enabled,history:true} : enabled
   const sources = references(current,entry,section,questions,answers,selected,code,turns,item?.text,view.tab,
-    choice.provider,shareHistory)
+    choice?.provider??null,shareHistory)
   // Only the open preview subscribes to the experiment, never the whole studio.
   const snapshot = useSyncExternalStore(preview && enabled.concept ? material.subscribe : noUpdates,material.read)
-  const items = attachments(sources,enabled,snapshot)
+  const items = attachments(sources,included,snapshot)
   const context = items.join('\n\n')
   const over = (preview && context.length>32000) || draft.length>4000
-  const expired = error==='instance'
-  const canSend = history?.available && !expired && !pending && !over && draft.trim() && (!enabled.code || code.trim())
+  const expired = error==='instance' || error==='restart'
+  const needsChoice = !choice || !provider?.available || (provider.models!==undefined && !validChoice(provider,choice))
+  const issue = error || (history && needsChoice ? (history.available?'selection':'missing') : '')
+  const canSend = history && !needsChoice && !expired && !['selection','missing'].includes(issue)
+    && !pending && !over && draft.trim() && (!enabled.code || code.trim())
   const newChat = t('新建对话','New chat')
   const closeTitle = t('收起助教','Hide tutor')
   const saveTitle = t('存到笔记','Save to notes')
@@ -129,16 +151,17 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
     fetch('/api/tutor?'+query,{headers,signal:controller.signal}).then(check)
       .then(r=>r.json()).then((data:History)=>{
         if (!controller.signal.aborted) {
+          if (data.protocol!==tutorProtocol || !Array.isArray(data.providers)) throw new Error('restart')
           const session=data.session??uuid()
           setEditor(drafts.select(id,session))
+          setChoice(initialChoice(data.providers,drafts.choice()))
           setHistory({...data,session})
-          if (!data.available) setError('missing')
         }
       }).catch(e=>{
         if (controller.signal.aborted) return
         // A rejected history load must still let the learner copy their local draft.
-        if (e.message==='instance' && target.id) setEditor(drafts.select(id,target.id))
-        setError(e.message in errors?e.message:'network')
+        if (['instance','restart'].includes(e.message) && target.id) setEditor(drafts.select(id,target.id))
+        setError(Object.hasOwn(errors,e.message)?e.message:'network')
       })
     return ()=>controller.abort()
   },[id,target,drafts,headers])
@@ -146,11 +169,11 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
   // A hidden panel unmounts as soon as the stream ends. Acknowledge a
   // failure only once the matching conversation can actually display it.
   useLayoutEffect(()=>{
-    if (visible && !pending && history?.available) {
+    if (visible && !pending && !expired && history?.available) {
       const unread=drafts.takeError(id,history.session)
       if (unread) setError(unread)
     }
-  },[visible,pending,history,drafts,id])
+  },[visible,pending,expired,history,drafts,id])
 
   useLayoutEffect(()=>{
     if (!pending) return
@@ -192,15 +215,15 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
   }
 
   function applyChoice(next:Choice) {
-    if (next.provider!==choice.provider) {
+    if (next.provider!==choice?.provider) {
       setEnabled(withoutPrivate)
       setShareHistory(false)
       clear()
     }
-    drafts.choice=next
+    drafts.rememberChoice(next)
     setChoice(next)
     setPicker(false)
-    if (error==='selection') setError('')
+    if (['selection','missing','login'].includes(error)) setError('')
   }
 
   async function stop() {
@@ -217,9 +240,9 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
   }
 
   async function ask() {
-    if (!canSend || !history || active.current) return
+    if (!canSend || !history || !choice || active.current) return
     const live = material.read()
-    const current = attachments(sources,enabled,live).join('\n\n')
+    const current = attachments(sources,included,live).join('\n\n')
     if (preview && context!==current) {
       setError('changed')
       return
@@ -233,10 +256,10 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
     const session = history.session
     drafts.takeError(id,session)
     const question = draft.trim()
-    const data = {lesson:id,session,request:job.request,mode,language:replyLanguage,
+    const data = {protocol:tutorProtocol,lesson:id,session,request:job.request,mode,language:replyLanguage,
       level,question,...choice,previous:turns.at(-1)?.request??null,
       context:attachments(sources,{...enabled,history:false},live).join('\n\n'),
-      history:enabled.history?sources.historyIds:[],shareHistory:enabled.history && shareHistory}
+      history:included.history?sources.historyIds:[],shareHistory}
     // Snapshot before dispatch. Retry, cancellation and network errors all
     // require fresh opt-ins, while the editor keeps unsent text in memory.
     setEnabled(withoutPrivate)
@@ -278,17 +301,18 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
   const showNewChat = expired ? !unsent.includes(selectedChat) : !turns.length
   const sessionTitle = t('本讲对话','Lecture chats')
   const hintTitle = t('提示等级','Hint level')
-  const attached = (Object.keys(labels) as Source[]).filter(k=>enabled[k] && sources[k].trim())
+  const attached = (Object.keys(labels) as Source[]).filter(k=>included[k] && sources[k].trim())
   return <div className="tutor">
     <div className="tutor-head">
       <div className="row">
         <h3><Bot size={19}/>{t('AI 助教','AI tutor')}</h3>
         <button className="tutor-choice" aria-haspopup="dialog" aria-label={t('选择助教模型','Choose tutor model')}
-          title={badge(choice)} disabled={pending || expired} onClick={()=>setPicker(true)}>
-          <span>{badge(choice)}</span><ChevronDown size={13}/>
+          title={choiceLabel} disabled={pending || expired || !history} onClick={()=>setPicker(true)}>
+          <span>{choiceLabel}</span><ChevronDown size={13}/>
         </button>
-        {picker && <TutorPicker en={en} current={choice} headers={headers} apply={applyChoice}
-          close={()=>setPicker(false)} expired={pickerExpired}/>}
+        {picker && history && <TutorPicker en={en} current={choice} headers={headers} apply={applyChoice}
+          providers={providers} drafts={drafts} update={updateProvider}
+          close={()=>setPicker(false)} incompatible={incompatible}/>}
         <button className="icon" onClick={close} aria-label={closeTitle} title={closeTitle}><PanelRightClose/></button>
       </div>
       <div className="tutor-row">
@@ -328,20 +352,22 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
       </div>}
       {turns.map(turn=><div className="exchange" key={turn.request}>
         <p className="tutor-question">{turn.question}</p>
-        <div className="tutor-meta"><span>{badge(turn)} · {modes[turn.mode][en?0:1]}</span>
+        <div className="tutor-meta"><span>{badge(turn,providers)} · {modes[turn.mode][en?0:1]}</span>
           <button disabled={pending} onClick={()=>capture(turn.answer)}><FilePlus2 size={14}/>{saveTitle}</button>
         </div>
         <TutorAnswer text={turn.answer}/>
       </div>)}
       {pending && <div className="exchange">
         <p className="tutor-question">{draft}</p>
-        <div className="tutor-meta" role="status">{badge(choice)} · {partial?t('正在回答…','Responding…'):t('正在思考…','Thinking…')}</div>
+        <div className="tutor-meta" role="status">{choiceLabel} · {partial?t('正在回答…','Responding…'):t('正在思考…','Thinking…')}</div>
         <div className="tutor-answer">{partial}</div>
       </div>}
     </div>
     <div className="tutor-bottom">
-      {error && <div className="tutor-error" role="alert">{errors[error][en?0:1]}
-        {!expired && (!history || ['stale','missing','network'].includes(error)) &&
+      {issue && <div className="tutor-error" role="alert">{errors[issue][en?0:1]}
+        {!expired && history && ['selection','missing'].includes(issue) &&
+          <button onClick={()=>setPicker(true)}>{t('选择模型','Select model')}</button>}
+        {!expired && (!history || ['stale','missing','network'].includes(issue)) &&
           <button onClick={()=>setTarget({id:history?.session??target.id})}>{t('重新载入','Reload')}</button>}
       </div>}
       <button className="preview-toggle" aria-expanded={preview} disabled={pending || !history || expired}
@@ -352,7 +378,7 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
       {preview && <div className="tutor-preview">
         <div className="sources">
           {(Object.keys(labels) as Source[]).map(k=><label key={k}>
-            <input type="checkbox" disabled={!sources[k] && k!=='code'} checked={enabled[k] && (!!sources[k] || k==='code')}
+            <input type="checkbox" disabled={!sources[k] && k!=='code'} checked={included[k] && (!!sources[k] || k==='code')}
               onChange={e=>{
                 if (k==='history') setShareHistory(false)
                 setEnabled({...enabled,[k]:e.target.checked})
@@ -360,12 +386,9 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
           </label>)}
         </div>
         {foreign && <label className="share-history">
-          <input type="checkbox" checked={shareHistory} onChange={e=>{
-            setShareHistory(e.target.checked)
-            setEnabled({...enabled,history:true})
-          }}/>
+          <input type="checkbox" checked={shareHistory} onChange={e=>setShareHistory(e.target.checked)}/>
           {t('仅本轮允许将其他供应商的最近问答发送给 ','Include other providers’ recent turns this time for ')}
-          {providerName(choice.provider)}
+          {destination}
         </label>}
         {enabled.code && <textarea value={code} onChange={e=>edit({code:e.target.value})} aria-label={t('粘贴作业代码','Paste code')}
           placeholder={t('只粘贴必要片段，请移除密钥。','Paste a snippet without secrets.')}/>}
@@ -400,7 +423,8 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
             void ask()
           }}}/>
         <div className="row">
-          <small>{pending?t('收起后继续生成，点「停止」可中止','Hiding keeps the reply running. Select Stop to cancel.'):t('只读 · 发送至 ','Read-only · Send to ')+providerName(choice.provider)}</small>
+          <small>{pending?t('收起后继续生成，点「停止」可中止','Hiding keeps the reply running. Select Stop to cancel.')
+            :destination?t('只读 · 发送至 ','Read-only · Send to ')+destination:t('请先选择助教模型','Select a tutor model')}</small>
           {pending ? <button className="secondary" disabled={stopping} onClick={stop}>
             <Square size={13}/>{t('停止','Stop')}</button> :
             <button className="primary" disabled={!canSend} onClick={ask}>{t('发送','Send')}<ArrowUp/></button>}

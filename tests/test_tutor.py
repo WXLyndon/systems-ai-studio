@@ -34,6 +34,9 @@ class TutorTests(unittest.TestCase):
         self.addCleanup(self.server.shutdown)
         self.origin = f"http://127.0.0.1:{self.server.server_port}"
         # Tests must never reach the installed Codex or a real account.
+        installed = patch.object(codex, "executable", return_value="mock-codex")
+        installed.start()
+        self.addCleanup(installed.stop)
         mock = patch.object(codex, "answer", side_effect=lambda *args, **kwargs: (s for s in ["2", "w"]))
         self.answer = mock.start()
         self.addCleanup(mock.stop)
@@ -83,6 +86,40 @@ class TutorTests(unittest.TestCase):
         registry.adapters["codex"] = providers.Provider("Codex", lambda: True, list, codex.stream)
         registry.adapters[name] = providers.Provider("Other", lambda: True, probe, stream)
         return seen
+
+    def test_protocol_mismatch_stops_before_calling_provider(self):
+        history = self.history()
+        self.assertEqual(history["protocol"], 1)
+        self.assertEqual(history["providers"], [
+            {"id":"codex", "name":"Codex", "available":True,
+             "defaultChoice":{"provider":"codex", "model":None, "effort":"high"}}])
+        for version in (True, 1.0, "1", None, 2):
+            response = self.request("/ask", question(protocol=version))
+            self.assertEqual(response.status, 409)
+            self.assertEqual(json.load(response), "restart")
+        self.answer.assert_not_called()
+        self.assertEqual(self.history()["turns"], [])
+        self.assertEqual(self.ask(protocol=history["protocol"])[-1]["type"], "done")
+
+    def test_missing_default_requires_explicit_selection(self):
+        seen = self.add_provider("example")
+        registry = self.server.tutor.providers
+        registry.adapters["codex"] = providers.Provider("Codex", lambda: False, None, None)
+        history = self.history()
+        self.assertTrue(history["available"])
+        self.assertEqual([p["available"] for p in history["providers"]], [False, True])
+        self.assertTrue(all(p["defaultChoice"] is None for p in history["providers"]))
+        self.assertEqual(registry.cache, {})
+        for query in ("provider=nope", "provider=", "provider=example&provider=codex"):
+            self.assertEqual(self.request("/providers?" + query).status, 400)
+        rows = json.load(self.request("/providers?provider=example"))
+        self.assertEqual([p["name"] for p in rows], ["Other"])
+        self.assertEqual(list(registry.cache), ["example"])
+        self.assertEqual(json.load(self.request("/ask", question())), "missing")
+        self.assertFalse(seen)
+        self.ask(protocol=1, provider="example", model="think", effort="high")
+        self.assertEqual(len(seen), 1)
+        self.answer.assert_not_called()
 
     def test_provider_catalog_is_independent_scoped_cached_and_refreshable(self):
         registry = self.server.tutor.providers
@@ -332,6 +369,72 @@ class TutorTests(unittest.TestCase):
         self.answer.assert_not_called()
 
 
+class ProviderTests(unittest.TestCase):
+    def test_local_errors_are_isolated_from_other_providers_and_redacted(self):
+        def fail():
+            raise OSError("private path")
+        registry = providers.Providers({
+            "absent": providers.Provider("Absent", fail, None, None),
+            "broken": providers.Provider("Broken", lambda: True, fail, None),
+            "ok": providers.Provider("Working", lambda: True, list, None),
+        })
+        self.assertTrue(registry.available())
+        rows = registry.catalog()
+        self.assertEqual([row.get("error") for row in rows], ["missing","provider",None])
+        self.assertNotIn("private path", json.dumps(rows))
+
+    def test_slow_refresh_does_not_block_other_probes_or_cached_selections(self):
+        started, release, fast = threading.Event(), threading.Event(), threading.Event()
+        def slow_probe():
+            started.set()
+            if not release.wait(4):
+                raise AssertionError("timed out waiting for release")
+            raise providers.TutorError("timeout")
+        def fast_probe():
+            fast.set()
+            return [{"id":"one", "efforts":[]}]
+        registry = providers.Providers({
+            "slow": providers.Provider("Slow", lambda: True, fast_probe, None),
+            "fast": providers.Provider("Fast", lambda: True, fast_probe, None),
+        })
+        registry.catalog(provider="slow")
+        fast.clear()
+        registry.adapters["slow"] = providers.Provider("Slow", lambda: True, slow_probe, None)
+        choice = dict(provider="slow", model="one", effort=None)
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            result = pool.submit(registry.catalog, True)
+            try:
+                self.assertTrue(started.wait(1))
+                self.assertTrue(fast.wait(1))
+                row = pool.submit(registry.catalog, provider="fast").result(1)[0]
+                self.assertEqual(row["models"][0]["id"], "one")
+                self.assertEqual(pool.submit(registry.selection, choice).result(1).model, "one")
+            finally:
+                release.set()
+            rows = result.result(1)
+        self.assertEqual([p["id"] for p in rows], ["slow","fast"])
+        self.assertEqual(rows[0]["error"], "timeout")
+        self.assertEqual(rows[1], row)
+        with self.assertRaisesRegex(providers.TutorError, "selection"):
+            registry.selection(choice)
+
+    def test_simultaneous_refreshes_share_a_single_failed_probe(self):
+        calls = []
+        def probe():
+            calls.append(1)
+            raise providers.TutorError("login")
+        registry = providers.Providers({"a": providers.Provider("A",lambda: True,probe,None)})
+        barrier = threading.Barrier(4)
+        original = registry._probe
+        def synchronize(*args):
+            barrier.wait(2)
+            return original(*args)
+        with patch.object(registry, "_probe", synchronize), ThreadPoolExecutor(max_workers=4) as pool:
+            rows = list(pool.map(registry.catalog, [True]*4))
+        self.assertEqual(calls, [1])
+        self.assertEqual([r[0]["error"] for r in rows], ["login"]*4)
+
+
 class AdapterTests(unittest.TestCase):
     def test_modes_and_levels(self):
         prompts = {tutor.prompt(question(mode=m, level=1))[0] for m in tutor.MODES}
@@ -361,9 +464,13 @@ if scenario.startswith('models'):
     assert first['modelProvider']=='openai' and first['includeHidden'] is False
     item=dict(id='picker-key',model='actual-slug',displayName='Visible',defaultReasoningEffort='low',
               supportedReasoningEfforts=[dict(reasoningEffort=e) for e in ('low','high')])
-    reply(8,data=[item,dict(item,hidden=True),dict(item,inputModalities=['audio'])],nextCursor='more')
+    incomplete = [None, {}, {'hidden':True}, {'inputModalities':['audio']}, {'model':'missing'},
+                  dict(item,inputModalities=None), dict(item,supportedReasoningEfforts=None),
+                  dict(item,supportedReasoningEfforts=[{}]), dict(item,supportedReasoningEfforts=[None]),
+                  dict(item,model='bad id'), dict(item,model='ambiguous')]
+    reply(8,data=[item,dict(item,hidden=True),dict(item,inputModalities=['audio']),*incomplete],nextCursor='more')
     assert read('model/list')['cursor']=='more'
-    reply(8,data=[dict(item,model='fixed',supportedReasoningEfforts=[])],
+    reply(8,data=[dict(item,model='fixed',supportedReasoningEfforts=[]),dict(item,model='ambiguous')],
           nextCursor='more' if scenario=='models-cycle' else None)
     assert sys.stdin.read()==''
     sys.exit()

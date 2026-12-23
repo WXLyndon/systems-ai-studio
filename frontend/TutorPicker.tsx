@@ -1,18 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 import { RefreshCw, X } from 'lucide-react'
-import { check, chooseModel, defaultChoice, providerName, type Choice, type Provider } from './tutorChat'
+import { check, chooseModel, validChoice, type Choice, type Provider } from './tutorChat'
+import type { TutorDrafts } from './tutorDrafts'
 
 type Props = {
-  en:boolean; headers:Record<string,string>; current:Choice
-  apply:(value:Choice)=>void; close:()=>void; expired:()=>void
+  en:boolean; headers:Record<string,string>; current:Choice|null
+  providers:Provider[]; drafts:TutorDrafts
+  apply:(value:Choice)=>void; close:()=>void
+  update:(provider:Provider)=>void; incompatible:(reason:'instance'|'restart')=>void
 }
 
-// Load capabilities only while choosing a model. Chat history never waits for a CLI.
-export function TutorPicker({en,headers,current,apply,close,expired}:Props) {
+// Each provider can be used as soon as its own catalog is ready.
+export function TutorPicker({en,headers,current,providers,drafts,apply,close,update,incompatible}:Props) {
   const dialog=useRef<HTMLDialogElement>(null)
-  const [items,setItems]=useState<Provider[]>([])
+  const [initial]=useState(providers)
   const [choice,setChoice]=useState(current)
-  const [loading,setLoading]=useState(true)
+  const [pending,setPending]=useState(()=>initial.map(p=>p.id))
   const [revision,setRevision]=useState(0)
   const t=(zh:string,english:string)=>en?english:zh
   useEffect(()=>{
@@ -22,72 +25,94 @@ export function TutorPicker({en,headers,current,apply,close,expired}:Props) {
   },[])
   useEffect(()=>{
     const controller=new AbortController()
-    setLoading(true)
-    fetch('/api/tutor/providers'+(revision?'?refresh=1':''),{headers,signal:controller.signal})
-      .then(check).then(r=>r.json()).then((data:Provider[])=>{
-        if (!controller.signal.aborted) setItems(data)
-      }).catch(e=>{
-        if (controller.signal.aborted) return
-        if (e.message==='instance') expired()
-        else setItems([])
-      }).finally(()=>{if (!controller.signal.aborted) setLoading(false)})
+    const {signal}=controller
+    for (const entry of initial) {
+      const query=new URLSearchParams()
+      if (initial.length>1) query.set('provider',entry.id)
+      if (revision) query.set('refresh','1')
+      fetch('/api/tutor/providers'+(query.size?'?'+query:''),{headers,signal})
+        .then(check).then(r=>r.json()).then((rows:Provider[])=>{
+          if (signal.aborted) return
+          const row=rows.find(p=>p.id===entry.id)
+          if (!row || !Array.isArray(row.models) || typeof row.available!=='boolean') throw new Error('restart')
+          update(row)
+        }).catch(e=>{
+          if (signal.aborted) return
+          if (e.message==='instance' || e.message==='restart') {
+            controller.abort()
+            incompatible(e.message)
+          } else update({...entry,models:[],error:'network'})
+        }).finally(()=>{if (!signal.aborted) setPending(ids=>ids.filter(id=>id!==entry.id))})
+    }
     return ()=>controller.abort()
-  },[headers,revision,expired])
+  },[headers,initial,revision,update,incompatible])
 
-  const provider=items.find(p=>p.id===choice.provider)
-  const model=provider?.models.find(m=>m.id===choice.model)
-  const builtin=choice.provider==='codex' && choice.model===null
-  const valid=builtin || (model && (model.efforts.length ? model.efforts.some(e=>e===choice.effort) : choice.effort===null))
-  const title=t('助教模型','Tutor model')
+  const provider=providers.find(p=>p.id===choice?.provider)
+  const loading=provider ? pending.includes(provider.id) : pending.length>0
+  const model=provider?.models?.find(m=>m.id===choice?.model)
+  const builtin=choice?.model===null ? provider?.defaultChoice : null
+  const confirmFixed=model && !model.efforts.length && choice?.effort!=null
+  const valid=validChoice(provider,choice)
   const refresh=t('刷新模型列表','Refresh models')
-  const closeTitle=t('关闭','Close')
+  const title=t('助教模型','Tutor model')
   return <dialog ref={dialog} className="tutor-picker" aria-label={title} onCancel={e=>{e.preventDefault();close()}}>
     <div className="row">
       <h3>{title}</h3>
-      <button className="icon" onClick={close} aria-label={closeTitle}><X/></button>
+      <button className="icon" onClick={close} aria-label={t('关闭','Close')}><X/></button>
     </div>
     <label>{t('供应商','Provider')}
-      <select value={choice.provider} disabled={loading} onChange={e=>{
-        const next=items.find(p=>p.id===e.target.value)
-        if (next?.id==='codex') setChoice(defaultChoice)
-        else if (next?.models.length) setChoice(chooseModel(next.id,next.models[0]))
+      <select value={choice?.provider??''} onChange={e=>{
+        const next=providers.find(p=>p.id===e.target.value)
+        if (!next) return
+        const first=next.models?.[0]
+        setChoice(drafts.choice(next.id) ?? next.defaultChoice ?? (first && chooseModel(next.id,first)) ?? null)
       }}>
-        {!provider && <option value={choice.provider}>{providerName(choice.provider)}</option>}
-        {items.map(p=><option key={p.id} value={p.id} disabled={p.id!=='codex' && !p.models.length}>{p.name}</option>)}
+        {!choice && <option disabled value="">{t('请选择供应商','Select a provider')}</option>}
+        {providers.map(p=><option key={p.id} value={p.id}
+          disabled={pending.includes(p.id) || !p.available || (!p.defaultChoice && !p.models?.length)}>
+          {p.name}{pending.includes(p.id)?'…':''}</option>)}
       </select>
     </label>
     <label>{t('模型','Model')}
-      <select value={choice.model??''} disabled={loading} onChange={e=>{
-        const next=provider?.models.find(m=>m.id===e.target.value)
-        if (next) setChoice(chooseModel(choice.provider,next))
-        else if (choice.provider==='codex' && !e.target.value) setChoice(defaultChoice)
+      <select value={choice?.model??''} disabled={!provider || loading || !provider.available} onChange={e=>{
+        if (!provider) return
+        const next=provider.models?.find(m=>m.id===e.target.value)
+        if (next) setChoice(chooseModel(provider.id,next))
+        else if (!e.target.value) setChoice(provider.defaultChoice)
       }}>
-        {choice.provider==='codex' && <option value="">{t('跟随 Codex 默认模型','Use Codex default')}</option>}
-        {choice.model && !model && <option disabled value={choice.model}>{choice.model}</option>}
-        {provider?.models.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}
+        {provider?.defaultChoice && <option value="">{t('跟随默认模型','Use default model')}</option>}
+        {choice?.model && !model && <option disabled value={choice.model}>{choice.model}</option>}
+        {provider?.models?.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}
       </select>
     </label>
     <label>{t('思考强度','Reasoning effort')}
-      <select value={choice.effort??''} disabled={loading || !model?.efforts.length}
-        onChange={e=>setChoice({...choice,effort:e.target.value})}>
-        {(builtin?['high']:model?.efforts??[]).map(e=><option key={e} value={e}>
+      <select value={choice?.effort??''} disabled={loading || (!model?.efforts.length && !confirmFixed)}
+        onChange={e=>choice && setChoice({...choice,effort:e.target.value || null})}>
+        {builtin?.effort && <option value={builtin.effort}>{builtin.effort[0].toUpperCase()+builtin.effort.slice(1)}</option>}
+        {model?.efforts.map(e=><option key={e} value={e}>
           {e==='xhigh'?'XHigh':e[0].toUpperCase()+e.slice(1)}
         </option>)}
-        {!builtin && !model?.efforts.length && <option value="">{t('不可调节','Fixed')}</option>}
-        {model && !valid && choice.effort && <option disabled value={choice.effort}>{choice.effort}</option>}
+        {!builtin?.effort && !model?.efforts.length && <option value="">{t('固定档位','Fixed')}</option>}
+        {model && !valid && <option disabled value={choice?.effort??''}>{choice?.effort||'—'}</option>}
       </select>
     </label>
     <p role="status">{loading?t('正在读取可用模型…','Loading available models…')
-      :provider?.error==='login'?t('请先登录对应的服务，再刷新模型列表。','Sign in to this provider, then refresh.')
-      :provider?.error || !provider?.models.length
+      :!provider && !providers.some(p=>p.available)?t('未找到可用的助教服务，请检查安装。','No provider found. Check installation.')
+      :!provider?t('请选择可用的供应商。','Select an available provider.')
+      :!provider.available?t('此供应商不可用，请检查安装或选择其他供应商。','Provider unavailable. Check installation or choose another provider.')
+      :provider.error==='login'?t('请先登录对应的服务，再刷新模型列表。','Sign in to this provider, then refresh.')
+      :provider.error || !provider.models?.length
         ?t('无法读取模型列表。请检查 CLI 和登录状态后刷新。','No models found. Check the CLI and sign-in, then refresh.')
       :!valid?t('当前选项已失效，请重新选择。','Selection unavailable. Choose again.')
-      :builtin?t('默认使用 High。选择具体模型后可调整思考强度。','Default uses High. Pick a specific model to adjust effort.')
+      :builtin?t('选择具体模型后可调整思考强度。','Pick a specific model to adjust effort.')
       :t('仅对本学习页面生效。切换供应商会重置附件授权。','Applies to this page. Switching providers resets attachment permissions.')}</p>
     <div className="row">
-      <button className="secondary" disabled={loading} onClick={()=>setRevision(n=>n+1)} title={refresh}>
+      <button className="secondary" disabled={loading} onClick={()=>{
+        setPending(initial.map(p=>p.id))
+        setRevision(n=>n+1)
+      }} title={refresh}>
         <RefreshCw size={14}/>{refresh}</button>
-      <button className="primary" disabled={loading || !valid} onClick={()=>apply(choice)}>{t('应用','Apply')}</button>
+      <button className="primary" disabled={loading || !valid} onClick={()=>choice && apply(choice)}>{t('应用','Apply')}</button>
     </div>
   </dialog>
 }

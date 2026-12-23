@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict'
 
+const codex={id:'codex',name:'Codex',available:true,defaultChoice:{provider:'codex',model:null,effort:'high'}}
+const other={id:'other',name:'Example AI',available:true,defaultChoice:null}
+const emptyChat={protocol:1,providers:[codex],available:true,sessions:[],turns:[]}
+
 // Run with a fresh Playwright Page against a local build. Intercept every API
 // call before navigation so the test cannot access a real journal or tutor.
 export async function checkTutorPanel(page, url) {
@@ -17,7 +21,7 @@ export async function checkTutorPanel(page, url) {
       case '/api/journal':
         return route.fulfill({headers:{'X-Studio-Instance':'test'},json:{revision:0,state:null}})
       case '/api/tutor':
-        return route.fulfill({json:{available:true,sessions:[],turns:[]}})
+        return route.fulfill({json:emptyChat})
       case '/api/tutor/ask':
         asks.push(req.postDataJSON().request)
         // Hold the request open until the user explicitly stops it.
@@ -93,11 +97,12 @@ export async function checkTutorPanel(page, url) {
 export async function checkTutorSelection(page, url) {
   const asks=[]
   const probes=[]
+  let invalid=false
   let restarted=false
   const legacy={request:'a'.repeat(32),mode:'explain',question:'old question',answer:'old private reply'}
   const options=[
-    {id:'codex',name:'Codex',models:[{id:'custom',name:'Custom',efforts:['low','high'],defaultEffort:'low'}]},
-    {id:'other',name:'Other',models:[{id:'small',name:'Small',efforts:[],defaultEffort:null}]},
+    {...codex,models:[{id:'custom',name:'Custom',efforts:['low','high'],defaultEffort:'low'}]},
+    {...other,models:[{id:'small',name:'Small',efforts:[],defaultEffort:null}]},
   ]
   await page.route('**/api/**',async route=>{
     const req=route.request()
@@ -107,13 +112,15 @@ export async function checkTutorSelection(page, url) {
     if (path==='/api/tutor/providers') {
       probes.push(req.url())
       if (restarted) return route.fulfill({status:409,json:"instance"})
-      return route.fulfill({json:options})
+      const key=new URL(req.url()).searchParams.get('provider')
+      return route.fulfill({json:options.filter(p=>p.id===key)})
     }
-    if (path==='/api/tutor') return route.fulfill({json:{session:'b'.repeat(32),available:true,
+    if (path==='/api/tutor') return route.fulfill({json:{...emptyChat,providers:[codex,other],session:'b'.repeat(32),
       sessions:[{session:'b'.repeat(32),title:'old question',count:1}],turns:[legacy]}})
     if (path==='/api/tutor/ask') {
       const data=req.postDataJSON()
       asks.push(data)
+      if (invalid) return route.fulfill({status:409,json:'selection'})
       const result=asks.length===1 ? {type:'error',text:'limit'}
         : {type:'done',provider:data.provider,model:data.model,effort:data.effort}
       return route.fulfill({body:[{type:'start'},{type:'delta',text:'new reply'},result].map(e=>JSON.stringify(e)+'\n').join('')})
@@ -141,7 +148,7 @@ export async function checkTutorSelection(page, url) {
   await select('思考强度').selectOption('low')
   await button('刷新模型列表').click()
   await button('应用').click()
-  assert.ok(probes.at(-1).endsWith('?refresh=1'))
+  assert.ok(probes.some(url=>new URL(url).searchParams.get('refresh')==='1'))
   assert.match(await picker.innerText(),/custom · Low/)
   await input.fill('new question')
   await preview.click()
@@ -151,6 +158,7 @@ export async function checkTutorSelection(page, url) {
   await select('供应商').selectOption('other')
   assert.ok(await select('思考强度').isDisabled())
   await button('应用').click()
+  assert.match(await picker.innerText(),/Example AI · small/)
   const context=page.locator('.tutor-preview pre')
   assert.doesNotMatch(await context.innerText(),/old private reply|SECRET/)
   await page.getByRole('checkbox',{name:/仅本轮允许/}).check()
@@ -158,6 +166,7 @@ export async function checkTutorSelection(page, url) {
   await send.click()
   await page.getByRole('alert').filter({hasText:'额度'}).waitFor()
   assert.equal(asks.length,1)
+  assert.equal(asks[0].protocol,1)
   assert.deepEqual(asks[0].history,[legacy.request])
   assert.equal(asks[0].shareHistory,true)
   assert.equal(asks[0].provider,'other')
@@ -180,8 +189,8 @@ export async function checkTutorSelection(page, url) {
   assert.equal(await page.locator('.tutor').evaluate(el=>el.scrollWidth<=el.clientWidth),true)
   await picker.click()
   await select('供应商').selectOption('codex')
-  await select('模型').selectOption('custom')
-  await select('思考强度').selectOption('low')
+  assert.equal(await select('模型').inputValue(),'custom')
+  assert.equal(await select('思考强度').inputValue(),'low')
   await button('应用').click()
   await input.fill('back on Codex')
   await send.click()
@@ -192,11 +201,147 @@ export async function checkTutorSelection(page, url) {
   assert.deepEqual(asks[3].history,[legacy.request])
   assert.equal(asks[3].previous,asks[2].request)
   assert.match(await page.locator('.tutor-meta').last().innerText(),/Codex · custom · Low/)
+  // Both types of history exist. Revoking the grant must restore the
+  // previous preference in the UI, preview and request payload.
+  await input.fill('do not include history')
+  await preview.click()
+  const recent=page.getByRole('checkbox',{name:'最近对话'})
+  const grant=page.getByRole('checkbox',{name:/仅本轮允许/})
+  await grant.check()
+  await grant.uncheck()
+  assert.ok(await recent.isChecked())
+  await recent.uncheck()
+  await grant.check()
+  assert.match(await context.innerText(),/old private reply/)
+  assert.match(await context.innerText(),/follow up/)
+  await grant.uncheck()
+  assert.ok(!await recent.isChecked())
+  assert.doesNotMatch(await context.innerText(),/old private reply|new reply/)
+  await send.click()
+  await page.getByText('new reply',{exact:true}).nth(3).waitFor()
+  assert.deepEqual(asks[4].history,[])
+  assert.equal(asks[4].shareHistory,false)
+
   await input.fill('retain this draft')
+  invalid=true
+  await send.click()
+  await page.getByRole('alert').getByRole('button',{name:'选择模型'}).click()
+  assert.equal(await select('模型').inputValue(),'custom')
+  await select('思考强度').selectOption('high')
+  await button('应用').click()
+  assert.equal(await input.inputValue(),'retain this draft')
+  assert.equal(asks.length,6)
+  assert.ok(await send.isEnabled())
+  // A formerly adjustable model can become fixed. Require an explicit
+  // confirmation even if there is no second model to switch to.
+  options[0].models[0].efforts=[]
+  options[0].models[0].defaultEffort=null
+  await picker.click()
+  await page.getByRole('dialog').getByText(/当前选项已失效/).waitFor()
+  assert.ok(await button('应用').isDisabled())
+  await select('思考强度').selectOption('')
+  await button('应用').click()
+  assert.equal(await picker.innerText(),'Codex · custom')
+  assert.equal(asks.length,6)
   restarted=true
   await picker.click()
   await page.getByRole('alert').filter({hasText:'本机服务已重启'}).waitFor()
   assert.equal(await input.inputValue(),'retain this draft')
   assert.ok(await send.isDisabled())
   assert.ok(await picker.isDisabled())
+}
+
+// Old history endpoints accept the request but ignore its history IDs. Stop
+// before sending, including when the learner never opens the picker.
+export async function checkTutorCompatibility(page,url) {
+  let protocol=1
+  let status=404
+  let probes=0, asks=0
+  await page.route('**/api/**',route=>{
+    switch (new URL(route.request().url()).pathname) {
+      case '/api/journal':
+        return route.fulfill({headers:{'X-Studio-Instance':'test'},json:{revision:0,state:null}})
+      case '/api/tutor':
+        return route.fulfill({json:{...emptyChat,protocol}})
+      case '/api/tutor/providers':
+        probes++
+        return route.fulfill({status,body:'Not found'})
+      case '/api/tutor/ask':
+        asks++
+    }
+    return route.abort()
+  })
+  const button=name=>page.getByRole('button',{name,exact:true})
+  const input=page.getByLabel('向助教提问')
+  const restart=page.getByRole('alert').filter({hasText:'重启本地学习平台'})
+  await page.goto(url)
+  for (status of [404,501]) {
+    await button('AI 助教').click()
+    await input.fill('copy me')
+    await button('选择助教模型').click()
+    await restart.waitFor()
+    assert.equal(await input.inputValue(),'copy me')
+    assert.ok(await button('发送').isDisabled())
+    await button('收起助教').click()
+  }
+  for (protocol of [undefined,2]) {
+    await button('AI 助教').click()
+    await restart.waitFor()
+    assert.equal(await input.inputValue(),'copy me')
+    await input.press('Control+Enter')
+    assert.ok(await button('发送').isDisabled())
+    assert.ok(await button('选择助教模型').isDisabled())
+    await button('收起助教').click()
+  }
+  assert.equal(probes,2)
+  assert.equal(asks,0)
+}
+
+export async function checkTutorAvailability(page,url) {
+  const missing={...codex,available:false,defaultChoice:null}
+  const asks=[]
+  const slow=Promise.withResolvers()
+  let started=false
+  await page.route('**/api/**',async route=>{
+    const req=route.request()
+    const path=new URL(req.url())
+    if (path.pathname==='/api/journal') return route.fulfill({headers:{'X-Studio-Instance':'test'},json:{revision:0,state:null}})
+    if (path.pathname==='/api/tutor') return route.fulfill({json:{...emptyChat,providers:[missing,other]}})
+    if (path.pathname==='/api/tutor/providers') {
+      if (path.searchParams.get('provider')==='codex') {
+        started=true
+        await slow.promise
+        return route.fulfill({json:[{...missing,models:[],error:'missing'}]})
+      }
+      return route.fulfill({json:[{...other,models:[{id:'tiny',name:'Tiny',efforts:[],defaultEffort:null}]}]})
+    }
+    if (path.pathname==='/api/tutor/ask') {
+      asks.push(req.postDataJSON())
+      return route.fulfill({status:409,json:'selection'})
+    }
+    return route.abort()
+  })
+  const button=name=>page.getByRole('button',{name,exact:true})
+  await page.goto(url)
+  await button('AI 助教').click()
+  await page.getByLabel('向助教提问').fill('choose explicitly')
+  assert.ok(await button('发送').isDisabled())
+  await page.getByRole('alert').getByRole('button',{name:'选择模型'}).click()
+  try {
+    const provider=page.getByRole('combobox',{name:'供应商'})
+    await provider.locator('option[value="other"]:enabled').waitFor({state:'attached'})
+    assert.equal(await provider.inputValue(),'')
+    assert.ok(await button('应用').isDisabled())
+    await provider.selectOption('other')
+    await button('应用').click({timeout:3000})
+    assert.ok(started)
+    assert.match(await button('选择助教模型').innerText(),/Example AI · tiny/)
+    assert.deepEqual(asks,[])
+    await button('发送').click()
+    await page.getByRole('alert').waitFor()
+    assert.deepEqual(asks.map(a=>a.provider),['other'])
+    assert.ok(await button('发送').isDisabled())
+  } finally {
+    slow.resolve()
+  }
 }

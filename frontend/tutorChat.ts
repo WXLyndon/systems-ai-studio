@@ -15,8 +15,9 @@ export const modes = {
 export type Mode = keyof typeof modes
 export type Choice = {provider:string; model:string|null; effort:string|null}
 export type TutorModel = {id:string; name:string; efforts:string[]; defaultEffort:string|null}
-export type Provider = {id:string; name:string; models:TutorModel[]; error?:string}
-export const defaultChoice:Choice = {provider:'codex',model:null,effort:'high'}
+export const tutorProtocol=1
+export type Provider = {id:string; name:string; available:boolean; defaultChoice:Choice|null; models?:TutorModel[]; error?:string}
+export const legacyProvider='codex'
 export type Turn = {request:string; mode:Mode; question:string; answer:string} & Partial<Choice>
 
 export function chooseModel(provider:string, model:TutorModel):Choice {
@@ -24,17 +25,31 @@ export function chooseModel(provider:string, model:TutorModel):Choice {
   return {provider,model:model.id,effort}
 }
 
-export function providerName(id='codex') {
-  return id==='codex'?'Codex':id==='antigravity'?'Antigravity':id
+export function providerName(id=legacyProvider, providers:Provider[]=[]) {
+  return providers.find(p=>p.id===id)?.name ?? (id===legacyProvider?'Codex':id)
 }
 
-export function badge({provider,model,effort}:Partial<Choice>) {
+export function badge({provider,model,effort}:Partial<Choice>,providers?:Provider[]) {
   const level=effort && (effort==='xhigh'?'XHigh':effort[0].toUpperCase()+effort.slice(1))
-  return [providerName(provider),model,level].filter(Boolean).join(' · ')
+  return [providerName(provider,providers),model,level].filter(Boolean).join(' · ')
 }
 export type History = {
   session:string|null; sessions:{session:string; title:string; count:number}[]
-  turns:Turn[]; available:boolean
+  turns:Turn[]; available:boolean; protocol:number; providers:Provider[]
+}
+
+export function initialChoice(providers:Provider[], saved?:Choice) {
+  // Only the server's default or a deliberate user selection may receive a question.
+  if (saved) return providers.some(p=>p.id===saved.provider && p.available) ? saved : null
+  return providers.find(p=>p.available && p.defaultChoice)?.defaultChoice ?? null
+}
+
+export function validChoice(provider:Provider|undefined, choice:Choice|null) {
+  if (!choice || !provider?.available || choice.provider!==provider.id ||
+      provider.error==='missing' || provider.error==='login') return false
+  if (choice.model===null) return provider.defaultChoice?.effort===choice.effort
+  const model=provider.models?.find(m=>m.id===choice.model)
+  return !!model && (model.efforts.length ? model.efforts.some(e=>e===choice.effort) : choice.effort===null)
 }
 
 export const labels = {
@@ -51,14 +66,14 @@ export function withoutPrivate(enabled:Record<Source,boolean>) {
 
 export function references(lesson:Lesson, entry:Entry, section:ChapterSection|undefined, questions:Question[],
                            answers:ChapterProgress['answers'], selection:string, code:string, turns:Turn[], activeText?:string, tab?:Tab,
-                           provider=defaultChoice.provider, shareHistory=false) {
+                           provider:string|null=legacyProvider, shareHistory=false) {
   const video = tab==='lecture'
   const quiz = answers ? questions.flatMap((q,i)=>answers[i]===undefined ? [] :
     [q.ask[0]+'\nMy answer: '+q.options[answers[i]]]).join('\n') :
     entry.answer===undefined ? '' : lesson.quiz.ask[0]+'\nMy answer: '+lesson.quiz.choices[entry.answer]
   const recent:string[] = []
   const historyIds:string[] = []
-  const eligible = shareHistory ? turns : turns.filter(turn=>(turn.provider??'codex')===provider)
+  const eligible = shareHistory ? turns : turns.filter(turn=>(turn.provider??legacyProvider)===provider)
   for (const turn of eligible.slice(-6).reverse()) {
     const pair = 'Student: '+turn.question+'\nTutor: '+turn.answer
     if (recent.join('\n\n').length+(recent.length?2:0)+pair.length>16000) break

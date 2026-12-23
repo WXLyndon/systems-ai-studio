@@ -2,7 +2,8 @@
 import re
 import threading
 import time
-from dataclasses import dataclass
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict, dataclass
 from typing import Callable, Generator, Optional, Union
 
 
@@ -10,7 +11,7 @@ class TutorError(Exception):
     """Only stable error codes may leave an adapter."""
 
     codes = {"missing", "login", "blocked", "busy", "stale", "cancelled", "timeout",
-             "limit", "storage", "selection", "length", "provider"}
+             "limit", "storage", "selection", "length", "provider", "restart"}
 
     def __init__(self, code):
         super().__init__(code if isinstance(code, str) and code in self.codes else "provider")
@@ -45,30 +46,58 @@ class Providers:
     def __init__(self, adapters):
         self.adapters = adapters
         self.cache = {}
+        self.probe_locks = {}
         self.lock = threading.Lock()
 
-    def available(self):
-        return any(adapter.available() for adapter in self.adapters.values())
+    def _available(self, key):
+        try:
+            return self.adapters[key].available()
+        except (OSError, TutorError):
+            return False
 
-    def catalog(self, refresh=False):
+    def available(self):
+        return any(self._available(key) for key in self.adapters)
+
+    def info(self, key):
+        """Cheap local metadata only. Never pick another adapter on the user's behalf."""
+        adapter = self.adapters[key]
+        available = self._available(key)
+        return {"id": key, "name": adapter.name, "available": available,
+                "defaultChoice": asdict(DEFAULT) if available and key == DEFAULT.provider else None}
+
+    def catalog(self, refresh=False, provider=None):
+        if provider is not None and provider not in self.adapters:
+            raise ValueError
+        keys = [provider] if provider is not None else list(self.adapters)
         requested = time.monotonic()
+        if len(keys) <= 1:
+            return [self._probe(key, refresh, requested) for key in keys]
+        with ThreadPoolExecutor(max_workers=len(keys)) as pool:
+            return list(pool.map(lambda key: self._probe(key, refresh, requested), keys))
+
+    def _probe(self, key, refresh, requested):
+        # Coalesce concurrent refreshes for this provider only. Never hold the
+        # cache lock across CLI I/O or make a send wait for a pending refresh.
         with self.lock:
-            result = []
-            for key, adapter in self.adapters.items():
+            gate = self.probe_locks.setdefault(key, threading.Lock())
+        with gate:
+            with self.lock:
                 stamp, row = self.cache.get(key, (0, None))
-                # Coalesce simultaneous refreshes, including failures.
-                if (row is None or (refresh and stamp < requested)
-                        or requested - stamp >= (15 if row.get("error") else 300)):
-                    row = {"id": key, "name": adapter.name, "models": []}
-                    try:
-                        if not adapter.available():
-                            raise TutorError("missing")
-                        row["models"] = adapter.probe()
-                    except TutorError as exc:
-                        row["error"] = str(exc)
-                    self.cache[key] = (time.monotonic(), row)
-                result.append(row)
-            return result
+            if (row is not None and (not refresh or stamp >= requested)
+                    and requested - stamp < (15 if row.get("error") else 300)):
+                return row
+            row = {**self.info(key), "models": []}
+            try:
+                if not row["available"]:
+                    raise TutorError("missing")
+                row["models"] = self.adapters[key].probe()
+            except TutorError as exc:
+                row["error"] = str(exc)
+            except OSError:
+                row["error"] = "provider"
+            with self.lock:
+                self.cache[key] = (time.monotonic(), row)
+            return row
 
     def selection(self, data):
         choice = DEFAULT
@@ -76,13 +105,15 @@ class Providers:
             choice = Choice(data["provider"], data["model"], data["effort"])
         if not identifier(choice.provider) or choice.provider not in self.adapters:
             raise ValueError
+        if not self._available(choice.provider):
+            raise TutorError("missing")
         if choice == DEFAULT:
             return choice
         if not identifier(choice.model) or (choice.effort is not None and not identifier(choice.effort)):
             raise ValueError
-        # A custom selection must come from this service's last successful
-        # picker response. Never start a probe or substitute a model on send.
-        _, row = self.cache.get(choice.provider, (0, None))
+        # Snapshot the last completed probe, including any failure.
+        with self.lock:
+            _, row = self.cache.get(choice.provider, (0, None))
         if row:
             for model in row["models"]:
                 if model["id"] == choice.model and choice.effort in (model["efforts"] or [None]):

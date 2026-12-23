@@ -14,6 +14,9 @@ else:
     import codex
     from providers import Choice, Providers, TutorError
 
+# Version 1 rebuilds recent turns from request IDs on the server.
+PROTOCOL = 1
+
 MODES = {
     "explain": "Build intuition with one small numerical example. End with a check for understanding.",
     "derive": "Derive step by step. Define symbols and tensor shapes, justify each step and check the result.",
@@ -159,10 +162,14 @@ class Tutor:
                        COALESCE(provider, 'codex') AS provider, model, effort FROM turns
                 WHERE lesson=? AND session=? ORDER BY id
             """, (lesson, session))]
-        return {"sessions": sessions, "session": session, "turns": turns,
-                "available": self.providers.available()}
+        providers = [self.providers.info(key) for key in self.providers.adapters]
+        return {"sessions": sessions, "session": session, "turns": turns, "protocol": PROTOCOL,
+                "providers": providers, "available": any(p["available"] for p in providers)}
 
     def begin(self, data):
+        # Leave unversioned clients on the original contract.
+        if "protocol" in data and (type(data["protocol"]) is not int or data["protocol"] != PROTOCOL):
+            raise TutorError("restart")
         choice = self.providers.selection(data)
         with self.lock:
             if self.active:

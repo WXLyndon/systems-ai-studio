@@ -42,12 +42,22 @@ def failure(error):
 
 
 def picker_model(item):
-    model = item["model"]
-    if item.get("hidden") or "text" not in item.get("inputModalities", ["text"]):
+    if not isinstance(item, dict) or item.get("hidden"):
         return None
-    levels = [level["reasoningEffort"] for level in item["supportedReasoningEfforts"]]
-    if not identifier(model) or not all(identifier(level) for level in levels):
-        raise TutorError("provider")
+    modalities = item.get("inputModalities", ["text"])
+    if not isinstance(modalities, list) or "text" not in modalities:
+        return None
+    model = item.get("model")
+    efforts = item.get("supportedReasoningEfforts")
+    # Only an explicit empty list advertises a fixed model. An incomplete
+    # entry must not enable an unverified choice or discard its neighbours.
+    if not identifier(model) or not isinstance(efforts, list):
+        return None
+    levels = []
+    for entry in efforts:
+        if not isinstance(entry, dict) or not identifier(entry.get("reasoningEffort")):
+            return None
+        levels.append(entry["reasoningEffort"])
     name = item.get("displayName")
     default = item.get("defaultReasoningEffort")
     return {"id": model, "name": name if isinstance(name, str) and name else model,
@@ -74,6 +84,7 @@ def exchange(proc, cwd, instructions, text, cancelled, timeout, choice, models):
     tick = time.monotonic()
     thread = turn = None
     cursors = set()  # check every page before turn/start, fail closed on cycles
+    catalog = {}
     buffer = b""
     message = ""
     separate = False
@@ -126,14 +137,17 @@ def exchange(proc, cwd, instructions, text, cancelled, timeout, choice, models):
                     continue
                 send("config/read", {"includeLayers": False, "cwd": cwd}, 3)
             elif seq == 8 and models is not None:
+                if not isinstance(result["data"], list):
+                    raise TutorError("provider")
                 for item in result["data"]:
                     model = picker_model(item)
                     if model:
-                        if any(m["id"] == model["id"] for m in models):
-                            raise TutorError("provider")
-                        models.append(model)
+                        # Keep ambiguous IDs out of the allowlist across all pages.
+                        key = model["id"]
+                        catalog[key] = None if key in catalog else model
                 cursor = result.get("nextCursor")
                 if cursor is None:
+                    models.extend(item for item in catalog.values() if item is not None)
                     return
                 if not isinstance(cursor, str) or not cursor or cursor in cursors:
                     raise TutorError("provider")

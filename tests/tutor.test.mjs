@@ -4,7 +4,8 @@ import { lessons } from '../content/cs231n/lessons.ts'
 import { questions } from '../content/cs231n/l3/practice.ts'
 import { sections } from '../content/cs231n/l3/sections.ts'
 import { TutorDrafts } from '../frontend/tutorDrafts.ts'
-import { attachments, badge, chooseModel, defaults, modes, references, stream, withoutPrivate } from '../frontend/tutorChat.ts'
+import { attachments, badge, check, chooseModel, defaults, initialChoice, modes, references, stream,
+  validChoice, withoutPrivate } from '../frontend/tutorChat.ts'
 
 const l3 = lessons.find(l=>l.id===3)
 test('the preview includes the current section and excludes notes, code and attempts by default',()=>{
@@ -144,4 +145,42 @@ test('the badge follows the committed model, legacy metadata is not guessed, and
   assert.equal(chooseModel('other',{id:'two',efforts:[],defaultEffort:null}).effort,null)
   const meta=await stream(response([{type:'done',provider:'codex',model:'actual',effort:'xhigh'}]),()=>{})
   assert.equal(badge(meta),'Codex · actual · XHigh')
+})
+
+test('a missing provider never silently redirects a saved or default choice',()=>{
+  const fallback={provider:'codex',model:null,effort:'high'}
+  const codex={id:'codex',name:'Codex',available:true,defaultChoice:fallback}
+  const other={id:'alt',name:'Demo AI',available:true,defaultChoice:null}
+  const fixed={provider:'alt',model:'small',effort:null}
+  assert.equal(initialChoice([other,codex]),fallback)
+  assert.equal(initialChoice([other,{...codex,available:false}]),null)
+  assert.equal(initialChoice([codex],fixed),null)
+  assert.equal(initialChoice([other,codex],fixed),fixed)
+  assert.equal(badge(fixed,[codex,other]),'Demo AI · small')
+  assert.ok(validChoice(codex,fallback))
+  assert.ok(!validChoice({...codex,error:'login'},fallback))
+  assert.ok(!validChoice(other,{...fixed,model:null}))
+})
+
+test('only this page remembers applied choices and a removed effort cannot be reapplied',()=>{
+  const drafts=new TutorDrafts()
+  const low={provider:'one',model:'custom',effort:'low'}
+  const fixed={provider:'two',model:'small',effort:null}
+  drafts.rememberChoice(low)
+  drafts.rememberChoice(fixed)
+  assert.equal(drafts.choice(),fixed)
+  assert.equal(drafts.choice('one'),low)
+  assert.equal(new TutorDrafts().choice('one'),undefined)
+  const options={id:'one',available:true,models:[{id:'custom',efforts:['high']}]}
+  assert.ok(!validChoice(options,low))
+  assert.ok(validChoice(options,{...low,effort:'high'}))
+  assert.ok(!validChoice({...options,models:[]},low))
+  assert.ok(validChoice({id:'two',available:true,models:[{id:'small',efforts:[]}]},fixed))
+})
+
+test('legacy tutor routes require a restart even for non-JSON error pages',async()=>{
+  for (const status of [404,501]) {
+    await assert.rejects(check(new Response('unknown route',{status})),/restart/)
+  }
+  await assert.rejects(check(new Response('"instance"',{status:409})),/instance/)
 })
