@@ -5,12 +5,14 @@ import selectors
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 from contextlib import suppress
 
-
-class TutorError(Exception):
-    """Only stable error codes may leave the adapter."""
+if __package__:
+    from .providers import Choice, DEFAULT, Provider, TutorError, identifier
+else:
+    from providers import Choice, DEFAULT, Provider, TutorError, identifier
 
 
 def executable():
@@ -39,7 +41,21 @@ def failure(error):
     return TutorError("provider")
 
 
-def exchange(proc, cwd, instructions, text, cancelled, timeout):
+def picker_model(item):
+    model = item["model"]
+    if item.get("hidden") or "text" not in item.get("inputModalities", ["text"]):
+        return None
+    levels = [level["reasoningEffort"] for level in item["supportedReasoningEfforts"]]
+    if not identifier(model) or not all(identifier(level) for level in levels):
+        raise TutorError("provider")
+    name = item.get("displayName")
+    default = item.get("defaultReasoningEffort")
+    return {"id": model, "name": name if isinstance(name, str) and name else model,
+            "efforts": list(dict.fromkeys(levels)),
+            "defaultEffort": default if default in levels else next(iter(levels), None)}
+
+
+def exchange(proc, cwd, instructions, text, cancelled, timeout, choice, models):
     deadline = time.monotonic() + timeout
     os.set_blocking(proc.stdin.fileno(), False)
     pending = bytearray()
@@ -51,6 +67,9 @@ def exchange(proc, cwd, instructions, text, cancelled, timeout):
         if not pending:
             poll.register(proc.stdin, selectors.EVENT_WRITE)
         pending.extend(json.dumps(packet, ensure_ascii=False).encode() + b"\n")
+
+    def list_models(cursor=None):
+        send("model/list", {"modelProvider": "openai", "includeHidden": False, "cursor": cursor}, 8)
 
     tick = time.monotonic()
     thread = turn = None
@@ -102,11 +121,32 @@ def exchange(proc, cwd, instructions, text, cancelled, timeout):
             elif seq == 2:
                 if (result.get("account") or {}).get("type") != "chatgpt":
                     raise TutorError("login")
+                if models is not None:
+                    list_models()
+                    continue
                 send("config/read", {"includeLayers": False, "cwd": cwd}, 3)
+            elif seq == 8 and models is not None:
+                for item in result["data"]:
+                    model = picker_model(item)
+                    if model:
+                        if any(m["id"] == model["id"] for m in models):
+                            raise TutorError("provider")
+                        models.append(model)
+                cursor = result.get("nextCursor")
+                if cursor is None:
+                    return
+                if not isinstance(cursor, str) or not cursor or cursor in cursors:
+                    raise TutorError("provider")
+                cursors.add(cursor)
+                list_models(cursor)
+            elif models is not None:
+                if seq is not None:
+                    raise TutorError("provider")
             elif seq == 3:
                 # Empty maps merge with user settings. Disable each configured server by name.
                 disabled = {name: {"enabled": False} for name in (result["config"].get("mcp_servers") or {})}
                 send("thread/start", {
+                    **({"model": choice.model} if choice.model else {}),
                     "config": {"mcp_servers": disabled},
                     "cwd": cwd, "ephemeral": True, "environments": [], "useSearchMcp": False,
                     "sandbox": "read-only", "approvalPolicy": "never", "modelProvider": "openai",
@@ -117,6 +157,11 @@ def exchange(proc, cwd, instructions, text, cancelled, timeout):
                 if (result["modelProvider"] != "openai" or result["approvalPolicy"] != "never"
                         or sandbox["type"] != "readOnly" or sandbox.get("networkAccess")):
                     raise TutorError("blocked")
+                actual = result.get("model")
+                if choice.model and actual != choice.model:
+                    raise TutorError("selection")
+                if identifier(actual):
+                    yield Choice("codex", actual, choice.effort)
                 thread = result["thread"]["id"]
                 send("mcpServerStatus/list", {"threadId": thread, "detail": "toolsAndAuthOnly"}, 5)
             elif seq == 5:
@@ -133,7 +178,8 @@ def exchange(proc, cwd, instructions, text, cancelled, timeout):
                     send("mcpServerStatus/list", {"threadId": thread, "detail": "toolsAndAuthOnly",
                                                   "cursor": cursor}, 5)
                     continue
-                send("turn/start", {"threadId": thread, "environments": [], "effort": "high",
+                send("turn/start", {"threadId": thread, "environments": [],
+                                    **({"effort": choice.effort} if choice.effort else {}),
                                     "input": [{"type": "text", "text": text}]}, 6)
             elif seq == 6:
                 turn = result["turn"]["id"]
@@ -167,7 +213,7 @@ def exchange(proc, cwd, instructions, text, cancelled, timeout):
                     return
 
 
-def answer(instructions, text, cancelled, timeout=240):
+def answer(instructions, text, cancelled, timeout=240, *, choice=DEFAULT, models=None):
     env = {k: v for k, v in os.environ.items() if k not in
            ("OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL", "CODEX_THREAD_ID")}
     try:
@@ -175,7 +221,7 @@ def answer(instructions, text, cancelled, timeout=240):
             with subprocess.Popen(command(), cwd=cwd, env=env, stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
                 try:
-                    yield from exchange(proc, cwd, instructions, text, cancelled, timeout)
+                    yield from exchange(proc, cwd, instructions, text, cancelled, timeout, choice, models)
                 finally:
                     with suppress(OSError):
                         proc.stdin.close()
@@ -185,3 +231,18 @@ def answer(instructions, text, cancelled, timeout=240):
                         proc.kill()
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
         raise TutorError("provider") from exc
+
+
+def probe():
+    models = []
+    # This branch stops at model/list, before config/read or thread/start.
+    for _ in answer("", "", threading.Event(), timeout=10, models=models):
+        pass
+    return models
+
+
+def stream(instructions, text, stop, choice):
+    return answer(instructions, text, stop, choice=choice)
+
+
+ADAPTER = Provider("Codex", lambda: bool(executable()), probe, stream)

@@ -1,7 +1,10 @@
+import type { Choice } from './tutorChat'
+
 export type Draft = {question:string; code:string}
 
 // Owned by the mounted studio. Never put snippets or opt-ins in the journal.
 export class TutorDrafts {
+  choice?:Choice
   private current = new Map<number,string>()
   private byLesson = new Map<number,Map<string,Draft>>()
   private unread = new Map<string,string>()

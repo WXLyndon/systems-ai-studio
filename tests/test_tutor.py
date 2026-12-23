@@ -1,14 +1,17 @@
 import http.client
 import json
+import sqlite3
 import sys
 import tempfile
 import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
-from backend import codex, server, tutor
+from backend import codex, providers, server, tutor
 from backend.server import create_server
 
 
@@ -31,7 +34,7 @@ class TutorTests(unittest.TestCase):
         self.addCleanup(self.server.shutdown)
         self.origin = f"http://127.0.0.1:{self.server.server_port}"
         # Tests must never reach the installed Codex or a real account.
-        mock = patch.object(codex, "answer", side_effect=lambda *_: (s for s in ["2", "w"]))
+        mock = patch.object(codex, "answer", side_effect=lambda *args, **kwargs: (s for s in ["2", "w"]))
         self.answer = mock.start()
         self.addCleanup(mock.stop)
 
@@ -67,6 +70,132 @@ class TutorTests(unittest.TestCase):
         self.assertEqual(self.ask()[-1]["type"], "done")
         self.assertEqual(self.history()["turns"][0]["answer"], "2w")
 
+    def add_provider(self, name="other"):
+        seen = []
+        def probe():
+            return [{"id": "brief", "name": "Brief", "efforts": [], "defaultEffort": None},
+                    {"id": "think", "name": "Think", "efforts": ["low", "high"], "defaultEffort": "low"}]
+        def stream(instructions, text, stop, choice):
+            seen.append((json.loads(text), choice))
+            yield None
+            yield "other answer"
+        registry = self.server.tutor.providers
+        registry.adapters["codex"] = providers.Provider("Codex", lambda: True, list, codex.stream)
+        registry.adapters[name] = providers.Provider("Other", lambda: True, probe, stream)
+        return seen
+
+    def test_provider_catalog_is_independent_scoped_cached_and_refreshable(self):
+        registry = self.server.tutor.providers
+        calls = []
+        def probe():
+            calls.append(True)
+            if len(calls) == 1:
+                raise providers.TutorError("login")
+            return []
+        registry.adapters["codex"] = providers.Provider("Codex", lambda: True, probe, None)
+        for instance in ("", "another"):
+            self.assertEqual(self.request("/providers?refresh=1", instance=instance).status, 409)
+        self.assertEqual(self.request("/providers", origin="https://other.site").status, 403)
+        self.assertTrue(self.history()["available"])
+        self.assertEqual(calls, [])
+        self.assertEqual(json.load(self.request("/providers"))[0]["error"], "login")
+        self.assertEqual(json.load(self.request("/providers"))[0]["error"], "login")
+        self.assertEqual(len(calls), 1)
+        self.assertNotIn("error", json.load(self.request("/providers?refresh=1"))[0])
+        self.assertEqual(len(calls), 2)
+        with patch.object(providers.time, "monotonic", return_value=time.monotonic()+301):
+            registry.catalog()
+        self.assertEqual(len(calls), 3)
+        self.answer.assert_not_called()
+
+    def test_explicit_selection_requires_advertised_pair_and_no_fallback(self):
+        seen = self.add_provider()
+        choice = dict(provider="other", model="think", effort="low")
+        self.assertEqual(self.request("/ask", question(**choice)).status, 409)
+        json.load(self.request("/providers"))
+        for bad in ({"provider":"unknown"}, {"provider":"antigravity"}, {"model":"other"},
+                    {"effort":"xhigh"}, {"effort":[]}, {"model":"brief"}, {"model":"../fake"},
+                    {"provider":None}, {"model":None}, {"effort":None}, {"shareHistory":1},
+                    {"history":"bad"}, {"history":["a"*32]*7}):
+            with self.subTest(bad=bad):
+                self.assertIn(self.request("/ask", question(**{**choice, **bad})).status, (400, 409))
+        self.assertEqual(self.request("/ask", question(provider="other")).status, 400)
+        self.assertFalse(seen)
+        events = self.ask(**choice)
+        self.assertEqual(events[-1], {"type":"done", "text":"", **choice})
+        self.assertEqual(seen[0][1], providers.Choice(**choice))
+        turn = self.history()["turns"][0]
+        self.assertEqual({k:turn[k] for k in choice}, choice)
+        def limit(*args):
+            raise providers.TutorError("limit")
+        self.server.tutor.providers.adapters["other"] = providers.Provider("Other", lambda:True, list, limit)
+        self.assertEqual(self.ask(request="c"*32, previous="a"*32, **choice)[-1]["text"], "limit")
+        self.assertEqual(len(self.history()["turns"]), 1)
+        # A refresh that removes a model invalidates the previous selection.
+        json.load(self.request("/providers?refresh=1"))
+        self.assertEqual(self.request("/ask", question(request="c"*32, previous="a"*32, **choice)).status, 409)
+        self.answer.assert_not_called()
+
+    def test_foreign_history_requires_fresh_consent_on_every_turn(self):
+        seen = self.add_provider()
+        json.load(self.request("/providers"))
+        a, b, c, d = (letter*32 for letter in "abcd")
+        choice = dict(provider="other", model="brief", effort=None)
+        self.ask(question="old private Codex question")
+        def next_turn(**kw):
+            return question(**{**choice, "previous":a, "request":b, "context":"lesson", **kw})
+        for extra in (dict(history=[a]), dict(session="f"*32, previous=None, history=[a], shareHistory=True),
+                      dict(lesson=4, previous=None, history=[a], shareHistory=True)):
+            self.assertEqual(self.request("/ask", next_turn(**extra)).status, 409)
+        self.assertFalse(seen)
+        self.ask(**next_turn(question="new question"))
+        self.assertEqual(seen[0][0]["reference"], "lesson")
+        self.assertEqual(self.request("/ask", next_turn(request=c, previous=b, history=[b], context="x"*32000)).status, 400)
+        self.ask(**next_turn(request=c, previous=b, history=[a,b], shareHistory=True))
+        self.assertIn("old private Codex question", seen[1][0]["reference"])
+        self.assertEqual(self.request("/ask", next_turn(request=d, previous=c, history=[a,b,c])).status, 409)
+        self.ask(**next_turn(request=d, previous=c, history=[b,c]))
+        self.assertEqual(seen[2][0]["reference"],
+                         "lesson\n\n[Recent chat]\nStudent: new question\nTutor: other answer"
+                         "\n\nStudent: 求导\nTutor: other answer")
+        self.assertEqual(self.answer.call_count, 1)
+
+    def test_legacy_turns_migrate_once_and_remain_usable_by_old_writers(self):
+        service = self.server.tutor
+        with closing(sqlite3.connect(service.path)) as db, db:
+            db.execute("""CREATE TABLE turns (id INTEGER PRIMARY KEY, lesson INTEGER, session TEXT,
+                       request TEXT UNIQUE, mode TEXT, question TEXT, answer TEXT, created TEXT)""")
+            old = "INSERT INTO turns(lesson,session,request,mode,question,answer) VALUES (3,?,?,'derive','q','a')"
+            db.execute(old, ("b"*32,"a"*32))
+        first = self.history()["turns"][0]
+        self.assertEqual((first["provider"], first["model"], first["effort"]), ("codex", None, None))
+        self.answer.side_effect = lambda *args, **kwargs: (item for item in [providers.Choice("codex", "resolved", "high"), "first"])
+        meta = self.ask(request="c"*32, previous="a"*32, history=["a"*32],
+                        provider="codex", model=None, effort="high")[-1]
+        self.assertEqual(meta["model"], "resolved")
+        with closing(sqlite3.connect(service.path)) as db, db:
+            db.execute(old, ("b"*32,"d"*32))
+            self.assertEqual(db.execute("SELECT provider FROM turns WHERE id=1").fetchone(), (None,))
+        turns = tutor.Tutor(service.path).history(3, None)["turns"]
+        self.assertEqual([t["answer"] for t in turns], ["a","first","a"])
+        self.assertEqual([t["effort"] for t in turns], [None,"high",None])
+
+    def test_concurrent_open_finishes_partial_schema_without_changing_provenance(self):
+        path = self.server.tutor.path
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute("""CREATE TABLE turns (id INTEGER PRIMARY KEY, lesson INTEGER, session TEXT,
+                       request TEXT UNIQUE, mode TEXT, question TEXT, answer TEXT, created TEXT, provider TEXT)""")
+            db.execute("""INSERT INTO turns(lesson,session,request,mode,question,answer,provider)
+                       VALUES (3,?,?,'derive','q','a','other')""", ("b"*32, "a"*32))
+        barrier = threading.Barrier(3)
+        def read(_):
+            barrier.wait(timeout=3)
+            return tutor.Tutor(path).history(3, None)["turns"][0]
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            for row in pool.map(read, range(3)):
+                self.assertEqual((row["provider"], row["model"], row["effort"]), ("other", None, None))
+        self.answer.assert_not_called()
+
     def test_sessions_are_local_complete_and_lecture_scoped(self):
         events = self.ask()
         self.assertEqual([e["type"] for e in events], ["start", "delta", "delta", "done"])
@@ -87,9 +216,11 @@ class TutorTests(unittest.TestCase):
         self.assertEqual(self.request("/ask", question()).status, 409)
         self.assertEqual(self.server.journal.read(), {"revision": 0, "state": None})
         self.assertNotIn(b"private snippet", self.server.tutor.path.read_bytes())
+        self.assertEqual(self.answer.call_args.kwargs["choice"], providers.DEFAULT)
 
     def test_cancel_during_stream_and_retry(self):
-        def slow(_, __, stop):
+        def slow(_, __, stop, *, choice):
+            self.assertEqual(choice, providers.DEFAULT)
             yield "片段"
             stop.wait(3)
             yield "晚到的内容"
@@ -106,11 +237,11 @@ class TutorTests(unittest.TestCase):
         self.assertTrue(json.load(self.request("/cancel", {"request": "a"*32}))["cancelled"])
         self.assertEqual(json.loads(response.read()), {"type": "error", "text": "cancelled"})
         self.assertEqual(self.history()["sessions"], [])
-        self.answer.side_effect = lambda *_: (s for s in ["retry"])
+        self.answer.side_effect = lambda *args, **kwargs: (s for s in ["retry"])
         self.assertEqual(self.ask()[-1]["type"], "done")
 
     def test_timeout_discards_partial_reply_and_allows_retry(self):
-        def timed_out(*_):
+        def timed_out(*args, **kwargs):
             yield None  # heartbeat during reasoning
             yield "partial"
             raise codex.TutorError("timeout")
@@ -121,7 +252,7 @@ class TutorTests(unittest.TestCase):
         self.assertEqual(events[-1]["text"], "timeout")
         self.assertEqual(self.history()["turns"], [])
 
-        self.answer.side_effect = lambda *_: (s for s in ["retry"])
+        self.answer.side_effect = lambda *args, **kwargs: (s for s in ["retry"])
         self.assertEqual(self.ask()[-1]["type"], "done")
         self.assertEqual([turn["answer"] for turn in self.history()["turns"]], ["retry"])
 
@@ -132,25 +263,25 @@ class TutorTests(unittest.TestCase):
         a = question(previous="a"*32, request="c"*32)
         b = question(previous="a"*32, request="d"*32)
         # Both initial checks pass. Only the first completed reply may commit.
-        stop_a, stop_b = first.begin(a), second.begin(b)
+        job_a, job_b = first.begin(a), second.begin(b)
         events = []
         def emit(kind, text=""):
             events.append((kind, text))
-        first.stream(a, tutor.prompt(a), stop_a, emit)
+        first.stream(a, job_a, emit)
         self.assertEqual(events[-1], ("done", ""))
-        second.stream(b, tutor.prompt(b), stop_b, emit)
+        second.stream(b, job_b, emit)
         self.assertEqual(events[-1], ("error", "stale"))
         self.assertIsNone(second.active)
         self.assertEqual([turn["request"] for turn in self.history()["turns"]], ["a"*32, "c"*32])
         self.assertEqual(self.ask(previous="c"*32, request="d"*32)[-1]["type"], "done")
 
     def test_error_never_saves_partial_and_does_not_lock(self):
-        def failing(*_):
+        def failing(*args, **kwargs):
             yield "partial"
             raise codex.failure("401 secret detail")
         self.answer.side_effect = failing
         self.assertEqual(self.ask()[-1], {"type": "error", "text": "login"})
-        self.answer.side_effect = lambda *_: (s for s in [])
+        self.answer.side_effect = lambda *args, **kwargs: (s for s in [])
         self.assertEqual(self.ask()[-1]["text"], "provider")
         self.assertEqual(self.history()["turns"], [])
         self.assertIsNone(self.server.tutor.active)
@@ -183,7 +314,7 @@ class TutorTests(unittest.TestCase):
             with create_server(0, path) as default:
                 self.assertEqual(default.tutor.path, legacy.resolve())
                 data = question()
-                default.tutor.stream(data, tutor.prompt(data), default.tutor.begin(data), lambda *_: None)
+                default.tutor.stream(data, default.tutor.begin(data), lambda *_: None)
             before = legacy.read_bytes()
             with create_server(0, path.with_suffix(".db")) as custom:
                 self.assertEqual(custom.tutor.history(3, None)["turns"], [])
@@ -225,12 +356,27 @@ reply(1)
 read('initialized')
 read('account/read')
 reply(2,account={'type':'apiKey' if scenario=='login' else 'chatgpt'})
+if scenario.startswith('models'):
+    first=read('model/list')
+    assert first['modelProvider']=='openai' and first['includeHidden'] is False
+    item=dict(id='picker-key',model='actual-slug',displayName='Visible',defaultReasoningEffort='low',
+              supportedReasoningEfforts=[dict(reasoningEffort=e) for e in ('low','high')])
+    reply(8,data=[item,dict(item,hidden=True),dict(item,inputModalities=['audio'])],nextCursor='more')
+    assert read('model/list')['cursor']=='more'
+    reply(8,data=[dict(item,model='fixed',supportedReasoningEfforts=[])],
+          nextCursor='more' if scenario=='models-cycle' else None)
+    assert sys.stdin.read()==''
+    sys.exit()
 read('config/read')
 reply(3,config={'mcp_servers':{'example':{'enabled':True}}})
 thread=read('thread/start')
 assert thread['config']['mcp_servers']=={'example':{'enabled':False}}
 assert thread['ephemeral'] and thread['environments']==[] and thread['sandbox']=='read-only'
-reply(4,thread={'id':'t'},sandbox={'type':'readOnly','networkAccess':scenario=='unsafe'},
+if scenario in ('chosen','mismatch'):
+    assert thread['model']=='selected'
+else:
+    assert 'model' not in thread
+reply(4,model='selected' if scenario=='chosen' else None,thread={'id':'t'},sandbox={'type':'readOnly','networkAccess':scenario=='unsafe'},
       modelProvider='openai',approvalPolicy='never')
 assert read('mcpServerStatus/list')['threadId']=='t'
 if scenario in ('pages','late_tools','cycle','unverified'):
@@ -247,6 +393,8 @@ if scenario=='stalled':
     sys.exit()
 turn=read('turn/start')
 assert turn['threadId']=='t' and turn['environments']==[]
+if scenario=='chosen':
+    assert turn['effort']=='low'
 if scenario=='long':
     assert turn['input'][0]['text']=='讲'*32000
 if scenario=='broken':
@@ -287,6 +435,22 @@ send(method='turn/completed',params=dict(threadId='t',turn={'id':'a','status':'c
         with self.mock_server(scenario):
             return list(codex.answer("test", text, stop or threading.Event(),
                                      timeout=.55 if scenario in ("timeout", "broken") else timeout))
+
+    def test_catalog_paginates_without_starting_a_thread(self):
+        with self.mock_server("models"):
+            self.assertEqual(codex.probe(), [
+                {"id":"actual-slug", "name":"Visible", "efforts":["low","high"], "defaultEffort":"low"},
+                {"id":"fixed", "name":"Visible", "efforts":[], "defaultEffort":None},
+            ])
+        with self.mock_server("models-cycle"), self.assertRaisesRegex(codex.TutorError, "provider"):
+            codex.probe()
+
+    def test_selected_model_must_be_confirmed_before_sending_question(self):
+        choice = providers.Choice("codex", "selected", "low")
+        with self.mock_server("chosen"):
+            self.assertEqual(list(codex.stream("guide", "test", threading.Event(), choice)), [choice,"yes","!"])
+        with self.mock_server("mismatch"), self.assertRaisesRegex(codex.TutorError, "selection"):
+            list(codex.stream("guide", "test", threading.Event(), choice))
 
     def test_all_modes_send_high_reasoning_effort(self):
         with self.mock_server("effort"):
@@ -343,6 +507,9 @@ send(method='turn/completed',params=dict(threadId='t',turn={'id':'a','status':'c
     def test_timeout_survives_closed_interrupt_pipe(self):
         with self.assertRaisesRegex(codex.TutorError, "timeout"):
             self.run_protocol("broken")
+
+    def test_unrecognized_errors_do_not_expose_adapter_details(self):
+        self.assertEqual(str(providers.TutorError("untrusted personal details")), "provider")
 
     def test_no_cli(self):
         with patch.object(codex, "executable", return_value=None), self.assertRaisesRegex(codex.TutorError, "missing"):

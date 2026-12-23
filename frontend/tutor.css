@@ -3,9 +3,19 @@
 .tutor { display:flex; flex-direction:column; min-height:0; height:100%; font-size:13px; color:var(--copy); overflow:auto; --pad:clamp(13px,1.25vw,20px) }
 .tutor-head,.tutor-bottom { flex:none; padding:14px var(--pad) }
 .tutor-head { display:grid; gap:10px; grid-template-columns:minmax(0,1fr); border-bottom:1px solid var(--border) }
-.tutor-head h3 { color:var(--text) }
+.tutor-head h3 { color:var(--text); flex:none }
 .tutor-head h3 svg { color:var(--accent) }
-.tutor-head h3 span { color:var(--mint); background:#16302c; border:1px solid #235149; font:12px var(--mono); padding:3px 6px; border-radius:5px }
+.tutor-choice { min-width:0; margin-right:auto; color:var(--mint); background:#16302c; border:1px solid #235149; font:12px var(--mono); padding:5px 7px; gap:4px; border-radius:7px }
+.tutor-choice span { overflow:hidden; text-overflow:ellipsis }
+.tutor-choice svg { flex:none }
+.tutor-choice:hover { border-color:var(--mint) }
+.tutor-picker { box-sizing:border-box; width:min(380px,92vw); max-height:90dvh; background:var(--panel); color:var(--copy); border:1px solid var(--border); border-radius:14px; padding:18px; margin:auto; box-shadow:0 18px 60px #0006 }
+.tutor-picker::backdrop { background:#05080cb3 }
+.tutor-picker label { display:grid; grid-template-columns:minmax(0,1fr); gap:5px; margin:12px 0 }
+.tutor-picker p { color:var(--muted); font-size:12px; margin:14px 0 18px }
+.tutor-picker select:disabled { opacity:.65 }
+.share-history { display:flex; align-items:baseline; gap:6px; color:var(--sun); margin-bottom:10px; cursor:pointer }
+.share-history input { accent-color:var(--sun) }
 .tutor-row { display:flex; gap:8px; align-items:center }
 .tutor-row .icon { background:var(--card); border:1px solid var(--border); height:34px; width:34px }
 .tutor select { border:1px solid #343a46; color:var(--copy); font:inherit; width:100%; min-width:0; border-radius:7px; background:var(--page); height:34px; padding:0 6px; text-overflow:ellipsis }
@@ -19,8 +29,8 @@
 .tutor-intro button:hover { border-color:#975233 }
 .exchange+.exchange { margin-top:24px }
 .tutor-question { color:var(--text); padding:10px 13px; border-radius:10px 10px 2px 10px; background:#33241f; border:1px solid #613f32; white-space:pre-wrap; line-height:1.7; width:fit-content; max-width:96%; margin-left:auto }
-.tutor-meta { display:flex; align-items:center; justify-content:space-between; margin:17px 0 7px; font-size:12px; font-weight:500; color:var(--muted) }
-.tutor-meta button { color:var(--mint); gap:4px; padding:3px }
+.tutor-meta { display:flex; gap:6px; overflow-wrap:anywhere; align-items:center; justify-content:space-between; margin:17px 0 7px; font-size:12px; font-weight:500; color:var(--muted) }
+.tutor-meta button { flex:none; color:var(--mint); gap:4px; padding:3px }
 .tutor-meta button:hover { text-decoration:underline }
 .tutor-bottom { border-top:1px solid var(--border); background:var(--panel); padding-top:12px }
 .preview-toggle { display:flex; width:100%; gap:6px; font-size:12px; margin-bottom:10px }

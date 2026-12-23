@@ -278,10 +278,13 @@ class StudioHandler(BaseHTTPRequestHandler):
             except (sqlite3.Error, ValueError, RecursionError):
                 return self.reply(500, "Unable to read journal")
             return self.reply(200, result, instance=self.server.instance)
-        if path in ("/api/tutor", "/api/tutor/status") and not self.same_instance():
+        if path in ("/api/tutor", "/api/tutor/status", "/api/tutor/providers") and not self.same_instance():
             return self.reply(409, "instance")
         if path == "/api/tutor/status":
-            return self.reply(200, {"available": bool(tutor.codex.executable())})
+            return self.reply(200, {"available": self.server.tutor.providers.available()})
+        if path == "/api/tutor/providers":
+            refresh = parse_qs(urlsplit(self.path).query).get("refresh") == ["1"]
+            return self.reply(200, self.server.tutor.providers.catalog(refresh))
         if path == "/api/tutor":
             try:
                 query = parse_qs(urlsplit(self.path).query)
@@ -330,16 +333,15 @@ class StudioHandler(BaseHTTPRequestHandler):
             raw = self.rfile.read(size)
             if not self.same_instance():
                 return self.reply(409, "instance")
-            data = json.loads(raw)
+            data = json.loads(raw, object_pairs_hook=unique_fields)
             if self.path == "/api/tutor/cancel":
                 if not tutor.valid_id(data["request"]):
                     raise ValueError
                 return self.reply(200, {"cancelled": service.cancel(data["request"])})
-            args = tutor.prompt(data)
-            stop = service.begin(data)
+            job = service.begin(data)
         except (ValueError, KeyError, TypeError, RecursionError):
             return self.reply(400, "invalid")
-        except tutor.codex.TutorError as exc:
+        except tutor.TutorError as exc:
             return self.reply(409, str(exc))
         except sqlite3.Error:
             return self.reply(500, "storage")
@@ -351,13 +353,16 @@ class StudioHandler(BaseHTTPRequestHandler):
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("X-Content-Type-Options", "nosniff")
                 self.end_headers()
-            self.wfile.write((json.dumps({"type": kind, "text": text}) + "\n").encode())
+            event = {"type": kind, "text": text}
+            if kind == "done" and isinstance(text, dict):
+                event = {"type": kind, "text": "", **text}
+            self.wfile.write((json.dumps(event) + "\n").encode())
             self.wfile.flush()
 
         try:
-            service.stream(data, args, stop, emit)
+            service.stream(data, job, emit)
         except OSError:
-            stop.set()  # browser disconnected
+            job.stop.set()  # browser disconnected
 
     def do_PUT(self):
         if not self.allowed():

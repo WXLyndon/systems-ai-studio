@@ -65,7 +65,7 @@ function App({start}: {start: Snapshot}) {
     const media = matchMedia(narrow)
     const change = ()=>{setMobile(media.matches);setDrawer(undefined)}
     const escape = (event: KeyboardEvent)=>{
-      if (event.key !== 'Escape' || document.querySelector('.note-library[open]')) return
+      if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return
       if (menu) setMenu(false)
       else if (drawer) setDrawer(undefined)
       else setFocus(false)

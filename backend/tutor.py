@@ -4,12 +4,15 @@ import re
 import sqlite3
 import threading
 from contextlib import closing
+from dataclasses import dataclass
 
 if __package__:
     from . import catalog, codex
+    from .providers import Choice, Providers, TutorError
 else:
     import catalog
     import codex
+    from providers import Choice, Providers, TutorError
 
 MODES = {
     "explain": "Build intuition with one small numerical example. End with a check for understanding.",
@@ -44,7 +47,7 @@ def valid_lesson(value):
     return type(value) is int and value in catalog.LESSONS
 
 
-def prompt(data):
+def prompt(data, db=None, provider="codex"):
     if not valid_lesson(data["lesson"]) or not valid_id(data["session"]) or not valid_id(data["request"]):
         raise ValueError
     if data["previous"] is not None and not valid_id(data["previous"]):
@@ -53,6 +56,11 @@ def prompt(data):
     if (not isinstance(question, str) or not question.strip() or len(question) > 4000
             or not isinstance(context, str) or len(context) > 32000):
         raise ValueError
+    recent = recent_chat(db, data, provider) if db is not None else ""
+    if recent:
+        context = (context + "\n\n" if context else "") + "[Recent chat]\n" + recent
+        if len(context) > 32000:
+            raise ValueError
     guide = GUIDE + MODES[data["mode"]] + " Reply in " + LANGUAGES[data["language"]] + "."
     if data["mode"] == "hint":
         if type(data["level"]) is not int or data["level"] not in (1, 2, 3):
@@ -69,11 +77,42 @@ def check_previous(db, data):
     if ((last and last["lesson"] != data["lesson"])
             or (last["request"] if last else None) != data["previous"]
             or db.execute("SELECT 1 FROM turns WHERE request=?", (data["request"],)).fetchone()):
-        raise codex.TutorError("stale")
+        raise TutorError("stale")
+
+
+def recent_chat(db, data, provider):
+    """Rebuild only the requested complete turns from this lecture and chat."""
+    ids = data.get("history", [])
+    share = data.get("shareHistory", False)
+    if (type(share) is not bool or not isinstance(ids, list) or len(ids) > 6
+            or not all(valid_id(key) for key in ids)):
+        raise ValueError
+    if not ids:
+        return ""
+    rows = db.execute("""
+        SELECT request, question, answer FROM turns WHERE lesson=? AND session=?
+        AND (? OR COALESCE(provider, 'codex')=?) ORDER BY id DESC LIMIT 6
+    """, (data["lesson"], data["session"], share, provider)).fetchall()
+    chosen = list(reversed(rows[:len(ids)]))
+    if [row["request"] for row in chosen] != ids:
+        raise TutorError("stale")
+    text = "\n\n".join("Student: " + row["question"] + "\nTutor: " + row["answer"] for row in chosen)
+    if len(text.encode("utf-16-le")) // 2 > 16000:
+        raise ValueError
+    return text
+
+
+@dataclass(frozen=True)
+class Job:
+    request: str
+    choice: Choice
+    args: tuple
+    stop: threading.Event
 
 
 class Tutor:
-    def __init__(self, path):
+    def __init__(self, path, adapters=None):
+        self.providers = Providers({"codex": codex.ADAPTER} if adapters is None else adapters)
         self.path = path
         self.lock = threading.Lock()
         self.active = None
@@ -81,12 +120,27 @@ class Tutor:
     def connect(self):
         db = sqlite3.connect(self.path)
         db.row_factory = sqlite3.Row
-        db.execute("""CREATE TABLE IF NOT EXISTS turns (
-            id INTEGER PRIMARY KEY, lesson INTEGER NOT NULL, session TEXT NOT NULL,
-            request TEXT UNIQUE NOT NULL, mode TEXT NOT NULL, question TEXT NOT NULL,
-            answer TEXT NOT NULL, created TEXT DEFAULT CURRENT_TIMESTAMP
-        )""")
-        return db
+        try:
+            db.execute("""CREATE TABLE IF NOT EXISTS turns (
+                id INTEGER PRIMARY KEY, lesson INTEGER NOT NULL, session TEXT NOT NULL,
+                request TEXT UNIQUE NOT NULL, mode TEXT NOT NULL, question TEXT NOT NULL,
+                answer TEXT NOT NULL, created TEXT DEFAULT CURRENT_TIMESTAMP,
+                provider TEXT, model TEXT, effort TEXT
+            )""")
+            # Upgrade a legacy or partially upgraded file atomically. Another
+            # service may have finished the upgrade while we waited for its lock.
+            fields = ("provider", "model", "effort")
+            if not set(fields).issubset(row["name"] for row in db.execute("PRAGMA table_info(turns)")):
+                with db:
+                    db.execute("BEGIN IMMEDIATE")
+                    columns = {row["name"] for row in db.execute("PRAGMA table_info(turns)")}
+                    for name in fields:
+                        if name not in columns:
+                            db.execute(f"ALTER TABLE turns ADD COLUMN {name} TEXT")
+            return db
+        except sqlite3.Error:
+            db.close()
+            raise
 
     def history(self, lesson, session):
         if not valid_lesson(lesson) or (session and not valid_id(session)):
@@ -101,62 +155,77 @@ class Tutor:
             if not session and sessions:
                 session = sessions[0]["session"]
             turns = [dict(row) for row in db.execute("""
-                SELECT request, mode, question, answer, created FROM turns
+                SELECT request, mode, question, answer, created,
+                       COALESCE(provider, 'codex') AS provider, model, effort FROM turns
                 WHERE lesson=? AND session=? ORDER BY id
             """, (lesson, session))]
         return {"sessions": sessions, "session": session, "turns": turns,
-                "available": bool(codex.executable())}
+                "available": self.providers.available()}
 
     def begin(self, data):
+        choice = self.providers.selection(data)
         with self.lock:
             if self.active:
-                raise codex.TutorError("busy")
+                raise TutorError("busy")
             with closing(self.connect()) as db:
+                args = prompt(data, db, choice.provider)
                 check_previous(db, data)
-            stop = threading.Event()
-            self.active = (data["request"], stop)
-            return stop
+            self.active = Job(data["request"], choice, args, threading.Event())
+            return self.active
 
     def cancel(self, request):
         with self.lock:
-            if self.active and self.active[0] == request:
-                self.active[1].set()
+            if self.active and self.active.request == request:
+                self.active.stop.set()
                 return True
             return False
 
-    def stream(self, data, args, stop, emit):
+    def stream(self, data, job, emit):
+        stop = job.stop
         try:
             emit("start")
             output = ""
-            with closing(codex.answer(*args, stop)) as chunks:
+            choice = job.choice
+            adapter = self.providers.adapters[choice.provider]
+            with closing(adapter.stream(*job.args, stop, choice)) as chunks:
                 for delta in chunks:
                     if stop.is_set():
                         break
-                    if delta is None:
+                    if isinstance(delta, Choice):
+                        if (delta.provider != choice.provider or delta.effort != choice.effort
+                                or (choice.model and delta.model != choice.model)):
+                            raise TutorError("selection")
+                        choice = delta
+                    elif delta is None:
                         emit("ping")
                     else:
                         output += delta
                         if len(output) > 32000:
-                            raise codex.TutorError("length")
+                            raise TutorError("length")
                         emit("delta", delta)
             with self.lock:
                 if stop.is_set():
-                    raise codex.TutorError("cancelled")
+                    raise TutorError("cancelled")
                 if not output.strip():
-                    raise codex.TutorError("provider")
+                    raise TutorError("provider")
                 with closing(self.connect()) as db, db:
                     # Another instance may have advanced this chat during generation.
                     db.execute("BEGIN IMMEDIATE")
                     check_previous(db, data)
-                    db.execute("""INSERT INTO turns(lesson,session,request,mode,question,answer)
-                        VALUES (:lesson,:session,:request,:mode,:question,:answer)""", {**data, "answer": output})
+                    metadata = {"provider": choice.provider, "model": choice.model, "effort": choice.effort}
+                    db.execute("""INSERT INTO turns(lesson,session,request,mode,question,answer,provider,model,effort)
+                        VALUES (:lesson,:session,:request,:mode,:question,:answer,:provider,:model,:effort)""",
+                               {**data, **metadata, "answer": output})
                 self.active = None
-            emit("done")
-        except codex.TutorError as exc:
+            if "provider" in data:
+                emit("done", metadata)
+            else:
+                emit("done")
+        except TutorError as exc:
             emit("error", "cancelled" if stop.is_set() else str(exc))
         except sqlite3.Error:
             emit("error", "storage")
         finally:
             with self.lock:
-                if self.active and self.active[1] is stop:
+                if self.active is job:
                     self.active = None

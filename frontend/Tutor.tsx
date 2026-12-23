@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowUp, Bot, ChevronDown, FilePlus2, Lightbulb, PanelRightClose, Plus, SlidersHorizontal, Square, X } from 'lucide-react'
 import type { LiveMaterial } from './liveMaterial'
 import type { StudyItem } from './StudyItem'
@@ -11,14 +11,16 @@ import type { ChapterSection } from '../content/cs231n/chapter'
 import * as foundations from '../content/cs231n/l2/workshop'
 import * as torch from '../content/cs231n/l6/workshop'
 import * as capstone from '../content/cs231n/l11/workshop'
-import { attachments, check, defaults, labels, modes, post, references, stream, uuid, withoutPrivate,
-  type History, type Mode, type Source } from './tutorChat'
+import { attachments, badge, check, defaultChoice, defaults, providerName, labels, modes, post, references, stream, uuid, withoutPrivate,
+  type Choice, type History, type Mode, type Source } from './tutorChat'
+import { TutorPicker } from './TutorPicker'
 import { TutorAnswer } from './TutorAnswer'
 import './tutor.css'
 
 const errors:Record<string,string[]> = {
-  missing:['Codex CLI not found. Check PATH, then reload.','找不到本机 Codex CLI，请检查启动环境后重试。'],
-  login:['Sign in to Codex with ChatGPT, then retry.','请先在本机 Codex 使用 ChatGPT 登录，再重试。'],
+  missing:['Tutor unavailable. Check installation, then reload.','未找到助教服务，请检查安装后重新载入。'],
+  selection:['Model or effort unavailable. Refresh the model picker.','模型或思考强度不可用，请刷新模型列表并重新选择。'],
+  login:['Sign in to the provider, then retry.','请先登录对应的助教服务，再重试。'],
   blocked:['Tutor stopped because a tool or permission was requested.','只读教学限制已阻止工具或权限请求。'],
   busy:['Another answer is in progress. Please retry shortly.','另一个回答正在生成，稍后再试。'],
   stale:['This chat changed in another window. Reload it before sending.','会话已经更新，请重新载入再提问。'],
@@ -26,13 +28,13 @@ const errors:Record<string,string[]> = {
     '本机服务已重启。请先复制提问和代码草稿、导出未保存的笔记，再刷新页面。'],
   cancelled:['Stopped. This turn was not saved.','已停止。本轮未存档。'],
   timeout:['Timed out. Try a shorter question.','等待超时，请稍后重试或缩短问题。'],
-  limit:['Codex usage limit reached. Try again later.','Codex 当前额度或速率受限，请稍后再试。'],
+  limit:['Usage limit reached. Try again later.','当前额度或速率受限，请稍后再试。'],
   storage:['Cannot read or save chat history. Check local storage.','对话记录读写失败，请检查本机存储。'],
   network:['Connection lost. Check the local service and reload the chat.','连接中断，请检查本地服务后重新载入会话。'],
   restart:['Restart the local studio to enable the tutor.','请重启本地学习平台以启用助教。'],
   changed:['The preview changed. Review it before sending again.','预览内容已变化，请核对后再发送。'],
   length:['Too long. Shorten the context or ask for a shorter answer.','内容过长，请精简上下文或要求简短回答。'],
-  provider:['Codex did not finish. Check login, connection and CLI version.','Codex 未完成回答，请检查登录、网络和 CLI 版本。'],
+  provider:['Tutor did not finish. Check login, connection and CLI version.','助教未完成回答，请检查登录、网络和 CLI 版本。'],
 }
 
 // Keep full lesson texts out of the initial bundle. Each registered main
@@ -62,6 +64,10 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
   const [editor,setEditor] = useState<Draft>({question:'',code:''})
   const {question:draft,code} = editor
   const [enabled,setEnabled] = useState(defaults)
+  const [choice,setChoice] = useState(drafts.choice??defaultChoice)
+  const [picker,setPicker] = useState(false)
+  const [shareHistory,setShareHistory] = useState(false)
+  const pickerExpired = useCallback(()=>{setPicker(false);setError('instance')},[])
   const [mode,setMode] = useState<Mode>('explain')
   const [level,setLevel] = useState(1)
   const [reply,setReply] = useState(en?'en':'zh')
@@ -85,7 +91,9 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
   const answers = view.progress.answers??(content?{}:undefined)
   const topic = (view.tab==='lecture' ? lesson.topic : item?.label??section?.label??lesson.topic)[en?0:1]
   const current=practice && section ? {...lesson,lead:practice.title,task:section.heading} : lesson
-  const sources = references(current,entry,section,questions,answers,selected,code,turns,item?.text,view.tab)
+  const foreign = turns.some(turn=>(turn.provider??'codex')!==choice.provider)
+  const sources = references(current,entry,section,questions,answers,selected,code,turns,item?.text,view.tab,
+    choice.provider,shareHistory)
   // Only the open preview subscribes to the experiment, never the whole studio.
   const snapshot = useSyncExternalStore(preview && enabled.concept ? material.subscribe : noUpdates,material.read)
   const items = attachments(sources,enabled,snapshot)
@@ -109,6 +117,7 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
   // Consent belongs to one question and one source, even inside a single lecture.
   useLayoutEffect(()=>{
     setEnabled(withoutPrivate)
+    setShareHistory(false)
   },[scope,sources.notes,sources.quiz])
 
   useEffect(()=>{
@@ -176,9 +185,22 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
       setEditor({question:'',code:''})
     }
     setEnabled(defaults)
+    setShareHistory(false)
     setPreview(false)
     setLevel(1)
     clear()
+  }
+
+  function applyChoice(next:Choice) {
+    if (next.provider!==choice.provider) {
+      setEnabled(withoutPrivate)
+      setShareHistory(false)
+      clear()
+    }
+    drafts.choice=next
+    setChoice(next)
+    setPicker(false)
+    if (error==='selection') setError('')
   }
 
   async function stop() {
@@ -196,7 +218,8 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
 
   async function ask() {
     if (!canSend || !history || active.current) return
-    const current = attachments(sources,enabled,material.read()).join('\n\n')
+    const live = material.read()
+    const current = attachments(sources,enabled,live).join('\n\n')
     if (preview && context!==current) {
       setError('changed')
       return
@@ -211,10 +234,13 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
     drafts.takeError(id,session)
     const question = draft.trim()
     const data = {lesson:id,session,request:job.request,mode,language:replyLanguage,
-      level,question,context:current,previous:turns.at(-1)?.request??null}
+      level,question,...choice,previous:turns.at(-1)?.request??null,
+      context:attachments(sources,{...enabled,history:false},live).join('\n\n'),
+      history:enabled.history?sources.historyIds:[],shareHistory:enabled.history && shareHistory}
     // Snapshot before dispatch. Retry, cancellation and network errors all
     // require fresh opt-ins, while the editor keeps unsent text in memory.
     setEnabled(withoutPrivate)
+    setShareHistory(false)
     clear()
     follow.current = true
     setPreview(false)
@@ -223,7 +249,7 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
     let answer = ''
     try {
       const response = await post('ask',data,headers,job.controller.signal)
-      await stream(response,delta=>{
+      const confirmed = await stream(response,delta=>{
         answer += delta
         setPartial(answer)
       })
@@ -231,7 +257,7 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
       const title = history.sessions.find(s=>s.session===session)?.title??question.slice(0,56)
       setHistory({...history,session,
         sessions:[{session,title,count:turns.length+1},...history.sessions.filter(s=>s.session!==session)],
-        turns:[...turns,{request:job.request,question,mode,answer}]})
+        turns:[...turns,{request:job.request,question,mode,answer,...(confirmed??choice)}]})
       edit({question:'',code:enabled.code?'':code})
     } catch (e) {
       if (active.current!==job || job.controller.signal.aborted) return
@@ -256,7 +282,13 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
   return <div className="tutor">
     <div className="tutor-head">
       <div className="row">
-        <h3><Bot size={19}/>{t('AI 助教','AI tutor')}<span>Codex</span></h3>
+        <h3><Bot size={19}/>{t('AI 助教','AI tutor')}</h3>
+        <button className="tutor-choice" aria-haspopup="dialog" aria-label={t('选择助教模型','Choose tutor model')}
+          title={badge(choice)} disabled={pending || expired} onClick={()=>setPicker(true)}>
+          <span>{badge(choice)}</span><ChevronDown size={13}/>
+        </button>
+        {picker && <TutorPicker en={en} current={choice} headers={headers} apply={applyChoice}
+          close={()=>setPicker(false)} expired={pickerExpired}/>}
         <button className="icon" onClick={close} aria-label={closeTitle} title={closeTitle}><PanelRightClose/></button>
       </div>
       <div className="tutor-row">
@@ -296,14 +328,14 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
       </div>}
       {turns.map(turn=><div className="exchange" key={turn.request}>
         <p className="tutor-question">{turn.question}</p>
-        <div className="tutor-meta">Codex · {modes[turn.mode][en?0:1]}
+        <div className="tutor-meta"><span>{badge(turn)} · {modes[turn.mode][en?0:1]}</span>
           <button disabled={pending} onClick={()=>capture(turn.answer)}><FilePlus2 size={14}/>{saveTitle}</button>
         </div>
         <TutorAnswer text={turn.answer}/>
       </div>)}
       {pending && <div className="exchange">
         <p className="tutor-question">{draft}</p>
-        <div className="tutor-meta" role="status">Codex · {partial?t('正在回答…','Responding…'):t('正在思考…','Thinking…')}</div>
+        <div className="tutor-meta" role="status">{badge(choice)} · {partial?t('正在回答…','Responding…'):t('正在思考…','Thinking…')}</div>
         <div className="tutor-answer">{partial}</div>
       </div>}
     </div>
@@ -321,19 +353,34 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
         <div className="sources">
           {(Object.keys(labels) as Source[]).map(k=><label key={k}>
             <input type="checkbox" disabled={!sources[k] && k!=='code'} checked={enabled[k] && (!!sources[k] || k==='code')}
-              onChange={e=>setEnabled({...enabled,[k]:e.target.checked})}/>{labels[k][en?0:1]}
+              onChange={e=>{
+                if (k==='history') setShareHistory(false)
+                setEnabled({...enabled,[k]:e.target.checked})
+              }}/>{labels[k][en?0:1]}
           </label>)}
         </div>
+        {foreign && <label className="share-history">
+          <input type="checkbox" checked={shareHistory} onChange={e=>{
+            setShareHistory(e.target.checked)
+            setEnabled({...enabled,history:true})
+          }}/>
+          {t('仅本轮允许将其他供应商的最近问答发送给 ','Include other providers’ recent turns this time for ')}
+          {providerName(choice.provider)}
+        </label>}
         {enabled.code && <textarea value={code} onChange={e=>edit({code:e.target.value})} aria-label={t('粘贴作业代码','Paste code')}
           placeholder={t('只粘贴必要片段，请移除密钥。','Paste a snippet without secrets.')}/>}
         <p>{t('发送的学习内容','Study content to send')} · {context.length} / 32000</p>
         <pre tabIndex={0}>{context || t('无附加内容','No attachments')}{'\n\n'}{draft.trim()}</pre>
-        <p>{t('笔记、代码、答题记录只附加一次，重试时需重新勾选。最近 6 轮问答可能引用其中的内容，可取消勾选「最近对话」。','Notes, code and quiz opt-ins reset after sending. The last 6 turns may quote them. Uncheck Recent chat to exclude them.')}</p>
+        <p>{t('笔记、代码、答题记录只附加一次，重试时需重新勾选。默认仅引用同一供应商最近 6 轮，内容可能包含私人资料。可关闭「最近对话」。','Notes, code and quiz opt-ins reset after sending. By default only the last 6 turns with this provider are included. They may quote private content. Uncheck Recent chat to exclude them.')}</p>
       </div>}
       {!preview && !pending && attached.some(k=>!['lecture','concept'].includes(k)) &&
         <div className="tutor-chips">{attached.filter(k=>!['lecture','concept'].includes(k)).map(k=>
-          <button key={k} title={sources[k].slice(0,120)} onClick={()=>k==='selection'?clear():setEnabled({...enabled,[k]:false})}>
-            {labels[k][en?0:1]}<X size={12}/></button>)}</div>}
+          <button key={k} title={sources[k].slice(0,120)} onClick={()=>{
+            if (k==='history') setShareHistory(false)
+            if (k==='selection') clear()
+            else setEnabled({...enabled,[k]:false})
+          }}>
+            {k==='history' && shareHistory?t('含其他供应商问答','Cross-provider history'):labels[k][en?0:1]}<X size={12}/></button>)}</div>}
       {expired && code && <details key={selectedChat} className="tutor-preview">
         <summary>{t('查看代码草稿','View code draft')}</summary>
         <textarea readOnly value={code} aria-label={t('代码草稿','Code draft')}/>
@@ -353,7 +400,7 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
             void ask()
           }}}/>
         <div className="row">
-          <small>{pending?t('收起后继续生成，点「停止」可中止','Hiding keeps the reply running. Select Stop to cancel.'):t('只读 · 发送至 Codex 云端','Read-only · Codex cloud')}</small>
+          <small>{pending?t('收起后继续生成，点「停止」可中止','Hiding keeps the reply running. Select Stop to cancel.'):t('只读 · 发送至 ','Read-only · Send to ')+providerName(choice.provider)}</small>
           {pending ? <button className="secondary" disabled={stopping} onClick={stop}>
             <Square size={13}/>{t('停止','Stop')}</button> :
             <button className="primary" disabled={!canSend} onClick={ask}>{t('发送','Send')}<ArrowUp/></button>}

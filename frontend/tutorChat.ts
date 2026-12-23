@@ -13,7 +13,25 @@ export const modes = {
   interview: ['Interview','英文面试','Start a mock technical interview on this topic.','Start a mock technical interview on this topic.'],
 } as const
 export type Mode = keyof typeof modes
-export type Turn = {request:string; mode:Mode; question:string; answer:string}
+export type Choice = {provider:string; model:string|null; effort:string|null}
+export type TutorModel = {id:string; name:string; efforts:string[]; defaultEffort:string|null}
+export type Provider = {id:string; name:string; models:TutorModel[]; error?:string}
+export const defaultChoice:Choice = {provider:'codex',model:null,effort:'high'}
+export type Turn = {request:string; mode:Mode; question:string; answer:string} & Partial<Choice>
+
+export function chooseModel(provider:string, model:TutorModel):Choice {
+  const effort = model.efforts.includes('high') ? 'high' : model.defaultEffort
+  return {provider,model:model.id,effort}
+}
+
+export function providerName(id='codex') {
+  return id==='codex'?'Codex':id==='antigravity'?'Antigravity':id
+}
+
+export function badge({provider,model,effort}:Partial<Choice>) {
+  const level=effort && (effort==='xhigh'?'XHigh':effort[0].toUpperCase()+effort.slice(1))
+  return [providerName(provider),model,level].filter(Boolean).join(' · ')
+}
 export type History = {
   session:string|null; sessions:{session:string; title:string; count:number}[]
   turns:Turn[]; available:boolean
@@ -21,7 +39,8 @@ export type History = {
 
 export const labels = {
   lecture:['Lecture','当前讲次'], concept:['Concept','当前概念'], selection:['Selection','选中文本'],
-  history:['Recent chat','最近对话'], notes:['Notes','个人笔记'], code:['Pasted code','作业代码'], quiz:['Quiz history','答题记录'],
+  notes:['Notes','个人笔记'], code:['Pasted code','作业代码'], quiz:['Quiz history','答题记录'],
+  history:['Recent chat','最近对话'],
 }
 export type Source = keyof typeof labels
 export const defaults = {lecture:true,concept:true,selection:true,history:true,notes:false,code:false,quiz:false}
@@ -31,15 +50,19 @@ export function withoutPrivate(enabled:Record<Source,boolean>) {
 }
 
 export function references(lesson:Lesson, entry:Entry, section:ChapterSection|undefined, questions:Question[],
-                           answers:ChapterProgress['answers'], selection:string, code:string, turns:Turn[], activeText?:string, tab?:Tab) {
+                           answers:ChapterProgress['answers'], selection:string, code:string, turns:Turn[], activeText?:string, tab?:Tab,
+                           provider=defaultChoice.provider, shareHistory=false) {
   const video = tab==='lecture'
   const quiz = answers ? questions.flatMap((q,i)=>answers[i]===undefined ? [] :
     [q.ask[0]+'\nMy answer: '+q.options[answers[i]]]).join('\n') :
     entry.answer===undefined ? '' : lesson.quiz.ask[0]+'\nMy answer: '+lesson.quiz.choices[entry.answer]
   const recent:string[] = []
-  for (const turn of turns.slice(-6).reverse()) {
+  const historyIds:string[] = []
+  const eligible = shareHistory ? turns : turns.filter(turn=>(turn.provider??'codex')===provider)
+  for (const turn of eligible.slice(-6).reverse()) {
     const pair = 'Student: '+turn.question+'\nTutor: '+turn.answer
-    if (recent.join('\n\n').length+pair.length>16000) break
+    if (recent.join('\n\n').length+(recent.length?2:0)+pair.length>16000) break
+    historyIds.unshift(turn.request)
     recent.unshift(pair)
   }
   return {
@@ -48,7 +71,7 @@ export function references(lesson:Lesson, entry:Entry, section:ChapterSection|un
       : activeText ?? (section ? [...section.heading, ...section.intro,
       ...section.blocks.flatMap(b=>[b.math,...b.text]).filter(Boolean),...section.tip].join('\n')
       : [...lesson.topic, lesson.formula, ...lesson.example].join('\n')),
-    selection, history:recent.join('\n\n'), notes:entry.note??'', code, quiz,
+    selection, historyIds, history:recent.join('\n\n'), notes:entry.note??'', code, quiz,
   }
 }
 
@@ -87,7 +110,12 @@ export async function stream(response:Response, append:(part:string)=>void) {
       buffer = lines.pop()!
       for (const line of lines) {
         const event = JSON.parse(line)
-        if (event.type==='done') return
+        if (event.type==='done') {
+          if (typeof event.provider==='string') {
+            return {provider:event.provider,model:event.model,effort:event.effort} as Choice
+          }
+          return
+        }
         if (event.type==='error') throw new Error(event.text)
         if (event.type==='delta') append(event.text)
       }

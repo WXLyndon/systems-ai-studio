@@ -4,7 +4,7 @@ import { lessons } from '../content/cs231n/lessons.ts'
 import { questions } from '../content/cs231n/l3/practice.ts'
 import { sections } from '../content/cs231n/l3/sections.ts'
 import { TutorDrafts } from '../frontend/tutorDrafts.ts'
-import { attachments, defaults, modes, references, stream, withoutPrivate } from '../frontend/tutorChat.ts'
+import { attachments, badge, chooseModel, defaults, modes, references, stream, withoutPrivate } from '../frontend/tutorChat.ts'
 
 const l3 = lessons.find(l=>l.id===3)
 test('the preview includes the current section and excludes notes, code and attempts by default',()=>{
@@ -120,4 +120,28 @@ test('NDJSON handles split UTF-8, heartbeats, provider errors and dropped stream
   assert.deepEqual(output,['梯度\n','∇θ'])
   await assert.rejects(stream(response(partial),()=>{}),/network/)
   await assert.rejects(stream(response([{type:'error',text:'cancelled'}]),()=>{}),/cancelled/)
+})
+
+test('the provider filter is applied before taking six turns, and the grant is per question',()=>{
+  const turns=Array.from({length:14},(_,i)=>({request:'r'+i,question:'q'+i,answer:'a'+i,
+    provider:i%2?'other':i===12?null:'codex'}))
+  function recent(provider,grant) {
+    return references(l3,{},undefined,[],undefined,'','',turns,undefined,undefined,provider,grant)
+  }
+  assert.deepEqual(recent('codex').historyIds,['r2','r4','r6','r8','r10','r12'])
+  assert.deepEqual(recent('other').historyIds,['r3','r5','r7','r9','r11','r13'])
+  assert.match(recent('other',true).history,/q12/)
+  assert.doesNotMatch(recent('other').history,/q12/)
+  assert.equal(attachments(recent('other'),defaults).at(-1),'[Recent chat]\n'+recent('other').history)
+  const pair='Student: q10\nTutor: a10'
+  turns[12].answer='x'.repeat(16000-'Student: q12\nTutor: '.length-pair.length-1)
+  assert.deepEqual(recent('codex').historyIds,['r12'])
+})
+
+test('the badge follows the committed model, legacy metadata is not guessed, and fixed models omit effort',async()=>{
+  assert.equal(badge({}),'Codex')
+  assert.equal(chooseModel('codex',{id:'one',efforts:['low','high'],defaultEffort:'low'}).effort,'high')
+  assert.equal(chooseModel('other',{id:'two',efforts:[],defaultEffort:null}).effort,null)
+  const meta=await stream(response([{type:'done',provider:'codex',model:'actual',effort:'xhigh'}]),()=>{})
+  assert.equal(badge(meta),'Codex · actual · XHigh')
 })
