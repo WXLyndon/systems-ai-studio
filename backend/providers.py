@@ -11,7 +11,7 @@ class TutorError(Exception):
     """Only stable error codes may leave an adapter."""
 
     codes = {"missing", "login", "blocked", "busy", "stale", "cancelled", "timeout",
-             "limit", "storage", "selection", "length", "provider", "restart", "subscription"}
+             "limit", "storage", "selection", "length", "provider", "restart", "subscription", "proxy", "upgrade"}
 
     def __init__(self, code):
         super().__init__(code if isinstance(code, str) and code in self.codes else "provider")
@@ -35,6 +35,7 @@ class Provider:
     # Only final-answer text, heartbeats (None) and confirmed model metadata.
     stream: Callable[[str, str, threading.Event, Choice], Generator[Union[str, None, Choice], None, None]]
     subscription: Optional[str] = None
+    status: Optional[Callable[[], dict]] = None
 
 
 def identifier(value):
@@ -53,7 +54,7 @@ class Providers:
     def _available(self, key):
         try:
             return self.adapters[key].available()
-        except (OSError, TutorError):
+        except Exception:  # Isolate adapter faults, including availability checks.
             return False
 
     def available(self):
@@ -94,10 +95,14 @@ class Providers:
             try:
                 if not row["available"]:
                     raise TutorError("missing")
-                row["models"] = self.adapters[key].probe()
+                adapter = self.adapters[key]
+                models = adapter.probe()
+                if adapter.status:
+                    row["status"] = adapter.status()
+                row["models"] = models
             except TutorError as exc:
                 row["error"] = str(exc)
-            except OSError:
+            except Exception:
                 row["error"] = "provider"
             with self.lock:
                 self.cache[key] = (time.monotonic(), row)

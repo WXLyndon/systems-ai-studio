@@ -385,6 +385,17 @@ class ProviderTests(unittest.TestCase):
         self.assertEqual([row.get("error") for row in rows], ["missing","provider",None])
         self.assertNotIn("private path", json.dumps(rows))
 
+    def test_probe_exceptions_do_not_escape_or_disrupt_neighbors(self):
+        def fault():
+            raise RuntimeError("sensitive")
+        registry = providers.Providers({
+            "bad": providers.Provider("Bad", lambda: True, fault, None),
+            "other": providers.Provider("Other", fault, list, None),
+            "ok": providers.Provider("OK", lambda: True, list, None)})
+        rows = registry.catalog()
+        self.assertEqual([r.get("error") for r in rows], ["provider","missing",None])
+        self.assertNotIn("sensitive", json.dumps(rows))
+
     def test_slow_refresh_does_not_block_other_probes_or_cached_selections(self):
         started, release, fast = threading.Event(), threading.Event(), threading.Event()
         def slow_probe():

@@ -8,6 +8,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -37,7 +38,7 @@ for raw in sys.stdin:
     method, params = req["method"],req["params"]
     if method == "initialize":
         assert params["clientCapabilities"] == {}
-        result = dict(protocolVersion=1,agentInfo=dict(name="Antigravity ACP Server", version=sys.argv[3]))
+        result = dict(protocolVersion=1,agentInfo=dict(name="Antigravity ACP Server", version="1.7.0" if case=="version" else sys.argv[3]))
     elif method == "session/new":
         assert params["mcpServers"] == [] and params["cwd"] == os.getcwd()
         variants = ["gemini-4-neon-high","gemini-4-neon-low","claude-high","gemini-pro-orchestrator"]
@@ -84,12 +85,16 @@ class AdapterTests(unittest.TestCase):
         self.children = []
         self.stop = threading.Event()
 
-        def prepare(root, port, instructions):
+        build = guard.Build(self.root/"agy", guard.VERSION, guard.DIGEST)
+        def prepare(root, port, instructions, selected, *, offline=False):
+            self.assertEqual(selected, build)
             self.children.append(root)
             return [sys.executable, "-B", "-u", "-c", FAKE, self.case, str(self.trace), guard.VERSION], {}, root, {}
 
         self.seal = Mock()
-        for stub in (patch.object(guard, "available", return_value=True), patch.object(guard, "prepare", prepare),
+        for stub in (patch.object(acp.agy_upgrade.gate, "current", return_value=build),
+                     patch.object(acp.agy_upgrade.gate, "probe", lambda callback:callback(build, False)),
+                     patch.object(guard, "available", return_value=True), patch.object(guard, "prepare", prepare),
                      patch.object(guard, "seal", self.seal), patch.object(guard, "upstream", return_value=None),
                      patch.object(guard, "TEMP_ROOT", str(self.root))):
             stub.start()
@@ -131,7 +136,7 @@ class AdapterTests(unittest.TestCase):
             acp.catalog(session)
 
     def test_preflight_never_sends_question_on_failed_check(self):
-        for self.case, reason in (("missing_tier","subscription"), ("wrong_tier","subscription"),
+        for self.case, reason in (("version","blocked"), ("missing_tier","subscription"), ("wrong_tier","subscription"),
                                   ("unsafe","blocked"), ("stale","selection"), ("substitute","selection"),
                                   ("downgrade","selection"), ("seal","blocked")):
             if self.case == "seal":
@@ -186,14 +191,17 @@ class GuardTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, patch.object(guard.subprocess, "run", copy), \
                 patch.object(Path, "home", return_value=Path("/Users/test")), patch.dict(os.environ, keys):
             root = Path(folder)
+            source = root / "agy"
+            source.touch()
             with self.assertRaisesRegex(providers.TutorError, "blocked"):
-                guard.prepare(root / "bad", 1234, "test")
+                guard.prepare(root / "bad", 1234, "test", guard.Build(source, guard.VERSION, guard.DIGEST))
             with patch.object(guard, "DIGEST", hashlib.sha256(b"synthetic").hexdigest()):
-                cmd, env, cwd, _ = guard.prepare(root, 1234, "guide")
+                cmd, env, cwd, _ = guard.prepare(root, 1234, "guide", guard.Build(source, guard.VERSION, guard.DIGEST))
             self.assertIn("--include-default-customizations=false", cmd)
             self.assertEqual(set(env), {"PATH","HOME","TMPDIR","GODEBUG","LANG","HTTPS_PROXY"})
             self.assertIn("tools: []", (cwd/".agents/agents/studio-tutor.md").read_text())
             config = json.loads((root/".gemini/antigravity-cli/settings.json").read_text())
+            self.assertEqual(json.loads(cmd[cmd.index("--settings")+1]), config)
             self.assertIs(config["useG1Credits"],False)
             self.assertEqual(config["toolPermission"],"strict")
             self.assertEqual(len(config["permissions"]["deny"]),7)
@@ -215,3 +223,109 @@ class GuardTests(unittest.TestCase):
                 with socket.create_connection(("127.0.0.1", port), timeout=2) as client:
                     client.sendall(f"CONNECT {host} HTTP/1.1\r\n\r\n".encode())
                     self.assertEqual(client.recv(1), b"")
+
+    def test_agent_and_settings_evidence_is_required_before_parent_reads(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(guard, "revoke"):
+            root = Path(tmp)
+            settings, mcp, legacy = (root / name for name in ("settings.json", "mcp_config.json", "config.json"))
+            agents = [root / which / "studio-tutor.md" for which in ("workspace", "global")]
+            files = {path:"expected" for path in (settings, mcp, legacy, *agents)}
+            for path in files:
+                path.parent.mkdir(exist_ok=True)
+                path.write_text(files[path])
+
+            def access(*opened):
+                for path in files:
+                    os.utime(path, (1 if path in opened else 0, 1))
+                guard.seal(Mock(), root, files)
+
+            for agent in agents:
+                access(settings, mcp, agent)
+            for opened in ((settings, mcp), (settings, *agents), (legacy, mcp, *agents)):
+                with self.assertRaisesRegex(providers.TutorError, "blocked"):
+                    access(*opened)
+            for path in (legacy, agents[1]):
+                path.write_text("altered")
+                with self.assertRaisesRegex(providers.TutorError, "blocked"):
+                    access(settings, mcp, agents[0])
+                path.write_text(files[path])
+
+    def test_prefer_standard_install_then_absolute_path(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(Path, "home", return_value=Path(tmp)):
+            home = Path(tmp)
+            default, other = home / ".local/bin/agy", home / "bin/agy"
+            for path in (default, other):
+                path.parent.mkdir(parents=True)
+                path.touch(mode=0o700)
+            with patch.dict(os.environ, {"PATH":str(other.parent)}):
+                self.assertEqual(guard.executable(), default)
+                default.unlink()
+                self.assertEqual(guard.executable(), other)
+                with patch.object(guard.shutil, "which", return_value="./agy"):
+                    self.assertEqual(guard.executable(), default)
+
+    def test_proxy_priority_and_invalid_configuration_never_bypass_proxy(self):
+        with patch.dict(os.environ, {"HTTPS_PROXY":"http://localhost:9876",
+                                    "ALL_PROXY":"socks5://127.0.0.1:1234"}, clear=True), \
+                patch.object(guard, "system_proxy") as system:
+            self.assertEqual(guard.upstream(), ("http", 9876))
+            del os.environ["HTTPS_PROXY"]
+            self.assertEqual(guard.upstream(), ("socks5", 1234))
+            for address in ("http://user@localhost:9999","http://remote.test:123","http://localhost:99999",
+                            "socks5://127.0.0.1:0","https://localhost:123","http://[","http://localhost:9/path"):
+                os.environ["ALL_PROXY"] = address
+                with self.assertRaisesRegex(providers.TutorError, "proxy"):
+                    guard.upstream()
+            system.assert_not_called()
+
+    def test_finder_system_proxy_or_no_proxy(self):
+        with patch.dict(os.environ, {}, clear=True), patch.object(guard.platform, "system", return_value="Darwin"), \
+                patch.object(guard.subprocess, "run") as command:
+            def configure(text):
+                command.return_value.stdout = ("<dictionary> {\n" + text + "}\n").encode()
+                return guard.upstream()
+            self.assertIsNone(configure(""))
+            for prefix, scheme in (("HTTPS","http"), ("SOCKS","socks5")):
+                self.assertEqual(configure(f"  {prefix}Enable : 1\n  {prefix}Proxy : localhost\n  {prefix}Port : 8800\n"),
+                                 (scheme, 8800))
+            for fields in ("  ProxyAutoConfigEnable : 1\n", "  ProxyAutoDiscoveryEnable : 1\n",
+                           "  HTTPSEnable : 1\n  HTTPSProxy : example.org\n  HTTPSPort : 1234\n"):
+                with self.assertRaisesRegex(providers.TutorError, "proxy"):
+                    configure(fields)
+
+    def test_loopback_proxy_only_gets_the_allowed_destination(self):
+        host = b"www.googleapis.com"
+        request = b"CONNECT " + host + b":443 HTTP/1.1\r\n"
+        for scheme in ("socks5h", "http"):
+            with self.subTest(scheme=scheme), socket.socket() as server, ThreadPoolExecutor(1) as pool:
+                server.bind(("127.0.0.1", 0))
+                server.listen()
+                server.settimeout(3)
+                def serve():
+                    conn, _ = server.accept()
+                    with conn:
+                        conn.settimeout(3)
+                        if scheme == "http":
+                            expected = request + b"Host: " + host + b":443\r\n\r\n"
+                            self.assertEqual(conn.recv(len(expected), socket.MSG_WAITALL), expected)
+                            conn.sendall(b"HTTP/1.1 200 OK\r\n\r\n")
+                        else:
+                            self.assertEqual(conn.recv(3, socket.MSG_WAITALL), b"\x05\x01\x00")
+                            conn.sendall(b"\x05\x00")
+                            expected = b"\x05\x01\x00\x03" + bytes([len(host)]) + host + b"\x01\xbb"
+                            self.assertEqual(conn.recv(len(expected), socket.MSG_WAITALL), expected)
+                            conn.sendall(b"\x05\x00\x00\x01" + b"\x00" * 6)
+                        self.assertEqual(conn.recv(4, socket.MSG_WAITALL), b"ping")
+                        conn.sendall(b"pong")
+                task = pool.submit(serve)
+                with patch.object(guard, "upstream", return_value=(scheme, server.getsockname()[1])), \
+                        guard.relay() as port:
+                    with socket.create_connection(("127.0.0.1", port), timeout=2) as denied:
+                        denied.sendall(b"CONNECT localhost:2310 HTTP/1.1\r\n\r\n")
+                        self.assertEqual(denied.recv(1), b"")
+                    with socket.create_connection(("127.0.0.1", port), timeout=2) as client:
+                        client.sendall(request + b"Proxy-Authorization: dummy\r\n\r\n")
+                        self.assertIn(b"200", guard.header(client))
+                        client.sendall(b"ping")
+                        self.assertEqual(client.recv(4, socket.MSG_WAITALL), b"pong")
+                    task.result(3)

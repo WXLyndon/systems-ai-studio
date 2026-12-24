@@ -6,15 +6,16 @@ import os
 import platform
 import re
 import select
+import shutil
 import signal
 import socket
 import socketserver
 import subprocess
 import tempfile
 import threading
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager, nullcontext, suppress
+from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import urlsplit
 
 if __package__:
     from .providers import TutorError
@@ -40,25 +41,84 @@ Only answer in plain text. Do not access files, commands, URLs or other tools.
 HOSTS = {"daily-cloudcode-pa.googleapis.com", "oauth2.googleapis.com", "www.googleapis.com"}
 
 
+@dataclass(frozen=True)
+class Build:
+    path: Path
+    version: str
+    digest: str
+
+
 def executable():
-    return Path.home() / ".local/bin/agy"
+    default = Path.home() / ".local/bin/agy"
+    if default.is_file() and os.access(default, os.X_OK):
+        return default
+    found = shutil.which("agy")
+    return Path(found) if found and os.path.isabs(found) else default
 
 
 def available():
-    return (platform.system() == "Darwin" and platform.machine() == "arm64"
-            and os.access(executable(), os.X_OK) and os.access("/usr/bin/sandbox-exec", os.X_OK))
+    if platform.system() != "Darwin" or platform.machine() != "arm64":
+        return False
+    path = executable()
+    return path.is_file() and os.access(path, os.X_OK) and os.access("/usr/bin/sandbox-exec", os.X_OK)
+
+
+def system_proxy():
+    # Finder launches need not inherit any shell variables. Never silently
+    # bypass a PAC or send auth headers to an upstream proxy.
+    if platform.system() != "Darwin":
+        return None
+    try:
+        data = subprocess.run(["/usr/sbin/scutil", "--proxy"], check=True, timeout=3,
+                              capture_output=True, env={"PATH": "/usr/bin:/bin"}).stdout.decode()
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        raise TutorError("proxy") from exc
+    fields = dict(re.findall(r"^ +([A-Za-z]+) : (.*)$", data, re.MULTILINE))
+    if (not data.strip().startswith("<dictionary> {")
+            or any(fields.get(k) == "1" for k in ("ProxyAutoConfigEnable", "ProxyAutoDiscoveryEnable"))):
+        raise TutorError("proxy")
+    if fields.get("HTTPSEnable") == "1":
+        return f"http://{fields.get('HTTPSProxy')}:{fields.get('HTTPSPort')}"
+    if fields.get("SOCKSEnable") == "1":
+        return f"socks5://{fields.get('SOCKSProxy')}:{fields.get('SOCKSPort')}"
+    return None
 
 
 def upstream():
     value = (os.getenv("https_proxy") or os.getenv("HTTPS_PROXY")
-             or os.getenv("all_proxy") or os.getenv("ALL_PROXY"))
+             or os.getenv("all_proxy") or os.getenv("ALL_PROXY") or system_proxy())
     if not value:
         return None
-    url = urlsplit(value)
-    if (url.scheme != "http" or url.hostname not in {"localhost", "127.0.0.1"}
-            or url.username is not None or not url.port):
-        raise TutorError("blocked")
-    return "127.0.0.1", url.port
+    match = re.fullmatch(r"(http|socks5h?)://(?:127\.0\.0\.1|localhost):([0-9]{1,5})/?",
+                         value, re.IGNORECASE | re.ASCII)
+    if not match or not 0 < int(match[2]) <= 65535:
+        raise TutorError("proxy")
+    return match[1].lower(), int(match[2])
+
+
+def socks_connect(sock, host):
+    """RFC 1928. Only the allowlisted domain goes upstream, always on 443."""
+    def read(size):
+        data = bytearray()
+        while len(data) < size:
+            block = sock.recv(size - len(data))
+            if not block:
+                raise ValueError
+            data.extend(block)
+        return data
+
+    sock.sendall(b"\x05\x01\x00")  # No authentication.
+    if read(2) != b"\x05\x00":
+        raise ValueError
+    domain = host.encode("ascii")
+    sock.sendall(b"\x05\x01\x00\x03" + bytes([len(domain)]) + domain + (443).to_bytes(2, "big"))
+    reply = read(4)
+    if reply[:3] != b"\x05\x00\x00":
+        raise ValueError
+    size = read(1)[0] if reply[3] == 3 else {1: 4, 4: 16}.get(reply[3])
+    if not size:
+        raise ValueError
+    read(size + 2)  # Consume the bound address and port, leaving TLS untouched.
 
 
 def header(sock):
@@ -82,8 +142,11 @@ class Tunnel(socketserver.BaseRequestHandler):
             if not host:
                 return
             proxy = self.server.proxy
-            with socket.create_connection(proxy or (host, 443), timeout=5) as remote:
-                if proxy:
+            address = ("127.0.0.1", proxy[1]) if proxy else (host, 443)
+            with socket.create_connection(address, timeout=5) as remote:
+                if proxy and proxy[0] in ("socks5", "socks5h"):
+                    socks_connect(remote, host)
+                elif proxy:
                     remote.sendall(line + f"\r\nHost: {host}:443\r\n\r\n".encode())
                     if header(remote).split()[1:2] != [b"200"]:
                         return
@@ -111,29 +174,14 @@ def relay():
             thread.join()
 
 
-def profile(root, port):
+def profile(root, port, *, offline=False):
     # The two binaries run with different permissions. The helper alone can
     # use the login keychain and can only be started before the rename.
     if not re.fullmatch(r"/Users/[a-zA-Z0-9._-]+", str(Path.home())):
         raise TutorError("blocked")
-    return f"""(version 1)
+    policy = f"""(version 1)
 (deny default)
 (allow process-exec (literal "{root}/boot"))
-(with-filter (process-path "{root}/boot")
-  (allow process-fork)
-  (allow file-read* file-map-executable process-exec (literal "/usr/bin/security"))
-  (allow file-read* (literal "{Path.home()}/Library/Application Support/Antigravity/credential-user-scope")))
-(with-filter (process-path "/usr/bin/security")
-  (allow file-read* file-map-executable (literal "/usr/bin/security"))
-  (allow file-read* (literal "{Path.home()}/Library/Keychains/login.keychain-db")
-                    (literal "/Library/Keychains/System.keychain"))
-  (allow file-read-metadata (literal "{Path.home()}") (literal "{Path.home()}/Library")
-    (literal "{Path.home()}/Library/Keychains") (literal "{Path.home()}/Library/Keychains/login.keychain")
-    (literal "/Library") (literal "/Library/Keychains") (literal "/Users")
-    (literal "/private/var/run/systemkeychaincheck.done"))
-  (allow network-outbound (literal "/private/var/run/systemkeychaincheck.socket"))
-  (allow ipc-posix-shm* (ipc-posix-name "com.apple.AppleDatabaseChanged"))
-  (allow file-read* (literal "/private/var/db/mds/messages/{os.getuid()}/se_SecurityMessages")))
 (allow file-read* file-map-executable (literal "{root}/boot")
   (subpath "/System/Library") (subpath "/usr/lib"))
 (allow file-read* (literal "/") (literal "/dev/null") (literal "/dev/random") (literal "/dev/urandom")
@@ -149,6 +197,24 @@ def profile(root, port):
 (allow sysctl-read system-info)
 (allow process-info* (target self))
 (allow signal (target self))
+"""
+    if offline:
+        return policy
+    return policy + f"""(with-filter (process-path "{root}/boot")
+  (allow process-fork)
+  (allow file-read* file-map-executable process-exec (literal "/usr/bin/security"))
+  (allow file-read* (literal "{Path.home()}/Library/Application Support/Antigravity/credential-user-scope")))
+(with-filter (process-path "/usr/bin/security")
+  (allow file-read* file-map-executable (literal "/usr/bin/security"))
+  (allow file-read* (literal "{Path.home()}/Library/Keychains/login.keychain-db")
+                    (literal "/Library/Keychains/System.keychain"))
+  (allow file-read-metadata (literal "{Path.home()}") (literal "{Path.home()}/Library")
+    (literal "{Path.home()}/Library/Keychains") (literal "{Path.home()}/Library/Keychains/login.keychain")
+    (literal "/Library") (literal "/Library/Keychains") (literal "/Users")
+    (literal "/private/var/run/systemkeychaincheck.done"))
+  (allow network-outbound (literal "/private/var/run/systemkeychaincheck.socket"))
+  (allow ipc-posix-shm* (ipc-posix-name "com.apple.AppleDatabaseChanged"))
+  (allow file-read* (literal "/private/var/db/mds/messages/{os.getuid()}/se_SecurityMessages")))
 (allow mach-lookup (global-name "com.apple.system.notification_center")
   (global-name "com.apple.system.opendirectoryd.membership") (global-name "com.apple.cfprefsd.daemon")
   (global-name "com.apple.cfprefsd.agent") (global-name "com.apple.system.secinitd")
@@ -159,7 +225,25 @@ def profile(root, port):
 """
 
 
-def prepare(root, port, instructions):
+def sha256(path):
+    with path.open("rb") as binary:
+        digest = hashlib.sha256()
+        for chunk in iter(lambda: binary.read(1024 * 1024), b""):
+            digest.update(chunk)
+        return digest.hexdigest()
+
+
+def clone(source, boot):
+    if not source.is_absolute() or not source.is_file():
+        raise TutorError("blocked")
+    subprocess.run(["/bin/cp", "-c", source, boot], check=True, timeout=8,
+                   env={"PATH": "/usr/bin:/bin"}, stderr=subprocess.DEVNULL)
+    if boot.is_symlink() or not boot.is_file():
+        raise TutorError("blocked")
+    return sha256(boot)
+
+
+def prepare(root, port, instructions, build, *, offline=False):
     cwd = root / "workspace"
     gemini = root / ".gemini"
     app = gemini / "antigravity-cli"
@@ -176,21 +260,23 @@ def prepare(root, port, instructions):
         path.write_text(content, encoding="utf-8")
         os.utime(path, (0, path.stat().st_mtime))
     boot = root / "boot"
-    subprocess.run(["/bin/cp", "-c", executable(), boot], check=True, timeout=8,
-                   env={"PATH": "/usr/bin:/bin"}, stderr=subprocess.DEVNULL)
-    with boot.open("rb") as binary:
-        digest = hashlib.sha256()
-        for chunk in iter(lambda: binary.read(1024 * 1024), b""):
-            digest.update(chunk)
-        if digest.hexdigest() != DIGEST:
-            raise TutorError("blocked")
+    if clone(build.path, boot) != build.digest:
+        raise TutorError("blocked")
     env = dict(GODEBUG="netdns=go", HOME=str(Path.home()), TMPDIR=str(root / "tmp"),
                HTTPS_PROXY=f"http://127.0.0.1:{port}", PATH="/usr/bin:/bin", LANG="en_US.UTF-8")
-    cmd = ["/usr/bin/sandbox-exec", "-p", profile(root, port), str(boot), "acp",
+    cmd = ["/usr/bin/sandbox-exec", "-p", profile(root, port, offline=offline), str(boot),
+           "--settings", json.dumps(SETTINGS), "acp",
            "--gemini-dir", str(gemini), "--app-data-dir", "antigravity-cli",
            "--include-default-customizations=false", "--disable-telemetry", "--agent", AGENT,
            "--log-file", str(app / "run.log")]
     return cmd, env, cwd, files
+
+
+def verify_agent(init, version):
+    agent = init["agentInfo"]
+    if (type(init["protocolVersion"]) is not int or init["protocolVersion"] != 1
+            or agent["name"] != "Antigravity ACP Server" or agent["version"] != version):
+        raise TutorError("blocked")
 
 
 def decision(pid, operation, path=None):
@@ -203,7 +289,7 @@ def decision(pid, operation, path=None):
     return check(pid, operation, 0) if path is None else check(pid, operation, 1, os.fsencode(path))
 
 
-def seal(proc, cwd, files):
+def revoke(proc, cwd):
     root = cwd.parent
     if proc.poll() is not None or decision(proc.pid, b"process-fork") != 0:
         raise TutorError("blocked")
@@ -217,20 +303,27 @@ def seal(proc, cwd, files):
                      (b"file-read-data", Path.home() / "Library/Keychains/login.keychain-db")):
         if decision(proc.pid, op, path) != 1:
             raise TutorError("blocked")
-    # An unknown --agent is silently accepted by this version. Require the
-    # pinned binary to have opened our read-only files, including its agent.
+
+
+def seal(proc, cwd, files):
+    revoke(proc, cwd)
+    # Check access before *any* read by the parent. The CLI may choose
+    # either identical agent. Main settings and empty MCP remain mandatory.
+    opened = {path for path in files if path.stat().st_atime_ns > 0}
+    if (not any(p.name == f"{AGENT}.md" for p in opened)
+            or not {"settings.json", "mcp_config.json"} <= {p.name for p in opened}):
+        raise TutorError("blocked")
     for path, content in files.items():
-        if path.stat().st_atime <= 0 or path.read_text(encoding="utf-8") != content:
+        if path.is_symlink() or path.read_text(encoding="utf-8") != content:
             raise TutorError("blocked")
 
 
 @contextmanager
-def isolated(instructions):
-    if not available():
-        raise TutorError("missing")
-    with tempfile.TemporaryDirectory(prefix="studio-agy-", dir=TEMP_ROOT) as folder, relay() as port:
+def isolated(instructions, build, *, offline=False):
+    proxy = nullcontext(0) if offline else relay()
+    with tempfile.TemporaryDirectory(prefix="studio-agy-", dir=TEMP_ROOT) as folder, proxy as port:
         root = Path(folder)
-        cmd, env, cwd, files = prepare(root, port, instructions)
+        cmd, env, cwd, files = prepare(root, port, instructions, build, offline=offline)
         with subprocess.Popen(cmd, cwd=cwd, env=env, start_new_session=True, bufsize=0,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
             try:

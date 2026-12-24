@@ -8,10 +8,10 @@ import time
 from contextlib import suppress
 
 if __package__:
-    from . import agy_guard
+    from . import agy_guard, agy_upgrade
     from .providers import Provider, TutorError
 else:
-    import agy_guard
+    import agy_guard, agy_upgrade
     from providers import Provider, TutorError
 
 # Only the direct Gemini families verified with this subscription. Names and
@@ -162,12 +162,9 @@ class Channel:
             return packet["result"]
 
 
-def exchange(channel, cwd, files, choice, text):
+def exchange(channel, cwd, files, choice, text, version):
     init = yield from channel.call(1, "initialize", protocolVersion=1, clientCapabilities={})
-    agent = init["agentInfo"]
-    if (init["protocolVersion"] != 1 or agent["name"] != "Antigravity ACP Server"
-            or agent["version"] != agy_guard.VERSION):
-        raise TutorError("blocked")
+    agy_guard.verify_agent(init, version)
     session = yield from channel.call(2, "session/new", cwd=str(cwd), mcpServers=[])
     models = catalog(session)
     agy_guard.seal(channel.proc, cwd, files)
@@ -205,17 +202,27 @@ def exchange(channel, cwd, files, choice, text):
 
 
 def stream(instructions, text, stop, choice, timeout=240):
+    return (yield from run(agy_upgrade.gate.current(), instructions, text, stop, choice, timeout))
+
+
+def run(build, instructions, text, stop, choice, timeout):
     deadline = time.monotonic() + timeout
     try:
-        with agy_guard.isolated(instructions) as (proc, cwd, files), selectors.DefaultSelector() as poll:
-            return (yield from exchange(Channel(proc, poll, stop, deadline), cwd, files, choice, text))
+        with agy_guard.isolated(instructions, build) as (proc, cwd, files), selectors.DefaultSelector() as poll:
+            return (yield from exchange(Channel(proc, poll, stop, deadline), cwd, files, choice, text, build.version))
     except (OSError, subprocess.SubprocessError, AttributeError, TypeError, ValueError, KeyError,
             RecursionError) as exc:
         raise TutorError("provider") from exc
 
 
-def probe():
-    iterator = stream("", "", threading.Event(), None, timeout=20)
+def handshake(build, fresh):
+    if fresh:
+        check_cleanup(build)
+    return finish(run(build, "", "", threading.Event(), None, timeout=20))
+
+
+def finish(iterator):
+    """Drain heartbeats on a prompt-free operation and keep its result."""
     while True:
         try:
             next(iterator)
@@ -223,4 +230,47 @@ def probe():
             return result.value
 
 
-ADAPTER = Provider("Antigravity", agy_guard.available, probe, stream, SUBSCRIPTION)
+def check_cleanup(build):
+    # Exercise actual process-group and temporary-directory cleanup without
+    # sending any prompts. Keep EOF, cancellation, timeout and crash distinct.
+    for case in ("exit", "cancelled", "timeout", "crash"):
+        initialized = False
+        try:
+            with agy_guard.isolated("", build, offline=True) as (proc, cwd, _):
+                stop = threading.Event()
+                with selectors.DefaultSelector() as poll:
+                    channel = Channel(proc, poll, stop, time.monotonic() + 6)
+                    init = finish(channel.call(1, "initialize", protocolVersion=1, clientCapabilities={}))
+                    agy_guard.verify_agent(init, build.version)
+                    initialized = True
+                    if case in ("cancelled", "timeout"):
+                        if case == "cancelled":
+                            stop.set()
+                        else:
+                            channel.deadline = time.monotonic()
+                        list(channel.call(2, "session/new", cwd=str(cwd), mcpServers=[]))
+                        raise TutorError("blocked")
+                if case == "exit":
+                    proc.stdin.close()
+                    if proc.wait(timeout=6) != 0:
+                        raise TutorError("blocked")
+                elif case == "crash":
+                    proc.kill()
+                    proc.wait(timeout=3)
+        except TutorError as exc:
+            if not initialized or str(exc) != case:
+                raise
+        if cwd.parent.exists() or proc.poll() is None:
+            raise TutorError("blocked")
+        try:
+            os.killpg(proc.pid, 0)
+        except ProcessLookupError:
+            continue
+        raise TutorError("blocked")
+
+
+def probe():
+    return agy_upgrade.gate.probe(handshake)
+
+
+ADAPTER = Provider("Antigravity", agy_guard.available, probe, stream, SUBSCRIPTION, agy_upgrade.gate.status)

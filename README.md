@@ -138,7 +138,9 @@ npm start
 
 - **Codex** 通过 [Codex App Server](https://developers.openai.com/codex/app-server/) 使用已登录的 ChatGPT 账户，消耗 Codex 额度。可用 `codex login status` 检查，未登录时运行 `codex login` 并选择 ChatGPT。
 - **Antigravity** 只接受 Google AI Pro 个人订阅。用 `~/.local/bin/agy login --status` 检查，未登录时用 `~/.local/bin/agy login` 选择 Google 账号。点击「刷新模型列表」后选择 Gemini。平台禁用 AI credits，不传 API Key。无法确认套餐或达到限额时会停止。用 `~/.local/bin/agy usage --json` 可查看共享额度。
-- 当前 Antigravity 仅支持已验证的 Apple Silicon macOS 和官方 `agy 1.6.4` 构建。CLI 自动更新、文件指纹不匹配或系统不支持所需隔离时会拒绝问答。请参阅 [M8.2-B 验证与复验步骤](docs/M8.2-B-antigravity.md)。升级平台后，先保存草稿并重启本地服务。
+- Antigravity 需要 Apple Silicon Mac、系统沙箱和已有的系统 C 编译器。优先使用 `~/.local/bin/agy`，找不到时搜索 `PATH`。从 `1.6.4` 开始，平台在实际读取模型目录时自动复验官方 `1.6.x` 补丁，不发送问题。更新后可点「刷新模型列表」立即检查。选择 Antigravity 可查看生效版本。
+- 通过复验后，`local/agy/` 保留当前与上一份已验证程序。更新未通过时，符合条件的旧版可继续使用，期限为上次作为安装版本验证成功后的 30 天。没有合格副本时 Antigravity 暂停使用。跨版本升级、同版本换包和排障见 [M8.2-C 升级复验说明](docs/M8.2-C-agy-upgrade.md)。升级平台后，先保存草稿并重启本地服务。
+- 需要代理时使用无需认证的本机 HTTP 或 SOCKS5 代理。按顺序检查 `HTTPS_PROXY`、`ALL_PROXY` 和 macOS 系统代理，环境变量也支持小写。代理配置不受支持时会提示检查，不会绕过该代理重试。
 - 默认跟随本机 Codex 的模型设置并使用 High。要调整强度，先选择具体模型，再从它支持的档位中选择，点击「应用」。页面按供应商分别记住上次应用的模型和档位，跨讲次保留，刷新后恢复默认，不修改全局配置。
 - 打开选择器才会读取模型目录。读取失败不影响查看本地对话。可用「刷新模型列表」重新获取。默认供应商不可用或选项失效时，点击提示中的「选择模型」手动选择。平台不会自动切换或重发问题。
 - 历史问答标注来源、已知模型和请求的推理强度。默认只附加同一供应商的历史。预览中的跨供应商授权仅覆盖本轮，撤销授权或发送后恢复原有的「最近对话」勾选状态。切换供应商会清除选文并重置私人附件授权，草稿仍保留。失败或取消后也需重新授权。
@@ -234,8 +236,8 @@ npm start
 
 - `npm test` 检查 L1–L8 和 L11 的公式、三个专项、交互计算、双语内容、资料入口与助教协议，并用临时数据库和随机回环端口测试读写、版本冲突和无效输入。
 - `npm run build` 执行 `tsc --noEmit` 和 Vite 生产构建。两条命令都无需安装课程用的 NumPy 或 PyTorch。
-- [浏览器回归用例](tests/tutor.browser.mjs)包括 `checkTutorPanel`、`checkTutorSelection`、`checkTutorCompatibility`、`checkTutorAvailability` 和 `checkAntigravity`。在已有 Playwright 环境中，为每个函数传入全新页面和本地构建地址，等待执行完毕后关闭页面。用例拦截 API，验证停止、草稿保留、切换模型、撤销授权、版本不兼容、订阅确认失败和某个供应商响应缓慢的情形。
-- 在已有系统 C 编译器的 Mac 上，运行 `python3 -B tests/agy_sandbox.py` 单独验证系统权限。该检查不调用真实模型。
+- [浏览器回归用例](tests/tutor.browser.mjs)包括 `checkTutorPanel`、`checkTutorSelection`、`checkTutorCompatibility`、`checkTutorAvailability`、`checkAntigravity` 和 `checkTutorUpgrade`。在已有 Playwright 环境中，为每个函数传入全新页面和本地构建地址，等待执行完毕后关闭页面。用例拦截 API，验证停止、草稿保留、切换模型、撤销授权、版本不兼容、订阅确认失败和某个供应商响应缓慢的情形。
+- 在已有系统 C 编译器的 Mac 上，运行 `python3 -B tests/agy_sandbox.py` 单独验证系统权限。该检查不调用真实模型。已登录 Google AI Pro 的 Mac 可另行运行 `python3 -B tests/agy_smoke.py`，使用临时缓存和联网空会话验证首次复验、缓存命中与无效更新回退。
 - 课程代码另行核对。以 M7 为例，使用具备 NumPy 和 PyTorch 的解释器运行 `python3 -W error content/cs231n/l2/foundations.py`，再从页面下载 Notebook，独立执行各格及上面的调参示例。
 
 历史验证环境仅供复现。2026-12-14 在 macOS 上用 Node.js 26.15.0、npm 12.2.3、Python 3.15.3 验证过开发和构建流程。早期助教联调用过 Codex CLI 0.177.3，0.177.4 核对过 `app-server` 入口。L6 专项曾用 PyTorch 2.11 CPU 核对。M7 补遗的脚本和八个独立代码格用 NumPy 2.4.1、PyTorch 2.10.0 在 CPU 上核对。
@@ -246,7 +248,7 @@ npm start
 - `GET /api/tutor` 随历史返回 `protocol` 版本号和各供应商的名称、本地可用状态与默认选项，不启动模型探测。新版页面要求协议版本为 `1`，提问时带回版本号。服务端拒绝显式不匹配的版本，同时兼容省略该字段的旧请求。
 - `GET /api/tutor/providers` 支持用 `?provider=codex` 或 `?provider=antigravity` 单独查询一家。多家目录并行加载，已返回的选项可以先用。同一供应商的并发探测合并，成功目录缓存 5 分钟，失败缓存 15 秒，`refresh=1` 主动刷新。自选组合须匹配当前服务最近返回的目录，不能由客户端指定命令、地址或密钥。
 - Codex 通过 [App Server 的 model/list](https://developers.openai.com/codex/app-server/) 分页获取可见文本模型，该路径不启动问答。解析时跳过损坏的条目和重复的模型标识。显式空档位列表表示强度固定，缺失或格式异常的档位列表不参与选择。
-- [Antigravity](backend/antigravity.py) 用 ACP 空会话读取套餐和模型变体。供应商的可选 `subscription` 字段标明所需套餐。实际问答重新验证套餐、[系统隔离](backend/agy_guard.py)和模型档位。思考片段不进入前端或会话库。
+- [Antigravity](backend/antigravity.py) 用 ACP 空会话读取套餐和模型变体。供应商的可选 `subscription` 字段标明所需套餐。模型目录成功响应中的可选 `status.version` 和 `status.fallback` 表示生效版本和是否正在使用保留副本。实际问答重新验证套餐、[系统隔离](backend/agy_guard.py)和模型档位。思考片段不进入前端或会话库。
 - `POST /api/tutor/ask` 使用 `provider`、`model`、`effort`。旧请求省略整组字段时沿用 Codex 默认模型和 High。新版页面将历史与其他资料分开，只在 `history` 中发送选中轮次的请求 ID。服务端按讲次、会话、来源与本轮 `shareHistory` 授权重建最近问答，核对顺序和总长度。完整回答入库后，`done` 事件向新版页面返回模型信息。
 
 ## 章节注册与进度兼容

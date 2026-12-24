@@ -393,3 +393,44 @@ export async function checkAntigravity(page,url) {
   assert.equal(await page.getByLabel('向助教提问').inputValue(),'synthetic')
   assert.ok(await page.locator('.tutor').evaluate(el=>el.scrollWidth<=el.clientWidth))
 }
+
+export async function checkTutorUpgrade(page,url) {
+  const google={id:'antigravity',name:'Antigravity',available:true,defaultChoice:null,subscription:'Google AI Pro'}
+  const models=[{id:'gemini-4-neon',name:'Gemini Neon',efforts:['high'],defaultEffort:'high'}]
+  let result={models:[],error:'proxy'}
+  await page.route('**/api/**',route=>{
+    const path=new URL(route.request().url())
+    if (path.pathname==='/api/journal') return route.fulfill({headers:{'X-Studio-Instance':'test'},json:{revision:0,state:null}})
+    if (path.pathname==='/api/tutor') return route.fulfill({json:{...emptyChat,providers:[codex,google]}})
+    if (path.pathname==='/api/tutor/providers') {
+      const row=path.searchParams.get('provider')==='codex'?{...codex,models:[],error:'login'}:{...google,...result}
+      return route.fulfill({json:[row]})
+    }
+    return route.abort()
+  })
+  const button=name=>page.getByRole('button',{name,exact:true})
+  const dialog=page.getByRole('dialog',{name:'助教模型'})
+  const provider=dialog.getByRole('combobox',{name:'供应商'})
+  const refresh=()=>button('刷新模型列表').click()
+  await page.setViewportSize({width:360,height:600})
+  await page.goto(url)
+  await button('AI 助教').click()
+  await button('选择助教模型').click()
+  await dialog.getByText(/Antigravity · Google AI Pro .*SOCKS5/).waitFor()
+  result={models:[],error:'upgrade'}
+  await refresh()
+  await dialog.getByText(/CLI 升级复验未通过/).waitFor()
+  assert.equal(await provider.locator('option[value="antigravity"]:disabled').count(),1)
+  result={models,status:{version:'1.6.4',fallback:true}}
+  await refresh()
+  await provider.locator('option[value="antigravity"]:enabled').waitFor({state:'attached'})
+  await provider.selectOption('antigravity')
+  await dialog.getByText(/继续使用已验证版本 1\.6\.4/).waitFor()
+  await dialog.getByText('Codex 请登录后刷新模型列表。',{exact:true}).waitFor()
+  assert.ok(await dialog.evaluate(node=>node.scrollWidth<=node.clientWidth))
+  result={models,status:{version:'1.6.5',fallback:false}}
+  await refresh()
+  await dialog.getByText('已验证版本 1.6.5',{exact:true}).waitFor()
+  assert.equal(await provider.inputValue(),'antigravity')
+  assert.ok(await button('应用').isEnabled())
+}
