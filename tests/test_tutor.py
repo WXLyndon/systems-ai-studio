@@ -205,6 +205,23 @@ class TutorTests(unittest.TestCase):
         self.assertEqual(self.request("/ask", question(request="c"*32, previous="a"*32, **choice)).status, 409)
         self.answer.assert_not_called()
 
+    def test_history_windows_rebuild_exact_suffix_and_reject_old_ids(self):
+        ids = []
+        for index, size in enumerate((0, 1, 0, 3, 1, 2, 6)):
+            request = f"{index:032x}"
+            turns = ids[-size:] if size else []
+            context = "[Concept]\nX" if index % 2 == 0 else ""
+            self.ask(request=request, previous=ids[-1] if ids else None,
+                     question="Q" + str(index), context=context, history=turns)
+            pairs = [f"Student: Q{n}\nTutor: 2w" for n in range(index-size, index)]
+            history = "[Recent chat]\n" + "\n\n".join(pairs) if pairs else ""
+            self.assertEqual(json.loads(self.answer.call_args.args[1])["reference"],
+                             "\n\n".join(filter(None, [context, history])))
+            ids.append(request)
+        stale = question(previous=ids[-1], history=ids[-4:-1])
+        self.assertEqual(self.request("/ask", stale).status, 409)
+        self.assertEqual(self.answer.call_count, len(ids))
+
     def test_foreign_history_requires_fresh_consent_on_every_turn(self):
         seen = self.add_provider()
         json.load(self.request("/providers"))

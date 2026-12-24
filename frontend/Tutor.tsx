@@ -11,9 +11,10 @@ import type { ChapterSection } from '../content/cs231n/chapter'
 import * as foundations from '../content/cs231n/l2/workshop'
 import * as torch from '../content/cs231n/l6/workshop'
 import * as capstone from '../content/cs231n/l11/workshop'
-import { attachments, badge, check, defaults, initialChoice, labels, legacyProvider, modes, post, providerName,
+import { quickPrompts } from './tutorPrompts'
+import { badge, check, composeContext, conceptOnly, defaults, historySizes, initialChoice, labels, legacyProvider, limits, modes, post, providerName,
   references, stream, tutorProtocol, uuid, validChoice, withoutPrivate,
-  type Choice, type History, type Mode, type Provider, type Source } from './tutorChat'
+  type Choice, type History, type HistorySize, type Mode, type Provider } from './tutorChat'
 import { TutorPicker } from './TutorPicker'
 import { TutorAnswer } from './TutorAnswer'
 import './tutor.css'
@@ -78,7 +79,7 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
   const [shareHistory,setShareHistory] = useState(false)
   const incompatible = useCallback((reason:'instance'|'restart')=>{
     setPicker(false)
-    setPreview(false)
+    setPanel(null)
     setError(reason)
   },[])
   const updateProvider = useCallback((row:Provider)=>{
@@ -96,7 +97,10 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
   const [pending,setPending] = useState(false)
   const [stopping,setStopping] = useState(false)
   const [partial,setPartial] = useState('')
-  const [preview,setPreview] = useState(false)
+  const [historySize,setHistorySize] = useState<HistorySize>(6)
+  const [panel,setPanel] = useState<'preview'|'quick'|null>(null)
+  const preview=panel==='preview'
+  const quick=panel==='quick'
   const feed = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const active = useRef<Pending|null>(null)
@@ -119,12 +123,19 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
   // The one-turn grant must never rewrite the ordinary history preference.
   const included = shareHistory ? {...enabled,history:true} : enabled
   const sources = references(current,entry,section,questions,answers,selected,code,turns,item?.text,view.tab,
-    choice?.provider??null,shareHistory)
-  // Only the open preview subscribes to the experiment, never the whole studio.
-  const snapshot = useSyncExternalStore(preview && enabled.concept ? material.subscribe : noUpdates,material.read)
-  const items = attachments(sources,included,snapshot)
-  const context = items.join('\n\n')
-  const over = (preview && context.length>32000) || draft.length>4000
+    choice?.provider??null,shareHistory,historySize)
+  const snapshot = useSyncExternalStore(preview ? material.subscribe : noUpdates,material.read)
+  const hasCode = useSyncExternalStore(quick ? material.subscribe : noUpdates,material.hasCode)
+  const prompts = quick ? quickPrompts({tab:view.tab,lesson:id,workshop:!!practice,
+    math:section ? section.blocks.some(b=>b.math) : !!lesson.formula,
+    code:(enabled.concept && hasCode) || (enabled.code && !!code.trim())},en) : []
+  const {context,parts} = composeContext(sources,included,snapshot)
+  const attached=parts.filter(p=>p.included)
+  const excess=preview ? context.length-limits.context : 0
+  const largest=excess>0 ? [...attached].sort((a,b)=>b.size-a.size)[0] : undefined
+  const questionSize=draft.trim().length
+  const over = excess>0 || questionSize>limits.question
+  const historyCount=included.history ? sources.historyIds.length : 0
   const expired = error==='instance' || error==='restart'
   const restoring=!!choice?.model && drafts.restored && provider?.available && !provider.models
   useEffect(()=>{
@@ -165,11 +176,19 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
     setEditor(next)
   }
 
+  function insertPrompt(question:string,next?:Mode) {
+    if (!draft.trimEnd().endsWith(question)) edit({question:draft ? draft+'\n'+question : question})
+    if (next) setMode(next)
+    if (next==='hint') setLevel(1)
+    setPanel(null)
+    input.current?.focus()
+  }
+
   // Consent belongs to one question and one source, even inside a single lecture.
   useLayoutEffect(()=>{
     setEnabled(withoutPrivate)
     setShareHistory(false)
-  },[scope,sources.notes,sources.quiz])
+  },[scope,sources.notes,sources.quiz,target])
 
   useEffect(()=>{
     const controller = new AbortController()
@@ -237,8 +256,9 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
       setEditor({question:'',code:''})
     }
     setEnabled(defaults)
+    setHistorySize(6)
     setShareHistory(false)
-    setPreview(false)
+    setPanel(null)
     setLevel(1)
     clear()
   }
@@ -271,14 +291,13 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
 
   async function ask() {
     if (!canSend || !history || !choice || active.current) return
-    const live = material.read()
-    const current = attachments(sources,included,live).join('\n\n')
-    if (preview && context!==current) {
+    const current = composeContext(sources,included,material.read())
+    if (preview && context!==current.context) {
       setError('changed')
       return
     }
-    if (current.length>32000) {
-      setPreview(true)
+    if (current.context.length>limits.context) {
+      setPanel('preview')
       return
     }
     const job = {request:uuid(),controller:new AbortController()}
@@ -288,15 +307,14 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
     const question = draft.trim()
     const data = {protocol:tutorProtocol,progress:true,lesson:id,session,request:job.request,mode,language:replyLanguage,
       level,question,...choice,previous:turns.at(-1)?.request??null,
-      context:attachments(sources,{...enabled,history:false},live).join('\n\n'),
-      history:included.history?sources.historyIds:[],shareHistory}
+      context:current.base,history:included.history?sources.historyIds:[],shareHistory:shareHistory && historyCount>0}
     // Snapshot before dispatch. Retry, cancellation and network errors all
     // require fresh opt-ins, while the editor keeps unsent text in memory.
     setEnabled(withoutPrivate)
     setShareHistory(false)
     clear()
     follow.current = true
-    setPreview(false)
+    setPanel(null)
     start.current=performance.now()
     let first:number|undefined
     setElapsed(0)
@@ -338,7 +356,8 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
   const showNewChat = expired ? !unsent.includes(selectedChat) : !turns.length
   const sessionTitle = t('本讲对话','Lecture chats')
   const hintTitle = t('提示等级','Hint level')
-  const attached = (Object.keys(labels) as Source[]).filter(k=>included[k] && sources[k].trim())
+  const quickTitle=t('快捷提问','Quick prompts')
+  const extras=attached.filter(p=>p.key!=='lecture' && p.key!=='concept')
   return <div className="tutor">
     <div className="tutor-head">
       <div className="row">
@@ -390,7 +409,7 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
         <div className="eyebrow">CS231n / L{String(id).padStart(2,'0')}</div>
         <h3>{topic}</h3>
         <p>{t('选中正文就可以引用。试试从这个问题开始。','Select a passage to refer to it, or start with this question.')}</p>
-        <button onClick={()=>{edit({question:modes[mode][en?2:3]});input.current?.focus()}}>
+        <button onClick={()=>insertPrompt(modes[mode][en?2:3])}>
           <Lightbulb size={16}/>{modes[mode][en?2:3]}</button>
       </div>}
       {turns.map(turn=><div className="exchange" key={turn.request}>
@@ -417,26 +436,59 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
       {issue && <div className="tutor-error" role="alert">{errors[issue][en?0:1]}
         {history && alternative && ['limit','timeout','login','subscription','blocked','upgrade','provider','proxy','network'].includes(issue) &&
           <button onClick={()=>setPicker(alternative.id)}>{t('切换至 ','Switch to ')}{alternative.name}</button>}
-        {history && ['length','changed'].includes(issue) && <button onClick={()=>setPreview(true)}>{t('检查上下文','Review context')}</button>}
+        {history && ['length','changed'].includes(issue) && <button onClick={()=>setPanel('preview')}>{t('检查上下文','Review context')}</button>}
         {!expired && history && ['timeout','provider','selection','missing','login','subscription','blocked','limit','proxy','upgrade'].includes(issue) &&
           <button onClick={()=>setPicker(true)}>{t('选择模型','Select model')}</button>}
         {!expired && (!history || ['stale','missing','network'].includes(issue)) &&
           <button onClick={()=>setTarget({id:history?.session??target.id})}>{t('重新载入','Reload')}</button>}
       </div>}
-      <button className="preview-toggle" aria-expanded={preview} disabled={pending || !history || expired}
-        onClick={()=>setPreview(!preview)}>
-        <SlidersHorizontal size={15}/>{t('上下文预览','Preview context')} · {items.length}
-        <span>L{id} · {topic}</span><ChevronDown size={15}/>
-      </button>
+      <div className="tutor-tools">
+        <button aria-expanded={preview} disabled={pending || !history || expired}
+          onClick={()=>setPanel(preview?null:'preview')}>
+          <SlidersHorizontal size={15}/>{t('上下文预览','Preview context')} · {attached.length}<ChevronDown size={13}/>
+        </button>
+        <button aria-expanded={quick} disabled={pending || !history || expired}
+          onClick={()=>setPanel(quick?null:'quick')}>
+          <Lightbulb size={15}/>{quickTitle}<ChevronDown size={13}/>
+        </button>
+      </div>
+      {quick && <div className="tutor-preview quick-prompts" role="group" aria-label={quickTitle}>
+        <p>{t('选择后切换教学模式，问题会追加到草稿。','Select to switch modes and append to your draft.')}</p>
+        {prompts.map(p=><button key={p.label} onClick={()=>insertPrompt(p.question,p.mode)}>
+          <strong>{p.label}<small>{modes[p.mode][en?0:1]}</small></strong>
+          <span>{p.question}</span>
+        </button>)}
+      </div>}
       {preview && <div className="tutor-preview">
+        <div className="context-title"><span title={topic}>L{id} · {topic}</span>
+          <strong>{context.length} / {limits.context}</strong>
+        </div>
+        <div className="context-actions">
+          <button onClick={()=>{setShareHistory(false);setEnabled(conceptOnly)}}>{t('仅发送当前概念','Concept only')}</button>
+          <button onClick={()=>{setShareHistory(false);setEnabled({...enabled,history:false})}}>{t('排除历史','Exclude history')}</button>
+          <button onClick={()=>{setShareHistory(false);setEnabled(defaults);setHistorySize(6)}}>{t('恢复默认','Defaults')}</button>
+        </div>
         <div className="sources">
-          {(Object.keys(labels) as Source[]).map(k=><label key={k}>
-            <input type="checkbox" disabled={!sources[k] && k!=='code'} checked={included[k] && (!!sources[k] || k==='code')}
-              onChange={e=>{
-                if (k==='history') setShareHistory(false)
-                setEnabled({...enabled,[k]:e.target.checked})
-              }}/>{labels[k][en?0:1]}
-          </label>)}
+          {parts.map(({key:k,size})=>{
+            const available=size>0 || k==='code' || (k==='history' && sources.historyClipped)
+            const name=labels[k][en?0:1]
+            return <label key={k}>
+              <input type="checkbox" aria-label={name} disabled={!available} checked={included[k] && available}
+                onChange={e=>{
+                  if (k==='history') setShareHistory(false)
+                  setEnabled({...enabled,[k]:e.target.checked})
+                }}/>{name}<span>{size}</span>
+            </label>
+          })}
+          {!!turns.length && <div className="history-window">
+            <select aria-label={t('最近对话轮数','Recent chat turns')} value={historySize} onChange={e=>{
+              setShareHistory(false)
+              setHistorySize(Number(e.target.value) as HistorySize)
+            }}>
+              {historySizes.map(n=><option key={n} value={n}>{en?n+(n===1?' turn':' turns'):'最近 '+n+' 轮'}</option>)}
+            </select>
+            <small>{en?historyCount+' included':'已附 '+historyCount+' 轮'}</small>
+          </div>}
         </div>
         {foreign && <label className="share-history">
           <input type="checkbox" checked={shareHistory} onChange={e=>setShareHistory(e.target.checked)}/>
@@ -445,29 +497,41 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
         </label>}
         {enabled.code && <textarea value={code} onChange={e=>edit({code:e.target.value})} aria-label={t('粘贴作业代码','Paste code')}
           placeholder={t('只粘贴必要片段，请移除密钥。','Paste a snippet without secrets.')}/>}
-        <p>{t('发送的学习内容','Study content to send')} · {context.length} / 32000</p>
+        <p>{t('计数含标题和分隔符。当前概念包含页面上的实验、示例和题目。','Counts include headings and separators. Concept includes live examples, experiments and questions.')}</p>
         <pre tabIndex={0}>{context || t('无附加内容','No attachments')}{'\n\n'}{draft.trim()}</pre>
-        <p>{t('笔记、代码、答题记录只附加一次，重试时需重新勾选。默认仅引用同一供应商最近 6 轮，内容可能包含私人资料。可关闭「最近对话」。','Notes, code and quiz opt-ins reset after sending. By default only the last 6 turns with this provider are included. They may quote private content. Uncheck Recent chat to exclude them.')}</p>
+        <p>{t('笔记、代码、答题记录只附加一次，重试时需重新勾选。最近对话可能包含私人资料，默认仅限当前供应商。','Notes, code and quiz opt-ins reset after sending. Recent chat may quote private content. Only this provider’s turns are included by default.')}</p>
       </div>}
-      {!preview && !pending && attached.some(k=>!['lecture','concept'].includes(k)) &&
-        <div className="tutor-chips">{attached.filter(k=>!['lecture','concept'].includes(k)).map(k=>
+      {!preview && !pending && extras.length>0 &&
+        <div className="tutor-chips">{extras.map(({key:k})=>
           <button key={k} title={sources[k].slice(0,120)} onClick={()=>{
             if (k==='history') setShareHistory(false)
             if (k==='selection') clear()
             else setEnabled({...enabled,[k]:false})
           }}>
-            {k==='history' && shareHistory?t('含其他供应商问答','Cross-provider history'):labels[k][en?0:1]}<X size={12}/></button>)}</div>}
+            {k==='history' && shareHistory?t('含其他供应商问答','Cross-provider history'):labels[k][en?0:1]}
+            {k==='history' && ' · '+historyCount}<X size={12}/></button>)}</div>}
+      {!pending && included.history && sources.historyClipped && <p role="status">
+        {historyCount===0 ? t('最新一轮超过 '+limits.history+' 字符，未附加历史。','Latest turn exceeds '+limits.history+' characters. History excluded.')
+          :en?'History exceeds '+limits.history+' characters. Included '+historyCount+' complete '+(historyCount===1?'turn.':'turns.')
+          :'历史超过 '+limits.history+' 字符，仅附最近 '+historyCount+' 轮完整问答。'}
+      </p>}
       {expired && code && <details key={selectedChat} className="tutor-preview">
         <summary>{t('查看代码草稿','View code draft')}</summary>
         <textarea readOnly value={code} aria-label={t('代码草稿','Code draft')}/>
       </details>}
       {!expired && !pending && history && code && !enabled.code && <div className="saved-snippet">
         {t('代码草稿未附加','Code draft excluded')}
-        <button onClick={()=>{setPreview(true);setEnabled({...enabled,code:true})}}>{t('附加代码','Attach code')}</button>
+        <button onClick={()=>{setPanel('preview');setEnabled({...enabled,code:true})}}>{t('附加代码','Attach code')}</button>
         <button onClick={()=>edit({code:''})}>{t('清除草稿代码','Clear code')}</button>
       </div>}
       {!preview && enabled.code && !code.trim() && <p>{t('请展开预览粘贴代码，或取消勾选作业代码。','Open the preview to paste code or deselect it.')}</p>}
-      {over && <p role="alert">{errors.length[en?0:1]}</p>}
+      {largest && <p role="alert">
+        {en?'Context is '+excess+' characters over the limit. Largest source: ':'上下文超出 '+excess+' 字符。占用最多的是'}
+        {labels[largest.key][en?0:1]} ({largest.size})
+      </p>}
+      {questionSize>limits.question && <p role="alert">
+        {t('请缩短问题，已超出 ','Shorten your question by ')}{questionSize-limits.question}{t(' 字符。',' characters.')}
+      </p>}
       <div className="tutor-editor">
         <textarea ref={input} value={draft} onChange={e=>edit({question:e.target.value})} readOnly={pending || !history || expired}
           aria-label={t('向助教提问','Ask the tutor')} placeholder={t('输入问题，⌘ / Ctrl + Enter 发送','Ask a question · ⌘ / Ctrl + Enter')}
@@ -477,7 +541,7 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
           }}}/>
         <div className="row">
           <small>{pending?t('收起后继续生成，点「停止」可中止','Hiding keeps the reply running. Select Stop to cancel.')
-            :destination?t('只读 · 发送至 ','Read-only · Send to ')+destination:t('请先选择助教模型','Select a tutor model')}</small>
+            :destination?t('只读 · 发送至 ','Read-only · Send to ')+destination:t('请先选择助教模型','Select a tutor model')}{!pending && <span> · {questionSize}/{limits.question}</span>}</small>
           {pending ? <button className="secondary" disabled={stopping} onClick={stop}>
             <Square size={13}/>{t('停止','Stop')}</button> :
             <button className="primary" disabled={!canSend} onClick={ask}>{t('发送','Send')}<ArrowUp/></button>}

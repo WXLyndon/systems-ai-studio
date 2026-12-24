@@ -11,6 +11,8 @@ export class LiveMaterial {
   read = () => Array.from(this.slots.values())
     .sort((a,b)=>order[a.kind]-order[b.kind]).map(slot=>slot.text).join('\n\n')
 
+  hasCode = () => Array.from(this.slots.values()).some(slot=>slot.kind==='code')
+
   subscribe = (listener:()=>void) => {
     this.listeners.add(listener)
     return ()=>{this.listeners.delete(listener)}

@@ -4,7 +4,8 @@ import { lessons } from '../content/cs231n/lessons.ts'
 import { questions } from '../content/cs231n/l3/practice.ts'
 import { sections } from '../content/cs231n/l3/sections.ts'
 import { TutorDrafts } from '../frontend/tutorDrafts.ts'
-import { attachments, badge, check, chooseModel, defaults, initialChoice, modes, references, stream,
+import { quickPrompts } from '../frontend/tutorPrompts.ts'
+import { attachments, badge, check, chooseModel, composeContext, conceptOnly, defaults, initialChoice, modes, references, stream,
   validChoice, withoutPrivate } from '../frontend/tutorChat.ts'
 
 const l3 = lessons.find(l=>l.id===3)
@@ -126,9 +127,13 @@ test('NDJSON handles split UTF-8, heartbeats, provider errors and dropped stream
 test('the provider filter is applied before taking six turns, and the grant is per question',()=>{
   const turns=Array.from({length:14},(_,i)=>({request:'r'+i,question:'q'+i,answer:'a'+i,
     provider:i%2?'other':i===12?null:'codex'}))
-  function recent(provider,grant) {
-    return references(l3,{},undefined,[],undefined,'','',turns,undefined,undefined,provider,grant)
+  function recent(provider,grant,size) {
+    return references(l3,{},undefined,[],undefined,'','',turns,undefined,undefined,provider,grant,size)
   }
+  assert.deepEqual(recent('codex',false,1).historyIds,['r12'])
+  assert.deepEqual(recent('codex',false,3).historyIds,['r8','r10','r12'])
+  assert.deepEqual(recent('codex',true,3).historyIds,['r11','r12','r13'])
+  assert.equal(recent('codex',false,3).historyClipped,false)
   assert.deepEqual(recent('codex').historyIds,['r2','r4','r6','r8','r10','r12'])
   assert.deepEqual(recent('other').historyIds,['r3','r5','r7','r9','r11','r13'])
   assert.match(recent('other',true).history,/q12/)
@@ -205,4 +210,67 @@ test('only opt-in model preferences survive, isolated by environment',t=>{
   assert.equal(saved.reply,'both')
   saved.persist(false,'derive','both')
   assert.equal(store.size,0)
+})
+
+test('history limits count UTF-16 separators and never skip a too-large turn',()=>{
+  const turns=['first','middle','last'].map(question=>({question,request:question,answer:'🌟'}))
+  const recent=()=>references(l3,{},undefined,[],undefined,'','',turns,undefined,undefined,'codex',false,3)
+  const suffix='Student: middle\nTutor: 🌟\n\nStudent: last\nTutor: 🌟'
+  turns[2].answer+='x'.repeat(16000-suffix.length)
+  assert.equal(recent().history.length,16000)
+  assert.deepEqual(recent().historyIds,['middle','last'])
+  assert.equal(recent().historyClipped,true)
+  turns[2].answer+='x'
+  assert.deepEqual(recent().historyIds,['last'])
+  turns[2].answer='🌟'.repeat(8000)
+  assert.equal(recent().historyClipped,true)
+  assert.deepEqual(recent().historyIds,[])
+  assert.equal(recent().history,'')
+  turns.length=0
+  assert.equal(recent().historyClipped,false)
+})
+
+test('source contributions equal the exact preview including live content and the server suffix',()=>{
+  const sources={lecture:'L3',concept:'∇',notes:'PRIVATE',code:'secret()',selection:' ',quiz:'attempt',
+    history:'Student: why?\nTutor: 🌟'}
+  const live='rate=0.25\n\nexample()'
+  const result=composeContext(sources,defaults,live)
+  assert.equal(result.base,'[Lecture]\nL3\n\n[Concept]\n∇\n'+live)
+  assert.equal(result.context,result.base+'\n\n[Recent chat]\n'+sources.history)
+  const checked=result.parts.filter(p=>p.included)
+  assert.deepEqual(checked.map(p=>p.key),['lecture','concept','history'])
+  assert.equal(checked.reduce((n,p)=>n+p.size,0),result.context.length)
+  assert.equal(result.parts.find(p=>p.key==='selection').size,0)
+  const alone=composeContext(sources,conceptOnly,live)
+  assert.equal(alone.context,'[Concept]\n∇\n'+live)
+  assert.equal(alone.base,alone.context)
+  const history=composeContext(sources,{history:true})
+  assert.equal(history.context,'[Recent chat]\n'+sources.history)
+  assert.equal(history.base,'')
+  assert.equal(composeContext({...sources,history:'  '},defaults,live).base,result.base)
+})
+
+test('quick prompts follow the public activity and reuse localized teaching modes',()=>{
+  const scene=(tab,options={},en=false)=>quickPrompts({tab,lesson:3,...options},en)
+  for (const [tab,mode] of Object.entries({lecture:'socratic',concepts:'explain',visualizer:'socratic',
+    assignment:'hint',quiz:'socratic',review:'quiz'})) {
+    const zh=scene(tab),en=scene(tab,{},true)
+    assert.equal(zh[0].mode,mode)
+    assert.deepEqual(zh.map(p=>p.mode),en.map(p=>p.mode))
+    for (const prompt of en) {
+      assert.ok(Object.hasOwn(modes,prompt.mode))
+      assert.doesNotMatch(prompt.label+prompt.question,/\p{Script=Han}/u)
+    }
+    assert.ok(zh.some(p=>p.mode==='quiz'))
+  }
+  const formulas=scene('concepts',{math:true,lesson:4})
+  assert.equal(formulas[0].mode,'derive')
+  assert.match(formulas.at(-1).question,/两层网络/)
+  assert.ok(!formulas.some(p=>p.mode==='debug'))
+  const workshop=scene('assignment',{workshop:true,code:true,math:true})
+  assert.ok(workshop.some(p=>p.mode==='debug'))
+  assert.ok(workshop.some(p=>p.mode==='derive'))
+  assert.ok(workshop.some(p=>p.question.includes('预测')))
+  assert.match(scene('quiz')[0].question,/前置知识/)
+  assert.match(scene('review')[0].question,/换一个例子/)
 })

@@ -59,6 +59,10 @@ export const labels = {
 }
 export type Source = keyof typeof labels
 export const defaults = {lecture:true,concept:true,selection:true,history:true,notes:false,code:false,quiz:false}
+export const conceptOnly = {...defaults,lecture:false,selection:false,history:false}
+export const limits = {history:16000,context:32000,question:4000}
+export const historySizes = [1,3,6] as const
+export type HistorySize = typeof historySizes[number]
 
 export function withoutPrivate(enabled:Record<Source,boolean>) {
   return {...enabled,notes:false,code:false,quiz:false}
@@ -66,7 +70,7 @@ export function withoutPrivate(enabled:Record<Source,boolean>) {
 
 export function references(lesson:Lesson, entry:Entry, section:ChapterSection|undefined, questions:Question[],
                            answers:ChapterProgress['answers'], selection:string, code:string, turns:Turn[], activeText?:string, tab?:Tab,
-                           provider:string|null=legacyProvider, shareHistory=false) {
+                           provider:string|null=legacyProvider, shareHistory=false, historySize:HistorySize=6) {
   const video = tab==='lecture'
   const quiz = answers ? questions.flatMap((q,i)=>answers[i]===undefined ? [] :
     [q.ask[0]+'\nMy answer: '+q.options[answers[i]]]).join('\n') :
@@ -74,9 +78,14 @@ export function references(lesson:Lesson, entry:Entry, section:ChapterSection|un
   const recent:string[] = []
   const historyIds:string[] = []
   const eligible = shareHistory ? turns : turns.filter(turn=>(turn.provider??legacyProvider)===provider)
-  for (const turn of eligible.slice(-6).reverse()) {
+  // The server accepts only a contiguous suffix of eligible complete turns.
+  // Count UTF-16 units, including separators, just like recent_chat on the server.
+  const candidates = eligible.slice(-historySize)
+  let length=0
+  for (const turn of candidates.reverse()) {
     const pair = 'Student: '+turn.question+'\nTutor: '+turn.answer
-    if (recent.join('\n\n').length+(recent.length?2:0)+pair.length>16000) break
+    length+=pair.length+(recent.length?2:0)
+    if (length>limits.history) break
     historyIds.unshift(turn.request)
     recent.unshift(pair)
   }
@@ -86,14 +95,31 @@ export function references(lesson:Lesson, entry:Entry, section:ChapterSection|un
       : activeText ?? (section ? [...section.heading, ...section.intro,
       ...section.blocks.flatMap(b=>[b.math,...b.text]).filter(Boolean),...section.tip].join('\n')
       : [...lesson.topic, lesson.formula, ...lesson.example].join('\n')),
-    selection, historyIds, history:recent.join('\n\n'), notes:entry.note??'', code, quiz,
+    selection, historyIds, history:recent.join('\n\n'), historyClipped:recent.length<candidates.length,
+    notes:entry.note??'', code, quiz,
   }
 }
 
+export function composeContext(sources:Record<Source,string>, enabled:Record<Source,boolean>, material='') {
+  const selected:string[]=[]
+  function add(key:Source) {
+    const value=key==='concept' && material ? sources.concept+'\n'+material : sources[key]
+    const text=value.trim() ? `[${labels[key][0]}]\n${value}` : ''
+    const included=!!text && enabled[key]
+    // Charge the separator to the following item so checked counts sum to the preview.
+    const size=text.length+(included && selected.length?2:0)
+    if (included) selected.push(text)
+    return {key,size,included}
+  }
+  // Build the wire payload before appending the preview-only, server-rebuilt suffix.
+  const parts=(Object.keys(labels) as Source[]).filter(key=>key!=='history').map(add)
+  const base=selected.join('\n\n')
+  const history=add('history')
+  return {parts:[...parts,history],selected,context:history.included?selected.join('\n\n'):base,base}
+}
+
 export function attachments(sources:Record<Source,string>, enabled:Record<Source,boolean>, material='') {
-  if (material && enabled.concept) sources={...sources,concept:sources.concept+'\n'+material}
-  return (Object.keys(labels) as Source[]).filter(k=>enabled[k] && sources[k].trim())
-    .map(k=>`[${labels[k][0]}]\n${sources[k]}`)
+  return composeContext(sources,enabled,material).selected
 }
 
 export function uuid() {
