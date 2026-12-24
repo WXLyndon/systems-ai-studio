@@ -33,11 +33,11 @@ export function NotebookButton({en,book,label}: {en:boolean; book:Notebook; labe
   return <button className="secondary" onClick={()=>notebook(book)}><Download/>{label??(en?'Download notebook':'下载完整 Notebook')}</button>
 }
 
-export function CodeCell({id,en,book}: {id:number; en:boolean; book:Notebook}) {
+export function CodeCell({id,en,book,exercise=false}: {id:number; en:boolean; book:Notebook; exercise?:boolean}) {
   const [copied,setCopied] = useState<'ok'|'manual'>()
   const {cells} = book
   const {source,title} = cells[id]
-  useMaterial(`Example ${id+1} · ${title}\n${source}`,'code')
+  useMaterial(`Example ${id+1} · ${title}\n${source}`,exercise?'exercise':'code')
   async function copy() {
     try { await navigator.clipboard.writeText(source); setCopied('ok') }
     catch { setCopied('manual') }

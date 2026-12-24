@@ -59,7 +59,7 @@ class Providers:
         self.cache = {}
         self.probe_locks = {}
         self.quotas = {}
-        self.quota_locks = {key: threading.Lock() for key in adapters}
+        self.quota_locks = {}
         self.lock = threading.Lock()
 
     def _available(self, key):
@@ -121,17 +121,29 @@ class Providers:
                 row["error"] = "provider"
             with self.lock:
                 self.cache[key] = (time.monotonic(), row)
+                if self._quota_blocked(key):
+                    self.quotas.pop(key, None)
             return row
+
+    def _quota_blocked(self, key):
+        _, row = self.cache.get(key, (0, {}))
+        return row.get("error") in {"missing", "login", "subscription", "upgrade", "blocked"}
 
     def quota(self, key, refresh=False):
         if key not in self.adapters:
             raise ValueError
         requested = time.monotonic()
-        with self.quota_locks[key]:
-            stamp, result = self.quotas.get(key, (0, None))
-            if (result and (not refresh or stamp >= requested)
-                    and requested - stamp < (60 if result["windows"] else 10)):
-                return result
+        with self.lock:
+            gate = self.quota_locks.setdefault(key, threading.Lock())
+        with gate:
+            with self.lock:
+                if self._quota_blocked(key):
+                    return {"windows": []}
+                catalog = self.cache.get(key)
+                stamp, result = self.quotas.get(key, (0, None))
+                if (result and (not refresh or stamp >= requested)
+                        and requested - stamp < (60 if result["windows"] else 10)):
+                    return result
             adapter = self.adapters[key]
             try:
                 if not adapter.quota or not self._available(key):
@@ -149,7 +161,11 @@ class Providers:
                 result = dict(windows=sorted(windows, key=lambda w: w["period"]), checked=int(time.time()))
             except Exception:
                 result = {"windows": []}
-            self.quotas[key] = (time.monotonic(), result)
+            # A login or build change during CLI I/O must not revive a stale snapshot.
+            with self.lock:
+                if self.cache.get(key) is not catalog:
+                    return {"windows": []}
+                self.quotas[key] = (time.monotonic(), result)
             return result
 
     def selection(self, data):

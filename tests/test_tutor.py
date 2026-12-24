@@ -419,6 +419,46 @@ class TutorTests(unittest.TestCase):
 
 
 class ProviderTests(unittest.TestCase):
+    def test_quota_invalidated_by_admission_errors_and_late_results(self):
+        from unittest.mock import Mock
+        probe = Mock(return_value=[])
+        quota = Mock(return_value=[("5h", 99, None)])
+        registry = providers.Providers({"demo":providers.Provider("Demo", lambda: True, probe, None, quota=quota)})
+        for reason in ("login", "missing", "subscription", "blocked", "upgrade"):
+            with self.subTest(reason=reason):
+                probe.side_effect = None
+                registry.catalog(refresh=True)
+                self.assertTrue(registry.quota("demo")["windows"])
+                probe.side_effect = providers.TutorError(reason)
+                registry.catalog(refresh=True)
+                self.assertEqual(registry.quota("demo")["windows"], [])
+                self.assertEqual(registry.quota("demo", refresh=True)["windows"], [])
+        self.assertEqual(quota.call_count, 5)
+
+        started, release = threading.Event(), threading.Event()
+
+        def slow():
+            started.set()
+            release.wait(3)
+            return [("5h", 98, None)]
+
+        probe.side_effect = None
+        registry.catalog(refresh=True)
+        quota.side_effect = slow
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            result = pool.submit(registry.quota, "demo")
+            self.assertTrue(started.wait(2))
+            try:
+                probe.side_effect = providers.TutorError("login")
+                registry.catalog(refresh=True)
+                probe.side_effect = None
+                registry.catalog(refresh=True)
+            finally:
+                release.set()
+            self.assertEqual(result.result(2)["windows"], [])
+        quota.side_effect = None
+        self.assertEqual(registry.quota("demo")["windows"][0]["remaining"], 99)
+
     def test_local_errors_are_isolated_from_other_providers_and_redacted(self):
         def fail():
             raise OSError("private path")

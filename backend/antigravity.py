@@ -277,7 +277,8 @@ def probe():
 def quota_windows(data):
     command = data["command"]
     if (command["name"] != "usage" or data["status"] != "SUCCESS"
-            or data["num_turns"] != 0 or data["usage"]["total_tokens"] != 0):
+            or any(type(count) is not int or count != 0
+                   for count in (data["num_turns"], data["usage"]["total_tokens"]))):
         raise TutorError("provider")
     group, = [g for g in command["data"]["groups"] if g["name"] == "Gemini Models"]
     for bucket in group["buckets"]:
@@ -295,13 +296,35 @@ def quota_windows(data):
         yield bucket["window"], fraction * 100, reset
 
 
+def read_usage(proc, timeout=25):
+    # Bound memory while reading, including when the CLI never closes stdout.
+    deadline = time.monotonic() + timeout
+    proc.stdin.close()
+    output = bytearray()
+    with selectors.DefaultSelector() as poll:
+        poll.register(proc.stdout, selectors.EVENT_READ)
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not poll.select(remaining):
+                raise TutorError("timeout")
+            chunk = os.read(proc.stdout.fileno(), min(65536, MAX_PACKET + 1 - len(output)))
+            if not chunk:
+                break
+            output.extend(chunk)
+            if len(output) > MAX_PACKET:
+                raise TutorError("provider")
+    try:
+        if proc.wait(timeout=max(0, deadline - time.monotonic())):
+            raise TutorError("provider")
+    except subprocess.TimeoutExpired as exc:
+        raise TutorError("timeout") from exc
+    return json.loads(output)
+
+
 def quota():
     # Requires a prior, successful Pro catalog in this process. No prompt or ACP input.
     with agy_guard.isolated("", agy_upgrade.gate.current(), usage=True) as (proc, _, _):
-        output, _ = proc.communicate(timeout=25)
-        if proc.returncode or len(output) > MAX_PACKET:
-            raise TutorError("provider")
-        return list(quota_windows(json.loads(output)))
+        return list(quota_windows(read_usage(proc)))
 
 
 ADAPTER = Provider("Antigravity", agy_guard.available, probe, stream, SUBSCRIPTION, agy_upgrade.gate.status, quota)

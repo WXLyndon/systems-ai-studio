@@ -75,7 +75,7 @@ export function Review({lesson,progress,patchProgress,language}:LessonView) {
   const known=progress.known ?? []
   const [index,setIndex] = useState(()=>Math.max(0,cards.findIndex((_,i)=>!known.includes(i))))
   const [open,setOpen] = useState(false)
-  useStudyItem('card',index,cards[index].front)
+  useStudyItem('card',index,cards[index].front,[],open)
   function jump(i:number) {setIndex((i+cards.length)%cards.length);setOpen(false)}
   function grade(mastered:boolean) {
     const list = known.filter(i=>i!==index)

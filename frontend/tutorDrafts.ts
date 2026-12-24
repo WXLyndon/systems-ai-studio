@@ -1,17 +1,24 @@
-import type { Choice } from './tutorChat'
+import type { Choice, HistorySize, Mode, defaults } from './tutorChat'
 
 export type Draft = {question:string; code:string}
+
+type Settings = {
+  enabled:Pick<typeof defaults,'lecture'|'concept'|'selection'|'history'>
+  historySize:HistorySize; mode:Mode; reply:string; level:number
+}
 
 // Owned by the mounted studio. Never put snippets or opt-ins in the journal.
 export class TutorDrafts {
   private choices = new Map<string,Choice>()
   private active?:string
+  private settings = new Map<string,Settings>()
   private current = new Map<number,string>()
   private byLesson = new Map<number,Map<string,Draft>>()
   private unread = new Map<string,string>()
 
   remember=false
   restored=false
+  needsChoice=false
   mode='explain'
   reply=''
   readonly times=new Map<string,{first:number;total:number}>()
@@ -21,14 +28,25 @@ export class TutorDrafts {
     this.key='studio.tutor.v1.'+environment
     if (!environment) return
     try {
-      const data=JSON.parse(localStorage.getItem(this.key)??'null')
+      const raw=localStorage.getItem(this.key)
+      if (raw==null) return
+      // A corrupt saved destination must not silently redirect a question.
+      this.needsChoice=true
+      const data=JSON.parse(raw)
       if (!data || !Array.isArray(data.choices)) return
-      const id=(v:unknown)=>typeof v==='string' && /^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,127}$/.test(v)
-      for (const {provider,model,effort} of data.choices) {
-        if (!id(provider) || !(model===null || id(model)) || !(effort===null || id(effort))) return
-        this.choices.set(provider,{provider,model,effort})
+      const id=(v:unknown)=>typeof v==='string' && /^[a-zA-Z0-9][a-zA-Z0-9._:/+-]{0,127}$/.test(v)
+      const seen=new Set<string>()
+      const choices=new Map<string,Choice>()
+      for (const row of data.choices) {
+        const {provider,model,effort}=row??{}
+        if (!id(provider)) continue
+        if (seen.has(provider)) {choices.delete(provider);continue}
+        seen.add(provider)
+        if ((model===null || id(model)) && (effort===null || id(effort))) choices.set(provider,{provider,model,effort})
       }
-      if (!this.choices.has(data.active)) return
+      if (!choices.has(data.active)) return
+      this.choices=choices
+      this.needsChoice=false
       this.active=data.active
       this.remember=this.restored=true
       if (typeof data.mode==='string') this.mode=data.mode
@@ -51,6 +69,7 @@ export class TutorDrafts {
   }
 
   rememberChoice(choice:Choice) {
+    this.needsChoice=false
     this.restored=false
     this.active=choice.provider
     this.choices.set(choice.provider,choice)
@@ -69,6 +88,15 @@ export class TutorDrafts {
     const reason=this.unread.get(key)
     this.unread.delete(key)
     return reason
+  }
+
+  rememberSettings(lesson:number,session:string,{enabled,historySize,mode,reply,level}:Settings) {
+    const {lecture,concept,selection,history}=enabled
+    this.settings.set(lesson+'/'+session,{enabled:{lecture,concept,selection,history},historySize,mode,reply,level})
+  }
+
+  settingsFor(lesson:number,session:string) {
+    return this.settings.get(lesson+'/'+session)
   }
 
   selected(lesson:number) {

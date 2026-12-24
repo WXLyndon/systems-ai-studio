@@ -59,14 +59,19 @@
 .sources label:has(:disabled) { color:var(--dim); cursor:default }
 .tutor-preview pre { background:var(--page); margin:6px 0; padding:10px; border-radius:6px; white-space:pre-wrap; overflow-wrap:anywhere; max-height:145px; overflow:auto; font:12px/1.65 var(--mono) }
 .tutor-preview p { color:var(--muted) }
-.tutor-chips { display:flex; gap:5px; flex-wrap:wrap; margin-bottom:9px }
+.tutor-chips,.prompt-actions { display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-bottom:9px; font-size:11px; color:var(--muted) }
+.tutor-chips span { font-variant-numeric:tabular-nums }
+.tutor-chips button[data-private=true] { color:var(--sun); background:#382d24 }
+.prompt-actions { justify-content:space-between; font-size:12px; color:var(--sun) }
+.prompt-actions button,.tutor-bottom>p button { color:var(--mint); text-decoration:underline; padding:2px 4px }
 .tutor-chips button { background:#262b36; padding:3px 6px; border-radius:5px; font-size:11px; gap:3px }
 .tutor-editor,.tutor-preview textarea { background:var(--page); border:1px solid #373e4e; border-radius:10px; padding:10px }
 .tutor-editor:focus-within,.tutor-preview textarea:focus { border-color:#be6742 }
 .tutor textarea { width:100%; resize:vertical; min-height:52px; max-height:20vh; line-height:1.6 }
 .tutor-editor .row { margin:5px 0 0 }
 .tutor-editor small { font-size:11px; color:var(--muted) }
-.tutor-editor small span { white-space:nowrap; font-variant-numeric:tabular-nums }\n.tutor-editor button { height:30px; padding:0 9px; font-size:12px; gap:5px }
+.tutor-editor small span { white-space:nowrap; font-variant-numeric:tabular-nums }
+.tutor-editor button { height:30px; padding:0 9px; font-size:12px; gap:5px }
 .tutor-error,.tutor-bottom>p { color:#ffb297; margin-bottom:10px; font-size:12px }
 .tutor-error button { text-decoration:underline; margin-left:6px }
 @media (max-height:680px) {
@@ -79,6 +84,8 @@
 .tutor-quota button { color:var(--mint); padding:4px }
 .quota-row { margin-top:9px; padding-top:9px; border-top:1px solid var(--border); color:var(--muted) }
 .quota-row strong { color:var(--text) }
+.quota-row .row { flex-wrap:wrap; gap:4px }
+.tutor-quota button:disabled { color:var(--muted) }
 .quota-window { display:grid; grid-template-columns:42px minmax(24px,1fr) 48px; align-items:center; gap:3px 6px; margin-top:8px; color:var(--mint) }
 .quota-window[data-level=warn] { color:#f6c462 }
 .quota-window[data-level=low] { color:#ff867d }

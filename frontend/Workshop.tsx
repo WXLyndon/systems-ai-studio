@@ -16,7 +16,7 @@ export function notes(section:ChapterSection,includeMath=false,language:LessonVi
 function Recall({card,language}: {card:Card; language:LessonView['language']}) {
   const [open,flip]=useState(false)
   const en=language==='en'
-  useMaterial(card.front.join('\n'),'check')
+  useMaterial(card.front.join('\n'),open?'revealed':'card')
   return <section className="l4-board recall">
     <span className="eyebrow">{en?'Recall · explain it first':'复习卡 · 先试着复述'}</span>
     <Parallel text={card.front} language={language}/>

@@ -11,7 +11,7 @@ import type { ChapterSection } from '../content/cs231n/chapter'
 import * as foundations from '../content/cs231n/l2/workshop'
 import * as torch from '../content/cs231n/l6/workshop'
 import * as capstone from '../content/cs231n/l11/workshop'
-import { quickPrompts } from './tutorPrompts'
+import { quickPrompts, type Prompt } from './tutorPrompts'
 import { badge, check, composeContext, conceptOnly, defaults, historySizes, initialChoice, labels, legacyProvider, limits, modes, post, providerName,
   references, stream, tutorProtocol, uuid, validChoice, withoutPrivate,
   type Choice, type History, type HistorySize, type Mode, type Provider } from './tutorChat'
@@ -89,7 +89,7 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
       return {...h,providers,available:providers.some(p=>p.available)}
     })
   },[])
-  const [mode,setMode] = useState<Mode>(Object.hasOwn(modes,drafts.mode)?drafts.mode as Mode:'explain')
+  const [mode,setMode] = useState<Mode>('explain')
   const [level,setLevel] = useState(1)
   const [reply,setReply] = useState(drafts.reply || (en?'en':'zh'))
   const replyLanguage = mode==='interview'?'en':reply
@@ -99,6 +99,7 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
   const [partial,setPartial] = useState('')
   const [historySize,setHistorySize] = useState<HistorySize>(6)
   const [panel,setPanel] = useState<'preview'|'quick'|null>(null)
+  const [undo,setUndo]=useState<{question:string;mode:Mode;level:number;needs?:Prompt['needs']}>()
   const preview=panel==='preview'
   const quick=panel==='quick'
   const feed = useRef<HTMLDivElement>(null)
@@ -124,14 +125,23 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
   const included = shareHistory ? {...enabled,history:true} : enabled
   const sources = references(current,entry,section,questions,answers,selected,code,turns,item?.text,view.tab,
     choice?.provider??null,shareHistory,historySize)
-  const snapshot = useSyncExternalStore(preview ? material.subscribe : noUpdates,material.read)
-  const hasCode = useSyncExternalStore(quick ? material.subscribe : noUpdates,material.hasCode)
+  const subscribe=visible && !pending ? material.subscribe : noUpdates
+  const snapshot = useSyncExternalStore(subscribe,material.read)
+  const card = useSyncExternalStore(quick ? subscribe : noUpdates,material.cardState)
+  const hasCode = material.hasCode()
+  const codeIncluded=(enabled.concept && hasCode) || (enabled.code && !!code.trim())
+  const qIndex=item?.kind==='quiz'?item.index:index
+  const answer=questions.length ? answers?.[qIndex] : entry.answer
   const prompts = quick ? quickPrompts({tab:view.tab,lesson:id,workshop:!!practice,
     math:section ? section.blocks.some(b=>b.math) : !!lesson.formula,
-    code:(enabled.concept && hasCode) || (enabled.code && !!code.trim())},en) : []
+    code:hasCode || codeIncluded,
+    correct:answer===undefined?undefined:answer===(questions[qIndex]?.correct??lesson.quiz.correct),
+    revealed:item?.kind==='card'?item.revealed:card,
+    tiny:practice?.key==='capstone' && hasCode ? (material.has('exercise')?'exercise':'reference') : undefined},en) : []
+  const missingMaterial=undo?.needs==='code' ? !codeIncluded : undo?.needs==='concept' && !enabled.concept
   const {context,parts} = composeContext(sources,included,snapshot)
   const attached=parts.filter(p=>p.included)
-  const excess=preview ? context.length-limits.context : 0
+  const excess=context.length-limits.context
   const largest=excess>0 ? [...attached].sort((a,b)=>b.size-a.size)[0] : undefined
   const questionSize=draft.trim().length
   const over = excess>0 || questionSize>limits.question
@@ -159,7 +169,7 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
     return ()=>clearInterval(timer)
   },[pending])
   const alternative=providers.find(p=>p.available && p.id!==choice?.provider)
-  const needsChoice = !choice || !provider?.available || (provider.models!==undefined && !validChoice(provider,choice))
+  const needsChoice = !choice || !provider?.available || ((choice.model===null || provider.models!==undefined) && !validChoice(provider,choice))
   const issue = error || (history && needsChoice ? (history.available?'selection':'missing') : '')
   const canSend = history && !restoring && !needsChoice && !expired && !['selection','missing'].includes(issue)
     && !pending && !over && draft.trim() && (!enabled.code || code.trim())
@@ -176,13 +186,21 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
     setEditor(next)
   }
 
-  function insertPrompt(question:string,next?:Mode) {
-    if (!draft.trimEnd().endsWith(question)) edit({question:draft ? draft+'\n'+question : question})
+  function insertPrompt(question:string,next?:Mode,needs?:Prompt['needs']) {
+    const append=!draft.trimEnd().endsWith(question)
+    if (append || (next && (next!==mode || (next==='hint' && level!==1)))) {
+      setUndo({question:draft,mode,level,needs})
+    }
+    if (append) edit({question:draft ? draft+'\n'+question : question})
     if (next) setMode(next)
     if (next==='hint') setLevel(1)
     setPanel(null)
     input.current?.focus()
   }
+
+  useLayoutEffect(()=>{
+    if (history) drafts.rememberSettings(id,history.session,{enabled,historySize,mode,level,reply})
+  },[drafts,id,history,enabled,historySize,mode,level,reply])
 
   // Consent belongs to one question and one source, even inside a single lecture.
   useLayoutEffect(()=>{
@@ -202,7 +220,15 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
           if (data.protocol!==tutorProtocol || !Array.isArray(data.providers)) throw new Error('restart')
           const session=data.session??uuid()
           setEditor(drafts.select(id,session))
-          setChoice(initialChoice(data.providers,drafts.choice()))
+          const saved=drafts.settingsFor(id,session)
+          setEnabled({...defaults,...saved?.enabled})
+          setHistorySize(saved?.historySize??6)
+          setMode(saved?.mode??(Object.hasOwn(modes,drafts.mode)?drafts.mode as Mode:'explain'))
+          setReply(saved?.reply??(drafts.reply || (en?'en':'zh')))
+          setLevel(saved?.level??1)
+          setShareHistory(false)
+          setUndo(undefined)
+          setChoice(drafts.needsChoice?null:initialChoice(data.providers,drafts.choice()))
           setHistory({...data,session})
         }
       }).catch(e=>{
@@ -255,6 +281,7 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
       setTarget({id:session})
       setEditor({question:'',code:''})
     }
+    setUndo(undefined)
     setEnabled(defaults)
     setHistorySize(6)
     setShareHistory(false)
@@ -265,6 +292,7 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
 
   function applyChoice(next:Choice,remember:boolean) {
     if (next.provider!==choice?.provider) {
+      setUndo(undefined)
       setEnabled(withoutPrivate)
       setShareHistory(false)
       clear()
@@ -319,6 +347,7 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
     let first:number|undefined
     setElapsed(0)
     setPhase('connecting')
+    setUndo(undefined)
     setPending(true)
     setError('')
     let answer = ''
@@ -357,7 +386,6 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
   const sessionTitle = t('本讲对话','Lecture chats')
   const hintTitle = t('提示等级','Hint level')
   const quickTitle=t('快捷提问','Quick prompts')
-  const extras=attached.filter(p=>p.key!=='lecture' && p.key!=='concept')
   return <div className="tutor">
     <div className="tutor-head">
       <div className="row">
@@ -382,13 +410,14 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
           onClick={()=>switchChat(uuid())}><Plus/></button>
       </div>
       <div className="tutor-row">
-        <select aria-label={modeTitle} disabled={pending} value={mode} onChange={e=>{
+        <select aria-label={modeTitle} disabled={pending || !history} value={mode} onChange={e=>{
+          setUndo(undefined)
           setMode(e.target.value as Mode)
           if (drafts.remember) setStorageError(!drafts.persist(true,e.target.value,reply))
         }}>
           {Object.entries(modes).map(([key,m])=><option key={key} value={key}>{en?m[0]:m[1]+' · '+m[0]}</option>)}
         </select>
-        <select aria-label={languageTitle} disabled={pending || mode==='interview'} value={replyLanguage}
+        <select aria-label={languageTitle} disabled={pending || !history || mode==='interview'} value={replyLanguage}
           onChange={e=>{
             setReply(e.target.value)
             if (drafts.remember) setStorageError(!drafts.persist(true,mode,e.target.value))
@@ -396,7 +425,7 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
           <option value="zh">中文</option><option value="both">{t('中英对照','Bilingual')}</option><option value="en">English</option>
         </select>
       </div>
-      {mode==='hint' && <select aria-label={hintTitle} value={level} disabled={pending} onChange={e=>setLevel(+e.target.value)}>
+      {mode==='hint' && <select aria-label={hintTitle} value={level} disabled={pending || !history} onChange={e=>{setUndo(undefined);setLevel(+e.target.value)}}>
         <option value={1}>1 · {t('指个方向','Direction')}</option>
         <option value={2}>2 · {t('关键关系','Key relationship')}</option>
         <option value={3}>3 · {t('示例起步','Partial example')}</option>
@@ -454,7 +483,7 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
       </div>
       {quick && <div className="tutor-preview quick-prompts" role="group" aria-label={quickTitle}>
         <p>{t('选择后切换教学模式，问题会追加到草稿。','Select to switch modes and append to your draft.')}</p>
-        {prompts.map(p=><button key={p.label} onClick={()=>insertPrompt(p.question,p.mode)}>
+        {prompts.map(p=><button key={p.label} onClick={()=>insertPrompt(p.question,p.mode,p.needs)}>
           <strong>{p.label}<small>{modes[p.mode][en?0:1]}</small></strong>
           <span>{p.question}</span>
         </button>)}
@@ -501,15 +530,30 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
         <pre tabIndex={0}>{context || t('无附加内容','No attachments')}{'\n\n'}{draft.trim()}</pre>
         <p>{t('笔记、代码、答题记录只附加一次，重试时需重新勾选。最近对话可能包含私人资料，默认仅限当前供应商。','Notes, code and quiz opt-ins reset after sending. Recent chat may quote private content. Only this provider’s turns are included by default.')}</p>
       </div>}
-      {!preview && !pending && extras.length>0 &&
-        <div className="tutor-chips">{extras.map(({key:k})=>
-          <button key={k} title={sources[k].slice(0,120)} onClick={()=>{
+      {!preview && !pending && history && <div className="tutor-chips">
+        <span>{context.length} / {limits.context}</span>
+        {attached.map(({key:k})=>
+          <button key={k} data-private={['notes','quiz','code'].includes(k) || (k==='history' && shareHistory)}
+            title={t('移除','Remove')+' · '+labels[k][en?0:1]} onClick={()=>{
             if (k==='history') setShareHistory(false)
             if (k==='selection') clear()
             else setEnabled({...enabled,[k]:false})
           }}>
             {k==='history' && shareHistory?t('含其他供应商问答','Cross-provider history'):labels[k][en?0:1]}
             {k==='history' && ' · '+historyCount}<X size={12}/></button>)}</div>}
+      {undo && !expired && <div className="prompt-actions">
+        <button onClick={()=>{
+          edit({question:undo.question})
+          setMode(undo.mode)
+          setLevel(undo.level)
+          setUndo(undefined)
+          input.current?.focus()
+        }}>{t('撤销插入','Undo insertion')}</button>
+        {missingMaterial && <span role="status">
+          {undo.needs==='code'?t('未附加代码','Code excluded'):t('未附加当前概念','Concept excluded')}
+          {!preview && <button onClick={()=>setPanel('preview')}>{t('检查上下文','Review context')}</button>}
+        </span>}
+      </div>}
       {!pending && included.history && sources.historyClipped && <p role="status">
         {historyCount===0 ? t('最新一轮超过 '+limits.history+' 字符，未附加历史。','Latest turn exceeds '+limits.history+' characters. History excluded.')
           :en?'History exceeds '+limits.history+' characters. Included '+historyCount+' complete '+(historyCount===1?'turn.':'turns.')
@@ -528,12 +572,13 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
       {largest && <p role="alert">
         {en?'Context is '+excess+' characters over the limit. Largest source: ':'上下文超出 '+excess+' 字符。占用最多的是'}
         {labels[largest.key][en?0:1]} ({largest.size})
+        {!preview && <button onClick={()=>setPanel('preview')}>{t('检查上下文','Review context')}</button>}
       </p>}
       {questionSize>limits.question && <p role="alert">
         {t('请缩短问题，已超出 ','Shorten your question by ')}{questionSize-limits.question}{t(' 字符。',' characters.')}
       </p>}
       <div className="tutor-editor">
-        <textarea ref={input} value={draft} onChange={e=>edit({question:e.target.value})} readOnly={pending || !history || expired}
+        <textarea ref={input} value={draft} onChange={e=>{setUndo(undefined);edit({question:e.target.value})}} readOnly={pending || !history || expired}
           aria-label={t('向助教提问','Ask the tutor')} placeholder={t('输入问题，⌘ / Ctrl + Enter 发送','Ask a question · ⌘ / Ctrl + Enter')}
           onKeyDown={e=>{if ((e.ctrlKey || e.metaKey) && e.key==='Enter' && !e.nativeEvent.isComposing) {
             e.preventDefault()

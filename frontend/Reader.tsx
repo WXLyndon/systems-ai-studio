@@ -80,6 +80,7 @@ function Quiz({lesson, entry, language, patch}: LessonView) {
 
 function Recall({lesson,language}: LessonView) {
   const [open,setOpen] = useState(false)
+  useStudyItem('card',0,lesson.topic,[],open)
   const en = language==='en'
   return <>
     <h2>{en?'Recall without notes':'合上笔记，试着复述'}</h2>

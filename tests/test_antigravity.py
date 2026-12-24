@@ -9,6 +9,7 @@ import tempfile
 import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -192,13 +193,68 @@ class GuardTests(unittest.TestCase):
         data = dict(status="SUCCESS", num_turns=0, usage={"total_tokens":0},
                     command={"name":"usage","data":{"groups":groups}})
         self.assertEqual(list(quota_windows(data)), [("5h",25,1767225600), ("weekly",100,None)])
-        for bad in (dict(num_turns=1), dict(usage={"total_tokens":1}), dict(status="ERROR")):
+        for bad in (dict(num_turns=1), dict(num_turns=False), dict(num_turns=0.0),
+                    dict(usage={"total_tokens":1}), dict(usage={"total_tokens":False}),
+                    dict(usage={"total_tokens":0.0}), dict(status="ERROR")):
             with self.assertRaises(providers.TutorError):
                 list(quota_windows({**data, **bad}))
         groups[1]["buckets"][0]["remaining_fraction"] = -0.1
         with self.assertRaises(providers.TutorError):
             list(quota_windows(data))
 
+    def test_usage_process_is_disposable_bounded_and_has_no_learning_input(self):
+        # Substitute the executable only. Exercise the production usage command,
+        # isolation setup, pipes and process-group cleanup with synthetic output.
+        build = guard.Build(Path("/fake/agy"), guard.VERSION, guard.DIGEST)
+        packet = dict(status="SUCCESS", num_turns=0, usage={"total_tokens": 0},
+                      command={"name":"usage", "data":{"groups":[{"name":"Gemini Models",
+                               "buckets":[{"window":"5h", "remaining_fraction":0.125}]}]}})
+        original, read = subprocess.Popen, acp.read_usage
+        children = []
+
+        def launch(cmd, **options):
+            env = options["env"]
+            self.assertEqual(cmd[:2], ["/usr/bin/sandbox-exec", "-p"])
+            self.assertEqual(cmd[-2:], ["usage", "--json"])
+            self.assertNotIn("acp", cmd)
+            self.assertIs(json.loads(cmd[cmd.index("--settings")+1])["useG1Credits"], False)
+            self.assertTrue(options["start_new_session"])
+            self.assertEqual(set(env), {"HOME","TMPDIR","PATH","LANG","GODEBUG","HTTPS_PROXY"})
+            self.assertEqual(env["HTTPS_PROXY"], "http://127.0.0.1:1234")
+            root = options["cwd"].parent
+            home = Path(env["HOME"])
+            self.assertEqual(home, root / "tmp/home")
+            self.assertEqual(os.readlink(home / ".gemini"), str(root / ".gemini"))
+            for name in ("Library/Keychains", "Library/Application Support/Antigravity/credential-user-scope"):
+                self.assertEqual(os.readlink(home / name), "/Users/test/" + name)
+            code = "import sys,time,os; assert sys.stdin.read()==''; " + script
+            proc = original([sys.executable, "-I", "-B", "-u", "-c", code], **options)
+            children.append(proc)
+            return proc
+
+        with tempfile.TemporaryDirectory() as folder, patch.object(guard, "TEMP_ROOT", folder), \
+                patch.object(Path, "home", return_value=Path("/Users/test")), \
+                patch.object(guard, "clone", return_value=build.digest), \
+                patch.object(guard, "relay", side_effect=lambda: nullcontext(1234)), \
+                patch.object(acp.agy_upgrade.gate, "current", return_value=build), \
+                patch.object(guard.subprocess, "Popen", side_effect=launch), \
+                patch.object(acp, "MAX_PACKET", 1024):
+            for script, failure in [(f"print({json.dumps(packet)!r})", None),
+                                    ("sys.exit(1)", "provider"),
+                                    ("print('x'*2048); time.sleep(10)", "provider"),
+                                    ("time.sleep(10)", "timeout"),
+                                    ("os.close(1); time.sleep(10)", "timeout")]:
+                timeout = 0.2 if failure == "timeout" else 3
+                with self.subTest(script=script), patch.object(acp, "read_usage", lambda p: read(p, timeout)):
+                    if failure:
+                        with self.assertRaisesRegex(providers.TutorError, failure):
+                            acp.quota()
+                    else:
+                        self.assertEqual(acp.quota(), [("5h",12.5,None)])
+                    self.assertIsNotNone(children[-1].returncode)
+                    with self.assertRaises(ProcessLookupError):
+                        os.killpg(children[-1].pid, 0)
+                    self.assertEqual(list(Path(folder).iterdir()), [])
 
     def test_executable_pin_isolated_settings_and_minimal_env(self):
         def copy(args, **opts):

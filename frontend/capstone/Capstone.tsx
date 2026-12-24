@@ -33,7 +33,7 @@ function Activity({index,en}:{index:number;en:boolean}) {
   return <>
     <Experiment index={index} en={en}/>
     <Switch choices={en?['Exercise · TODO','Reference']:['练习 · TODO','参考实现']} index={mode} set={setMode}/>
-    <CodeCell key={mode} id={index} en={en} book={mode?reference:practice}/>
+    <CodeCell key={mode} id={index} en={en} book={mode?reference:practice} exercise={!mode}/>
   </>
 }
 

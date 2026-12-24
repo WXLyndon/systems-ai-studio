@@ -1,28 +1,47 @@
 import type { Tab } from './journal'
 import type { Mode } from './tutorChat'
 
-type Scene = {tab:Tab; lesson:number; workshop:boolean; math:boolean; code:boolean}
-type Prompt = {label:string; question:string; mode:Mode}
+type Scene = {tab:Tab; lesson:number; workshop:boolean; math:boolean; code:boolean
+  correct?:boolean; revealed?:boolean; tiny?:'exercise'|'reference'
+}
+export type Prompt = {needs:'concept'|'code'; label:string; question:string; mode:Mode}
 
-// Only page metadata selects a template. No text from the learner or lesson is interpolated.
-export function quickPrompts({tab,lesson,workshop,math,code}:Scene, en:boolean):Prompt[] {
+// State selects a template locally. Never interpolate answers, card backs or pasted text.
+export function quickPrompts({tab,lesson,workshop,math,code,correct,revealed,tiny}:Scene, en:boolean):Prompt[] {
   const prompts:Prompt[]=[]
   function add(mode:Mode, label:string, english:string, question:string, translation:string) {
-    prompts.push({mode,label:en?english:label,question:en?translation:question})
+    prompts.push({mode,needs:mode==='debug'?'code':'concept',label:en?english:label,question:en?translation:question})
   }
   if (tab==='lecture') add('socratic','带着问题看','Watch with a question',
     '看这讲之前，我该带着什么问题？先问我一个能暴露前置知识盲点的问题。',
     'Give me one question to keep in mind as I watch. Start by checking a prerequisite I might have missed.')
-  if (tab==='assignment') add('hint','只提示下一步','One hint',
+  if (tiny==='exercise') add('hint','拆解当前 TODO','Plan this TODO',
+    '只针对当前 Tiny Transformer 练习的第一处 TODO，先让我说出输入输出形状，再提示一个最小测试。不要写实现。',
+    'For the first TODO in this Tiny Transformer cell, ask for input and output shapes, then suggest one minimal test. Do not implement it.')
+  else if (tiny==='reference') add('debug','核对参考实现','Check the reference',
+    '从当前 Tiny Transformer 参考实现里选一步，让我解释它的张量形状和作用，再给一个能发现错误的边界用例。',
+    'Pick one step in this Tiny Transformer reference. Ask me to explain its shapes and purpose, then give a boundary test that could catch a mistake.')
+  else if (tab==='assignment') add('hint','只提示下一步','One hint',
     '请只提示下一步该检查什么，留给我自己实现。先不要给完整代码或答案。',
     'Give me one hint about what to check next. Let me implement it without showing the solution or complete code.')
   if (tab==='visualizer' || workshop) add('socratic','先预测再验证','Predict a change',
     '从当前实验里选一个参数，只改变它，让我先预测结果。等我回答后再解释原因。',
     'Vary just one parameter in this experiment. Ask me to predict the result and wait for my answer before explaining why.')
-  if (tab==='quiz' || workshop) add('socratic','定位错因','Trace a mistake',
-    '先问我为什么这样选。听完我的思路，再帮我定位可能漏掉的前置知识，先别公布正确选项。',
-    'Ask why I chose my answer. After I explain, help me identify a missing prerequisite without revealing the correct option.')
-  if (tab==='review') add('quiz','换个例子考我','A fresh example',
+  if (tab==='quiz' || workshop) {
+    if (correct===undefined) add('socratic','先分析题意','Unpack the question',
+      '先帮我梳理题目的条件，再问一个前置知识问题。不要排除选项或给出答案。',
+      'Help me identify the givens, then ask about one prerequisite. Do not eliminate options or give the answer.')
+    else if (correct) add('quiz','变式挑战','Try a variation',
+      '只改变当前题目的一个条件，考我结论是否仍然成立。等我解释后再点评。',
+      'Change one condition in this question and ask whether the conclusion still holds. Wait for my explanation.')
+    else add('socratic','定位错因','Trace a mistake',
+      '先问我为什么这样选。听完我的思路，再帮我定位可能漏掉的前置知识，先别公布正确选项。',
+      'Ask why I chose my answer. After I explain, help me identify a missing prerequisite without revealing the correct option.')
+  }
+  if (revealed) add('quiz','复述后追问','Check my recall',
+    '让我先合上答案复述卡片要点，再根据我的复述追问一个容易忽略的条件。',
+    'Ask me to recall the card with the answer hidden. Then ask about one condition I might have missed.')
+  else if (tab==='review' || revealed===false) add('quiz','换个例子考我','A fresh example',
     '根据这张卡片换一个例子考我，等我回答后再点评，先不要公布答案。',
     'Test me on this card with a different example. Wait for my answer before giving feedback or revealing the solution.')
   if ((tab==='concepts' || workshop) && math) add('derive','逐步推导','Derive the formula',

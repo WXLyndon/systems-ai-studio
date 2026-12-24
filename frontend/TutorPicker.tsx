@@ -17,18 +17,9 @@ export function TutorPicker({en,headers,current,providers,drafts,preferred,apply
   const [initial]=useState(providers)
   const [pending,setPending]=useState(()=>initial.map(p=>p.id))
   const [remember,setRemember]=useState(drafts.remember)
-  const [choice,setChoice]=useState(current)
-  const [suggest,setSuggest]=useState(preferred)
-  useEffect(()=>{
-    if (!suggest || pending.includes(suggest)) return
-    const p=providers.find(p=>p.id===suggest)
-    const first=p?.models?.[0]
-    const saved=drafts.choice(suggest)
-    if (p && (p.defaultChoice || first)) {
-      setChoice(saved && validChoice(p,saved)?saved:p.defaultChoice??chooseModel(p.id,first!))
-    }
-    setSuggest(undefined)
-  },[providers,pending,suggest,drafts])
+  // Selection belongs to the user, never to a late catalog response.
+  const [selected,setSelected]=useState(preferred??current?.provider)
+  const [manual,setManual]=useState(preferred?null:current)
   const [revision,setRevision]=useState(0)
   const t=(zh:string,english:string)=>en?english:zh
   useEffect(()=>{
@@ -60,8 +51,14 @@ export function TutorPicker({en,headers,current,providers,drafts,preferred,apply
     return ()=>controller.abort()
   },[headers,initial,revision,update,incompatible])
 
-  const provider=providers.find(p=>p.id===choice?.provider)
+  const provider=providers.find(p=>p.id===selected)
   const loading=provider ? pending.includes(provider.id) : pending.length>0
+  const first=provider?.models?.[0]
+  const saved=provider && drafts.choice(provider.id)
+  // An invalid default has no model row to repair. Offer the current server
+  // default after explicit provider selection, still requiring Apply.
+  const choice=manual ?? (saved?.model ? saved : provider?.defaultChoice) ??
+    (provider && first ? chooseModel(provider.id,first) : null)
   const model=provider?.models?.find(m=>m.id===choice?.model)
   const builtin=choice?.model===null ? provider?.defaultChoice : null
   const confirmFixed=model && !model.efforts.length && choice?.effort!=null
@@ -86,14 +83,11 @@ export function TutorPicker({en,headers,current,providers,drafts,preferred,apply
       <button className="icon" onClick={close} aria-label={t('关闭','Close')}><X/></button>
     </div>
     <label>{t('供应商','Provider')}
-      <select value={choice?.provider??''} onChange={e=>{
-        setSuggest(undefined)
-        const next=providers.find(p=>p.id===e.target.value)
-        if (!next) return
-        const first=next.models?.[0]
-        setChoice(drafts.choice(next.id) ?? next.defaultChoice ?? (first && chooseModel(next.id,first)) ?? null)
+      <select value={selected??''} onChange={e=>{
+        setSelected(e.target.value)
+        setManual(null)
       }}>
-        {!choice && <option disabled value="">{t('请选择供应商','Select a provider')}</option>}
+        {!selected && <option disabled value="">{t('请选择供应商','Select a provider')}</option>}
         {providers.map(p=><option key={p.id} value={p.id}
           disabled={pending.includes(p.id) || !p.available || (!p.defaultChoice && !p.models?.length)}>
           {p.name}{pending.includes(p.id)?'…':''}</option>)}
@@ -103,9 +97,10 @@ export function TutorPicker({en,headers,current,providers,drafts,preferred,apply
       <select value={choice?.model??''} disabled={!provider || loading || !provider.available} onChange={e=>{
         if (!provider) return
         const next=provider.models?.find(m=>m.id===e.target.value)
-        if (next) setChoice(chooseModel(provider.id,next))
-        else if (!e.target.value) setChoice(provider.defaultChoice)
+        if (next) setManual(chooseModel(provider.id,next))
+        else if (!e.target.value) setManual(provider.defaultChoice)
       }}>
+        {!provider?.defaultChoice && !choice?.model && <option disabled value="">{t('请选择模型','Select a model')}</option>}
         {provider?.defaultChoice && <option value="">{t('跟随默认模型','Use default model')}</option>}
         {choice?.model && !model && <option disabled value={choice.model}>{choice.model}</option>}
         {provider?.models?.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}
@@ -113,7 +108,7 @@ export function TutorPicker({en,headers,current,providers,drafts,preferred,apply
     </label>
     <label>{t('思考强度','Reasoning effort')}
       <select value={choice?.effort??''} disabled={loading || (!model?.efforts.length && !confirmFixed)}
-        onChange={e=>choice && setChoice({...choice,effort:e.target.value || null})}>
+        onChange={e=>choice && setManual({...choice,effort:e.target.value || null})}>
         {builtin?.effort && <option value={builtin.effort}>{builtin.effort[0].toUpperCase()+builtin.effort.slice(1)}</option>}
         {model?.efforts.map(e=><option key={e} value={e}>
           {e==='xhigh'?'XHigh':e[0].toUpperCase()+e.slice(1)}

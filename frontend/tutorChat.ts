@@ -40,7 +40,11 @@ export type History = {
 
 export function initialChoice(providers:Provider[], saved?:Choice) {
   // Only the server's default or a deliberate user selection may receive a question.
-  if (saved) return providers.some(p=>p.id===saved.provider && p.available) ? saved : null
+  if (saved) {
+    const provider=providers.find(p=>p.id===saved.provider && p.available)
+    if (!provider || (saved.model===null && !validChoice(provider,saved))) return null
+    return saved
+  }
   return providers.find(p=>p.available && p.defaultChoice)?.defaultChoice ?? null
 }
 

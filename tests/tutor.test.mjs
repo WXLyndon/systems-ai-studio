@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { lessons } from '../content/cs231n/lessons.ts'
 import { questions } from '../content/cs231n/l3/practice.ts'
 import { sections } from '../content/cs231n/l3/sections.ts'
+import { quotaPercent, quotaAge, untilReset } from '../frontend/quotaDisplay.ts'
 import { TutorDrafts } from '../frontend/tutorDrafts.ts'
 import { quickPrompts } from '../frontend/tutorPrompts.ts'
 import { attachments, badge, check, chooseModel, composeContext, conceptOnly, defaults, initialChoice, modes, references, stream,
@@ -160,6 +161,8 @@ test('a missing provider never silently redirects a saved or default choice',()=
   assert.equal(initialChoice([other,codex]),fallback)
   assert.equal(initialChoice([other,{...codex,available:false}]),null)
   assert.equal(initialChoice([codex],fixed),null)
+  assert.equal(initialChoice([codex],{...fallback,effort:'bad'}),null)
+  assert.equal(initialChoice([other,codex],{...fixed,model:null}),null)
   assert.equal(initialChoice([other,codex],fixed),fixed)
   assert.equal(badge(fixed,[codex,other]),'Demo AI · small')
   assert.ok(validChoice(codex,fallback))
@@ -210,6 +213,25 @@ test('only opt-in model preferences survive, isolated by environment',t=>{
   assert.equal(saved.reply,'both')
   saved.persist(false,'derive','both')
   assert.equal(store.size,0)
+
+  const key='studio.tutor.v1.dev'
+  const valid={provider:'two',model:'a+b',effort:'high'}
+  const bad={provider:'one',model:'not valid',effort:'low'}
+  store.set(key,JSON.stringify({active:'two',choices:[bad,null,valid]}))
+  const partial=new TutorDrafts('dev')
+  assert.deepEqual(partial.choice(),valid)
+  assert.equal(partial.needsChoice,false)
+  assert.equal(partial.choice('one'),undefined)
+  for (const value of ['{','null',JSON.stringify({active:'one',choices:[valid,bad]}),
+    JSON.stringify({active:'two',choices:[valid,valid]}),JSON.stringify({active:'other',choices:[valid]})]) {
+    store.set(key,value)
+    const broken=new TutorDrafts('dev')
+    assert.equal(broken.needsChoice,true)
+    assert.equal(broken.choice(),undefined)
+    assert.equal(broken.choice('two'),undefined)
+    broken.rememberChoice(valid)
+    assert.equal(broken.needsChoice,false)
+  }
 })
 
 test('history limits count UTF-16 separators and never skip a too-large turn',()=>{
@@ -273,4 +295,37 @@ test('quick prompts follow the public activity and reuse localized teaching mode
   assert.ok(workshop.some(p=>p.question.includes('预测')))
   assert.match(scene('quiz')[0].question,/前置知识/)
   assert.match(scene('review')[0].question,/换一个例子/)
+})
+
+test('chat controls are page-local, scoped and never remember one-turn grants',()=>{
+  const d=new TutorDrafts()
+  const enabled={...conceptOnly,notes:true,code:true,quiz:true}
+  d.rememberSettings(2,'a',{enabled,mode:'hint',level:3,historySize:1,reply:'both',shareHistory:true})
+  enabled.history=true
+  assert.deepEqual(d.settingsFor(2,'a'),{enabled:{lecture:false,concept:true,selection:false,history:false},
+    mode:'hint',level:3,historySize:1,reply:'both'})
+  assert.equal(d.settingsFor(2,'b'),undefined)
+  assert.equal(d.settingsFor(3,'a'),undefined)
+  assert.equal(new TutorDrafts().settingsFor(2,'a'),undefined)
+})
+
+test('quota labels preserve threshold meaning and never assume a new allowance',()=>{
+  assert.deepEqual([0,.001,4.98,5,19.99,20,99.99,100].map(quotaPercent),
+    ['0%','<0.1%','<5%','5%','<20%','20%','<100%','100%'])
+  assert.equal(quotaAge(-1,false),'刚刚更新')
+  assert.equal(quotaAge(121,true),'2 min ago')
+  assert.equal(untilReset(1,false),'1 分钟后')
+  assert.equal(untilReset(90001,true),'in 1d 1h 1m')
+  assert.match(untilReset(0,false),/请刷新/)
+})
+
+test('quiz, flashcard and tiny exercise prompts reflect only the visible activity',()=>{
+  const quiz=correct=>quickPrompts({tab:'quiz',correct},false)[0].label
+  assert.deepEqual([undefined,false,true].map(quiz),['先分析题意','定位错因','变式挑战'])
+  const tiny=state=>quickPrompts({lesson:11,tab:'assignment',workshop:true,tiny:state,code:true},true)[0]
+  assert.match(tiny('exercise').question,/TODO/)
+  assert.equal(tiny('exercise').mode,'hint')
+  assert.equal(tiny('reference').mode,'debug')
+  assert.equal(tiny('reference').needs,'code')
+  assert.match(quickPrompts({tab:'review',revealed:true},false)[0].label,/复述/)
 })
