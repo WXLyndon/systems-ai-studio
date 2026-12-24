@@ -293,6 +293,26 @@ class GuardTests(unittest.TestCase):
                 with self.assertRaisesRegex(providers.TutorError, "proxy"):
                     configure(fields)
 
+    def test_scoped_proxy_cannot_disable_or_redirect_the_global_proxy(self):
+        global_proxy = "  HTTPSEnable : 1\n  HTTPSProxy : localhost\n  HTTPSPort : 8888\n"
+        scoped = ("  __SCOPED__ : <dictionary> {\n    en0 : <dictionary> {\n"
+                  "      HTTPSEnable : 1\n      HTTPSProxy : localhost\n      HTTPSPort : 9999\n"
+                  "    }\n  }\n")
+        exceptions = "  ExceptionsList : <array> {\n    0 : *.local\n  }\n"
+        with patch.dict(os.environ, {}, clear=True), patch.object(guard.platform, "system", return_value="Darwin"), \
+                patch.object(guard.subprocess, "run") as command:
+            def configure(text):
+                command.return_value.stdout = ("<dictionary> {\n" + text + "}\n").encode()
+                return guard.upstream()
+            self.assertIsNone(configure(exceptions))
+            for nested in (scoped, scoped.replace("Enable : 1", "Enable : 0")):
+                self.assertEqual(configure(exceptions + global_proxy + nested), ("http", 8888))
+            for bad in (scoped, global_proxy + "  HTTPSEnable : 0\n", "  HTTPSEnable : yes\n",
+                        "    HTTPSEnable : 1\n", global_proxy + "  ProxyAutoConfigEnable : 1\n",
+                        "  __SCOPED__ : <dictionary> {\n", "  HTTPSEnable : 1\n" + scoped):
+                with self.subTest(fields=bad), self.assertRaisesRegex(providers.TutorError, "proxy"):
+                    configure(bad)
+
     def test_loopback_proxy_only_gets_the_allowed_destination(self):
         host = b"www.googleapis.com"
         request = b"CONNECT " + host + b":443 HTTP/1.1\r\n"

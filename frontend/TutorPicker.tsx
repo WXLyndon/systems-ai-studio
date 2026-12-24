@@ -57,7 +57,9 @@ export function TutorPicker({en,headers,current,providers,drafts,apply,close,upd
   const title=t('助教模型','Tutor model')
   function problem(p:Provider) {
     if (p.error==='proxy') return t('请使用无需认证的本机 HTTP 或 SOCKS5 代理，检查 HTTPS_PROXY 和系统代理。','Use a local HTTP or SOCKS5 proxy without authentication. Check HTTPS_PROXY and system settings.')
-    if (p.error==='busy') return t('另一进程正在复验，请稍后刷新。','Verification in progress. Refresh shortly.')
+    if (p.error==='busy') return p.models?.length
+      ? t('另一进程正在复验，暂用上次验证的模型列表。','Verification in progress. Using the last verified model list.')
+      : t('另一进程正在复验，请稍后刷新。','Verification in progress. Refresh shortly.')
     if (p.error==='upgrade') return t('CLI 升级复验未通过，请检查签名、版本和系统编译器。','CLI verification failed. Check signature, version and system compiler.')
     if (p.error==='login') return t('请登录后刷新模型列表。','Sign in and refresh the list.')
     if (p.error==='subscription') return t('无法确认订阅，请核对账号并刷新。','Check your subscription and refresh.')
@@ -117,7 +119,7 @@ export function TutorPicker({en,headers,current,providers,drafts,apply,close,upd
     {provider?.subscription && valid && !loading && <p>
       {t('仅使用','Uses only')} {provider.subscription} {t('订阅额度。额度用尽即停止。','quota. Stops when exhausted.')}
     </p>}
-    {provider?.status && !provider.error && !loading && <p role="status">
+    {provider?.status && (!provider.error || (provider.error==='busy' && !!provider.models?.length)) && !loading && <p role="status">
       {provider.status.fallback
         ? t('升级复验未通过，继续使用已验证版本','Update not verified. Using verified version')
         :t('已验证版本','Verified version')} {provider.status.version}

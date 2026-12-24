@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import stat
 import subprocess
 import tempfile
 import threading
@@ -12,11 +13,11 @@ from pathlib import Path
 
 if __package__:
     from . import agy_canary, agy_guard as guard
-    from .providers import TutorError
+    from .providers import RefreshBusy, TutorError
 else:
     import agy_canary
     import agy_guard as guard
-    from providers import TutorError
+    from providers import RefreshBusy, TutorError
 
 REQUIREMENT = ('identifier "cli" and anchor apple generic and '
                'certificate 1[field.1.2.840.113635.100.6.2.6] exists and '
@@ -86,6 +87,7 @@ def qualify(path, digest):
 
 @contextmanager
 def locked_cache():
+    """Yield None only for contention, before any candidate can be inspected."""
     import fcntl
 
     if CACHE.resolve() != CACHE:
@@ -98,8 +100,9 @@ def locked_cache():
     with os.fdopen(fd, "w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as exc:
-            raise TutorError("busy") from exc
+        except BlockingIOError:
+            yield None
+            return
         yield CACHE
 
 
@@ -116,7 +119,9 @@ def saved(root):
         rows = json.loads(index.read_bytes())
         if not isinstance(rows, list) or not 1 <= len(rows) <= 2:
             raise ValueError
-        for row in rows:
+        for i, row in enumerate(rows):
+            if "preferred" in row and (i != 1 or row["preferred"] is not True):
+                raise ValueError
             if (not re.fullmatch("[a-f0-9]{64}", row["digest"]) or type(row["lastSeen"]) is not int
                     or not 0 < row["lastSeen"] <= time.time() or (root / row["digest"]).is_symlink()
                     or (row["version"] == guard.VERSION) != (row["digest"] == guard.DIGEST)):
@@ -129,19 +134,65 @@ def saved(root):
         raise TutorError("blocked") from exc
 
 
-def publish(root, stage, build, rows):
+def backup_order(rows):
+    # Keep the highest admitted patch at index 0 for downgrade checks, even
+    # when a different snapshot was the most recent successful fallback.
+    if len(rows) == 2 and rows[1].get("preferred") and 0 <= time.time() - rows[1]["lastSeen"] <= GRACE:
+        return rows[::-1]
+    return rows
+
+
+def write_index(root, stage, rows):
+    index = stage / "versions.json"
+    index.write_text(json.dumps(rows))
+    index.replace(root / "versions.json")
+
+
+def remember_fallback(root, stage, rows, prior):
+    # A fallback may change the preferred slot, never its lastSeen.
+    if len(rows) != 2:
+        return
+    second = rows[1].copy()
+    if prior == rows[1]:
+        second["preferred"] = True
+    else:
+        second.pop("preferred", None)
+    if second != rows[1]:
+        write_index(root, stage, [rows[0], second])
+
+
+def file_identity(path):
+    """A change forces republication. Execution always hashes its own private clone."""
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISREG(info.st_mode):
+        raise TutorError("blocked")
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+def publish(root, stage, build, rows, reuse):
     """Publish the index last. A failed validation never rotates the two slots."""
     record = dict(version=build.version, digest=build.digest, lastSeen=int(time.time()))
-    keep = [record] + [r for r in rows if r["digest"] != build.digest][:1]
+    keep = [record]
+    for backup in backup_order(rows):
+        if backup["digest"] != build.digest:
+            keep.append({k: backup[k] for k in ("version", "digest", "lastSeen")})
+            break
     dest = root / build.digest
-    index = stage / "versions.json"
-    index.write_text(json.dumps(keep))
-    if build.path.is_symlink() or guard.sha256(build.path) != build.digest:
-        raise TutorError("blocked")
-    new_file = not dest.exists()
-    build.path.replace(dest)
+    new_file = False
+    if reuse:
+        if file_identity(dest) != reuse:
+            raise TutorError("blocked")
+    else:
+        if build.path.is_symlink() or guard.sha256(build.path) != build.digest:
+            raise TutorError("blocked")
+        new_file = not dest.exists()
+        build.path.replace(dest)
     try:
-        index.replace(root / "versions.json")
+        if keep != rows:
+            write_index(root, stage, keep)
     except OSError:
         if new_file:
             dest.unlink(missing_ok=True)
@@ -159,6 +210,7 @@ class Admission:
     key: tuple
     last_seen: int
     fallback: bool
+    identity: tuple
 
 
 class Gate:
@@ -191,10 +243,17 @@ class Gate:
                 if not guard.available():
                     raise TutorError("missing")
                 with locked_cache() as root:
-                    return self._refresh(root, handshake)
+                    if root is not None:
+                        return self._refresh(root, handshake)
+                if not self.active:
+                    raise TutorError("busy")
+                build = self.current()
+                if not file_identity(build.path) or guard.sha256(build.path) != build.digest:
+                    raise TutorError("blocked")
             except Exception:
                 self.active = None
                 raise
+            raise RefreshBusy(self.status())
 
     def _inspect(self, path, digest, system):
         verify_signature(path)
@@ -211,12 +270,9 @@ class Gate:
         failure = "upgrade"
         # Only try a different snapshot on a failed upgrade. A failed check
         # of the backup itself, account or quota ends this probe.
-        for prior in [None, *rows]:
-            if prior:
-                if time.time() - prior["lastSeen"] > GRACE:
-                    break
-                if prior["digest"] == attempted:
-                    continue
+        for prior in [None, *backup_order(rows)]:
+            if prior and (prior["digest"] == attempted or not 0 <= time.time() - prior["lastSeen"] <= GRACE):
+                continue
             source = root / prior["digest"] if prior else guard.executable()
             with tempfile.TemporaryDirectory(dir=root) as tmp:
                 stage = Path(tmp)
@@ -232,6 +288,14 @@ class Gate:
                     if not prior and rows and digest != rows[0]["digest"]:
                         if patch_number(build.version) <= patch_number(rows[0]["version"]):
                             continue
+                    reuse = None
+                    dest = root / digest
+                    if (not prior and not fresh and rows and digest == rows[0]["digest"]
+                            and self.active.build.path == dest and file_identity(dest) == self.active.identity):
+                        # Validate the actual retained copy through the regular
+                        # boot clone + SHA check rather than replacing it again.
+                        reuse = self.active.identity
+                        build = replace(build, path=dest)
                     models = handshake(build, fresh)
                     if not models:
                         raise TutorError("selection")
@@ -244,8 +308,15 @@ class Gate:
                     if prior:
                         raise TutorError("upgrade") from exc
                     continue
-                record = prior or publish(root, stage, build, rows)
-                self.active = Admission(replace(build, path=root / digest), key, record["lastSeen"], bool(prior))
+                if prior:
+                    remember_fallback(root, stage, rows, prior)
+                    record = prior
+                else:
+                    record = publish(root, stage, build, rows, reuse)
+                identity = file_identity(dest)
+                if identity is None:
+                    raise TutorError("blocked")
+                self.active = Admission(replace(build, path=dest), key, record["lastSeen"], bool(prior), identity)
                 return models
         raise TutorError(failure)
 

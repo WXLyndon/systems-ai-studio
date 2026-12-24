@@ -17,6 +17,14 @@ class TutorError(Exception):
         super().__init__(code if isinstance(code, str) and code in self.codes else "provider")
 
 
+class RefreshBusy(TutorError):
+    """The refresh lock was busy and the adapter revalidated its existing admission."""
+
+    def __init__(self, status):
+        super().__init__("busy")
+        self.status = status
+
+
 @dataclass(frozen=True)
 class Choice:
     provider: str
@@ -87,10 +95,10 @@ class Providers:
             gate = self.probe_locks.setdefault(key, threading.Lock())
         with gate:
             with self.lock:
-                stamp, row = self.cache.get(key, (0, None))
-            if (row is not None and (not refresh or stamp >= requested)
-                    and requested - stamp < (15 if row.get("error") else 300)):
-                return row
+                stamp, previous = self.cache.get(key, (0, None))
+            if (previous is not None and (not refresh or stamp >= requested)
+                    and requested - stamp < (15 if previous.get("error") else 300)):
+                return previous
             row = {**self.info(key), "models": []}
             try:
                 if not row["available"]:
@@ -101,6 +109,10 @@ class Providers:
                     row["status"] = adapter.status()
                 row["models"] = models
             except TutorError as exc:
+                if (isinstance(exc, RefreshBusy) and previous and previous.get("models")
+                        and not previous.get("error") and previous.get("status") == exc.status):
+                    # A transient warning, not a new probe result or a TTL renewal.
+                    return {**previous, "error": "busy"}
                 row["error"] = str(exc)
             except Exception:
                 row["error"] = "provider"

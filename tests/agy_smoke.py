@@ -24,9 +24,12 @@ def check(root):
 
     def verify(name, fallback):
         start = time.monotonic()
-        row, = registry.catalog(refresh=True)
+        with patch.object(guard, "sha256", wraps=guard.sha256) as hashes:
+            row, = registry.catalog(refresh=True)
         if row.get("error"):
             raise RuntimeError(row["error"])
+        if name == "warm":
+            assert [call.args[0].name for call in hashes.call_args_list] == ["candidate", "boot"]
         build = gate.current()
         assert row["status"] == {"version": build.version, "fallback": fallback}
         assert row["models"] and guard.sha256(build.path) == build.digest
@@ -36,7 +39,12 @@ def check(root):
     with patch.object(upgrade, "CACHE", root / "cache"), patch.object(antigravity, "encode", empty_only), \
             patch.object(upgrade, "qualify", wraps=upgrade.qualify) as qualify:
         original = verify("cold", False)
+        identity = upgrade.file_identity(original.path)
+        with upgrade.locked_cache():
+            busy, = registry.catalog(refresh=True)
+            assert busy["error"] == "busy" and busy["models"] and gate.current() == original
         assert verify("warm", False) == original
+        assert upgrade.file_identity(original.path) == identity
         before = upgrade.saved(upgrade.CACHE)
         unsigned = root / "agy"
         marker = root / "unexpected"

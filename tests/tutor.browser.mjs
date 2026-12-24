@@ -417,6 +417,10 @@ export async function checkTutorUpgrade(page,url) {
   await button('AI 助教').click()
   await button('选择助教模型').click()
   await dialog.getByText(/Antigravity · Google AI Pro .*SOCKS5/).waitFor()
+  result={models:[],error:'busy'}
+  await refresh()
+  await dialog.getByText(/另一进程正在复验，请稍后刷新/).waitFor()
+  assert.equal(await provider.locator('option[value="antigravity"]:disabled').count(),1)
   result={models:[],error:'upgrade'}
   await refresh()
   await dialog.getByText(/CLI 升级复验未通过/).waitFor()
@@ -428,6 +432,12 @@ export async function checkTutorUpgrade(page,url) {
   await dialog.getByText(/继续使用已验证版本 1\.6\.4/).waitFor()
   await dialog.getByText('Codex 请登录后刷新模型列表。',{exact:true}).waitFor()
   assert.ok(await dialog.evaluate(node=>node.scrollWidth<=node.clientWidth))
+  result={...result,error:'busy'}
+  await refresh()
+  await dialog.getByText(/暂用上次验证的模型列表/).waitFor()
+  await dialog.getByText(/继续使用已验证版本 1\.6\.4/).waitFor()
+  assert.ok(await button('应用').isEnabled())
+  assert.equal(await dialog.getByRole('combobox',{name:'模型',exact:true}).inputValue(),'gemini-4-neon')
   result={models,status:{version:'1.6.5',fallback:false}}
   await refresh()
   await dialog.getByText('已验证版本 1.6.5',{exact:true}).waitFor()

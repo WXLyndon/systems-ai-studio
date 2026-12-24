@@ -73,14 +73,42 @@ def system_proxy():
                               capture_output=True, env={"PATH": "/usr/bin:/bin"}).stdout.decode()
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         raise TutorError("proxy") from exc
-    fields = dict(re.findall(r"^ +([A-Za-z]+) : (.*)$", data, re.MULTILINE))
-    if (not data.strip().startswith("<dictionary> {")
-            or any(fields.get(k) == "1" for k in ("ProxyAutoConfigEnable", "ProxyAutoDiscoveryEnable"))):
+    # scutil also prints per-interface dictionaries and exception arrays.
+    # Never combine their keys with the system-wide configuration.
+    lines = data.splitlines()
+    if not lines or lines[0] != "<dictionary> {" or lines[-1] != "}":
+        raise TutorError("proxy")
+    fields = {}
+    scoped = False
+    depth = 1
+    automatic = ("ProxyAutoConfigEnable", "ProxyAutoDiscoveryEnable")
+    for line in lines[1:-1]:
+        if depth > 1 and line == "  " * (depth - 1) + "}":
+            depth -= 1
+            continue
+        indent = "  " * depth
+        key, sep, value = line[len(indent):].partition(" : ")
+        if not line.startswith(indent) or not sep or not key or key.strip() != key:
+            raise TutorError("proxy")
+        if key in (*automatic, "HTTPSEnable", "SOCKSEnable"):
+            if value not in ("0", "1"):
+                raise TutorError("proxy")
+            if depth > 1 and value == "1":
+                scoped = True
+        if depth == 1:
+            if key in fields:
+                raise TutorError("proxy")
+            fields[key] = value
+        if value in ("<dictionary> {", "<array> {"):
+            depth += 1
+    if depth != 1 or any(fields.get(k) == "1" for k in automatic):
         raise TutorError("proxy")
     if fields.get("HTTPSEnable") == "1":
         return f"http://{fields.get('HTTPSProxy')}:{fields.get('HTTPSPort')}"
     if fields.get("SOCKSEnable") == "1":
         return f"socks5://{fields.get('SOCKSProxy')}:{fields.get('SOCKSPort')}"
+    if scoped:  # No unambiguous global route. Don't silently connect directly.
+        raise TutorError("proxy")
     return None
 
 

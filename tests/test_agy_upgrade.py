@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from backend import agy_guard as guard, agy_upgrade as upgrade
-from backend.providers import TutorError
+from backend.providers import Provider, Providers, TutorError
 
 
 def snapshot(source, dest):
@@ -120,6 +120,92 @@ class ReleaseTests(unittest.TestCase):
                 self.probe()
         self.assertEqual(self.qualify.call_count, 5)
 
+    def test_warm_refresh_keeps_binary_but_rechecks_signature_and_session(self):
+        build = self.probe()
+        inode = build.path.stat().st_ino
+        self.clock += 301
+        with patch.object(guard, "sha256", wraps=guard.sha256) as hashes:
+            self.assertEqual(self.probe(), build)
+        self.assertEqual(build.path.stat().st_ino, inode)
+        # Mock handshake omits its own independent boot clone and digest.
+        self.assertEqual(hashes.call_count, 1)
+        self.assertEqual(self.sign.call_count, 2)
+        self.assertEqual(self.hello.call_count, 2)
+        self.assertEqual(upgrade.saved(self.cache)[0]["lastSeen"], self.clock)
+        self.assertEqual(self.gate.active.last_seen, self.clock)
+
+    def test_warm_refresh_repairs_changed_or_missing_binary_from_verified_install(self):
+        build = self.probe()
+        for change in ("replace", "delete"):
+            with self.subTest(change=change):
+                build.path.unlink()
+                if change == "replace":
+                    build.path.write_bytes(b"other")
+                self.assertEqual(self.probe(), build)
+                self.assertEqual(guard.sha256(build.path), build.digest)
+        build.path.unlink()
+        build.path.symlink_to(self.cli)
+        with self.assertRaisesRegex(TutorError, "blocked"):
+            self.probe()
+        self.assertIsNone(self.gate.active)
+
+    def test_changed_cache_during_warm_handshake_cannot_renew_index(self):
+        build = self.probe()
+        before = upgrade.saved(self.cache)
+        self.clock += 1
+
+        def mutate(candidate, fresh):
+            build.path.write_bytes(b"other")
+            return ["model"]
+
+        self.hello.side_effect = mutate
+        with self.assertRaisesRegex(TutorError, "blocked"):
+            self.probe()
+        self.assertEqual(upgrade.saved(self.cache), before)
+        self.assertIsNone(self.gate.active)
+
+    def test_busy_preserves_only_an_already_verified_catalog_without_extending_it(self):
+        self.hello.return_value = [dict(id="neon", efforts=["high"])]
+        registry = Providers({"antigravity": Provider("Antigravity", guard.available,
+                              lambda: self.gate.probe(self.hello), None, status=self.gate.status)})
+        choice = dict(provider="antigravity", model="neon", effort="high")
+        with upgrade.locked_cache():
+            cold, = registry.catalog(refresh=True)
+            self.assertEqual((cold["error"], cold["models"]), ("busy", []))
+            self.assertIsNone(self.gate.active)
+        row, = registry.catalog(refresh=True)
+        cached = registry.cache["antigravity"]
+        admission = self.gate.active
+        self.clock += 10
+        with upgrade.locked_cache():
+            busy, = registry.catalog(refresh=True)
+            self.assertEqual(busy, {**row, "error": "busy"})
+            self.assertIs(registry.cache["antigravity"], cached)
+            self.assertIs(self.gate.active, admission)
+            self.assertEqual(registry.selection(choice).model, "neon")
+            self.assertEqual(self.gate.current(), admission.build)
+            self.hello.assert_called_once()
+        self.hello.side_effect = TutorError("subscription")
+        failed, = registry.catalog(refresh=True)
+        self.assertEqual((failed["error"], failed["models"]), ("subscription", []))
+        self.assertIsNone(self.gate.active)
+        with self.assertRaisesRegex(TutorError, "selection"):
+            registry.selection(choice)
+
+    def test_busy_never_retains_an_invalid_admission(self):
+        for failure in ("expired", "system", "modified"):
+            with self.subTest(failure=failure):
+                build = self.probe()
+                if failure == "expired":
+                    self.clock += upgrade.GRACE + 1
+                elif failure == "system":
+                    self.system = "os2"
+                else:
+                    build.path.write_bytes(b"modified")
+                with upgrade.locked_cache(), self.assertRaises(TutorError):
+                    self.gate.probe(self.hello)
+                self.assertIsNone(self.gate.active)
+
     def test_rotation_and_failed_candidate_do_not_replace_verified_copy(self):
         old = self.probe()
         self.cli.write_bytes(b"1.6.5")
@@ -221,6 +307,82 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(self.probe(), first)
         self.assertEqual(self.gate.status(), dict(version="1.6.4", fallback=True))
         self.assertEqual([call.args[0].version for call in self.hello.call_args_list], ["1.6.5", "1.6.4"])
+
+    def test_rotation_retains_the_successful_fallback_across_service_restarts(self):
+        old = self.probe()
+        seen = self.clock
+        self.clock += 10
+        self.cli.write_bytes(b"1.6.5")
+        broken = self.probe()
+        self.clock += 10
+        self.hello.side_effect = [TutorError("blocked"), ["model"]]
+        self.assertEqual(self.probe(), old)
+        self.assertEqual(self.gate.active.last_seen, seen)
+        self.assertEqual(upgrade.saved(self.cache)[0]["digest"], broken.digest)
+        self.gate = upgrade.Gate()
+        self.cli.write_bytes(b"1.6.6")
+        self.hello.side_effect = None
+        newest = self.probe()
+        self.assertEqual([r["digest"] for r in upgrade.saved(self.cache)], [newest.digest, old.digest])
+        self.assertFalse(broken.path.exists())
+        self.gate = upgrade.Gate()
+        self.hello.side_effect = [TutorError("blocked"), ["model"]]
+        self.assertEqual(self.probe(), old)
+        self.assertEqual(self.gate.active.last_seen, seen)
+        self.assertTrue(self.gate.status()["fallback"])
+
+    def test_recovered_head_regains_priority_without_allowing_downgrades(self):
+        old = self.probe()
+        self.cli.write_bytes(b"1.6.6")
+        head = self.probe()
+        self.hello.side_effect = [TutorError("blocked"), ["model"]]
+        self.assertEqual(self.probe(), old)
+        self.hello.side_effect = None
+        # An unadmitted intermediate release cannot reset the high-water mark.
+        self.cli.write_bytes(b"1.6.5")
+        self.assertEqual(self.probe(), old)
+        self.assertTrue(self.gate.status()["fallback"])
+        self.assertEqual(upgrade.saved(self.cache)[0]["digest"], head.digest)
+        self.cli.write_bytes(b"1.6.6")
+        self.assertEqual(self.probe(), head)
+        self.cli.write_bytes(b"1.6.7")
+        self.probe()
+        self.assertEqual(upgrade.saved(self.cache)[1]["digest"], head.digest)
+
+    def test_preferred_backup_cannot_retry_an_identical_rejected_downgrade(self):
+        old = self.probe()
+        self.cli.write_bytes(b"1.6.5")
+        head = self.probe()
+        self.hello.side_effect = [TutorError("blocked"), ["model"]]
+        self.assertEqual(self.probe(), old)
+        self.hello.side_effect = None
+        self.hello.reset_mock()
+        self.cli.write_bytes(b"1.6.4")
+        self.assertEqual(self.probe(), head)
+        self.hello.assert_called_once()
+        self.assertEqual(self.hello.call_args.args[0].digest, head.digest)
+        self.assertTrue(self.gate.status()["fallback"])
+
+    def test_expired_preference_is_ignored_and_malformed_preference_rejected(self):
+        self.probe()
+        self.clock += 10
+        self.cli.write_bytes(b"1.6.5")
+        head = self.probe()
+        self.hello.side_effect = [TutorError("blocked"), ["model"]]
+        self.probe()
+        self.clock += upgrade.GRACE - 1
+        self.cli.write_bytes(b"1.6.6")
+        self.hello.side_effect = [TutorError("blocked"), ["model"]]
+        self.assertEqual(self.probe(), head)
+        rows = upgrade.saved(self.cache)
+        self.assertNotIn("preferred", rows[1])
+        for slot, marker in ((0, True), (1, 1), (1, "yes")):
+            invalid = [r.copy() for r in rows]
+            invalid[slot]["preferred"] = marker
+            (self.cache / "versions.json").write_text(json.dumps(invalid))
+            with self.subTest(slot=slot, marker=marker), self.assertRaisesRegex(TutorError, "blocked"):
+                self.probe()
+            self.assertIsNone(self.gate.active)
 
     def test_account_and_proxy_errors_never_retry_across_releases(self):
         self.probe()
