@@ -27,6 +27,8 @@ class TutorTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.db = Path(folder.name) / "test.sqlite"
         self.server = create_server(0, self.db)
+        # Explicit single-provider fixture. No live ACP probes in offline tests.
+        self.server.tutor.providers.adapters = {"codex": codex.ADAPTER}
         worker = threading.Thread(target=self.server.serve_forever, args=(.02,))
         worker.start()
         self.addCleanup(self.server.server_close)

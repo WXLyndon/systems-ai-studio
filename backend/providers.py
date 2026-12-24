@@ -11,7 +11,7 @@ class TutorError(Exception):
     """Only stable error codes may leave an adapter."""
 
     codes = {"missing", "login", "blocked", "busy", "stale", "cancelled", "timeout",
-             "limit", "storage", "selection", "length", "provider", "restart"}
+             "limit", "storage", "selection", "length", "provider", "restart", "subscription"}
 
     def __init__(self, code):
         super().__init__(code if isinstance(code, str) and code in self.codes else "provider")
@@ -34,6 +34,7 @@ class Provider:
     probe: Callable[[], list]
     # Only final-answer text, heartbeats (None) and confirmed model metadata.
     stream: Callable[[str, str, threading.Event, Choice], Generator[Union[str, None, Choice], None, None]]
+    subscription: Optional[str] = None
 
 
 def identifier(value):
@@ -62,8 +63,11 @@ class Providers:
         """Cheap local metadata only. Never pick another adapter on the user's behalf."""
         adapter = self.adapters[key]
         available = self._available(key)
-        return {"id": key, "name": adapter.name, "available": available,
-                "defaultChoice": asdict(DEFAULT) if available and key == DEFAULT.provider else None}
+        row = {"id": key, "name": adapter.name, "available": available,
+               "defaultChoice": asdict(DEFAULT) if available and key == DEFAULT.provider else None}
+        if adapter.subscription:
+            row["subscription"] = adapter.subscription
+        return row
 
     def catalog(self, refresh=False, provider=None):
         if provider is not None and provider not in self.adapters:

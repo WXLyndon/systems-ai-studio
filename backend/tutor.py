@@ -7,9 +7,10 @@ from contextlib import closing
 from dataclasses import dataclass
 
 if __package__:
-    from . import catalog, codex
+    from . import antigravity, catalog, codex
     from .providers import Choice, Providers, TutorError
 else:
+    import antigravity
     import catalog
     import codex
     from providers import Choice, Providers, TutorError
@@ -115,7 +116,9 @@ class Job:
 
 class Tutor:
     def __init__(self, path, adapters=None):
-        self.providers = Providers({"codex": codex.ADAPTER} if adapters is None else adapters)
+        if adapters is None:
+            adapters = {"codex": codex.ADAPTER, "antigravity": antigravity.ADAPTER}
+        self.providers = Providers(adapters)
         self.path = path
         self.lock = threading.Lock()
         self.active = None

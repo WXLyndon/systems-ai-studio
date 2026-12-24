@@ -22,7 +22,8 @@ const errors:Record<string,string[]> = {
   missing:['Tutor unavailable. Check installation, then reload.','未找到助教服务，请检查安装后重新载入。'],
   selection:['Choose an available provider, model and effort before sending.','请先选择可用的供应商、模型和思考强度。'],
   login:['Sign in to the provider, then retry.','请先登录对应的助教服务，再重试。'],
-  blocked:['Tutor stopped because a tool or permission was requested.','只读教学限制已阻止工具或权限请求。'],
+  subscription:['Cannot verify the required subscription. Check your account and refresh the models.','无法确认所需订阅。请核对登录账号并刷新模型列表。'],
+  blocked:['Read-only checks failed. Check the CLI version and isolation settings.','只读隔离检查未通过。请核对 CLI 版本和隔离设置。'],
   busy:['Another answer is in progress. Please retry shortly.','另一个回答正在生成，稍后再试。'],
   stale:['This chat changed in another window. Reload it before sending.','会话已经更新，请重新载入再提问。'],
   instance:['The service restarted. Copy your drafts and code, then export unsaved notes before refreshing.',
@@ -223,7 +224,7 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
     drafts.rememberChoice(next)
     setChoice(next)
     setPicker(false)
-    if (['selection','missing','login'].includes(error)) setError('')
+    if (['selection','missing','login','subscription','blocked','limit'].includes(error)) setError('')
   }
 
   async function stop() {
@@ -365,7 +366,7 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
     </div>
     <div className="tutor-bottom">
       {issue && <div className="tutor-error" role="alert">{errors[issue][en?0:1]}
-        {!expired && history && ['selection','missing'].includes(issue) &&
+        {!expired && history && ['selection','missing','login','subscription','blocked','limit'].includes(issue) &&
           <button onClick={()=>setPicker(true)}>{t('选择模型','Select model')}</button>}
         {!expired && (!history || ['stale','missing','network'].includes(issue)) &&
           <button onClick={()=>setTarget({id:history?.session??target.id})}>{t('重新载入','Reload')}</button>}

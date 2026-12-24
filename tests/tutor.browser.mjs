@@ -345,3 +345,51 @@ export async function checkTutorAvailability(page,url) {
     slow.resolve()
   }
 }
+
+export async function checkAntigravity(page,url) {
+  const google={id:'antigravity',name:'Antigravity',available:true,defaultChoice:null,subscription:'Google AI Pro'}
+  const models=[
+    {id:'gemini-4-neon',name:'Gemini Neon',efforts:['low','medium','high','xhigh'],defaultEffort:'high'},
+    {id:'gemini-4-carbon',name:'Gemini Carbon',efforts:['low','medium','high'],defaultEffort:'high'}
+  ]
+  const asks=[]
+  await page.route('**/api/**',route=>{
+    const req=route.request(), path=new URL(req.url())
+    if (path.pathname==='/api/journal') return route.fulfill({headers:{'X-Studio-Instance':'test'},json:{revision:0,state:null}})
+    if (path.pathname==='/api/tutor') return route.fulfill({json:{...emptyChat,providers:[codex,google]}})
+    if (path.pathname==='/api/tutor/providers') {
+      if (path.searchParams.get('provider')==='codex') return route.fulfill({json:[{...codex,
+        models:[{id:'custom',name:'Custom',efforts:['high'],defaultEffort:'high'}]}]})
+      return route.fulfill({json:[path.searchParams.has('refresh')?{...google,models}:{...google,models:[],error:'subscription'}]})
+    }
+    if (path.pathname==='/api/tutor/ask') {
+      asks.push(req.postDataJSON())
+      return route.fulfill({body:'{"type":"start"}\n{"type":"error","text":"limit"}\n'})
+    }
+    return route.abort()
+  })
+  const button=name=>page.getByRole('button',{name,exact:true})
+  const select=name=>page.getByRole('combobox',{name,exact:true})
+  await page.setViewportSize({width:375,height:690})
+  await page.goto(url)
+  await button('AI 助教').click()
+  await page.getByLabel('向助教提问').fill('synthetic')
+  await button('选择助教模型').click()
+  await page.getByText(/无法确认订阅/).waitFor()
+  assert.equal(await select('供应商').locator('option[value="antigravity"]:disabled').count(),1)
+  await button('刷新模型列表').click()
+  await select('供应商').locator('option[value="antigravity"]:enabled').waitFor({state:'attached'})
+  await select('供应商').selectOption('antigravity')
+  await page.getByText(/仅使用 Google AI Pro/).waitFor()
+  assert.equal(await select('思考强度').inputValue(),'high')
+  await select('思考强度').selectOption('xhigh')
+  await select('模型').selectOption('gemini-4-carbon')
+  assert.equal(await select('思考强度').locator('option[value="xhigh"]').count(),0)
+  await select('思考强度').selectOption('low')
+  await button('应用').click()
+  await button('发送').click()
+  await page.getByRole('alert').filter({hasText:'额度'}).waitFor()
+  assert.deepEqual(asks.map(({provider,model,effort})=>[provider,model,effort]),[['antigravity','gemini-4-carbon','low']])
+  assert.equal(await page.getByLabel('向助教提问').inputValue(),'synthetic')
+  assert.ok(await page.locator('.tutor').evaluate(el=>el.scrollWidth<=el.clientWidth))
+}

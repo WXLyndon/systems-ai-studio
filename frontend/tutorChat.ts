@@ -16,7 +16,7 @@ export type Mode = keyof typeof modes
 export type Choice = {provider:string; model:string|null; effort:string|null}
 export type TutorModel = {id:string; name:string; efforts:string[]; defaultEffort:string|null}
 export const tutorProtocol=1
-export type Provider = {id:string; name:string; available:boolean; defaultChoice:Choice|null; models?:TutorModel[]; error?:string}
+export type Provider = {id:string; name:string; available:boolean; defaultChoice:Choice|null; models?:TutorModel[]; error?:string; subscription?:string}
 export const legacyProvider='codex'
 export type Turn = {request:string; mode:Mode; question:string; answer:string} & Partial<Choice>
 

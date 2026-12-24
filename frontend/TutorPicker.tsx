@@ -55,6 +55,13 @@ export function TutorPicker({en,headers,current,providers,drafts,apply,close,upd
   const valid=validChoice(provider,choice)
   const refresh=t('刷新模型列表','Refresh models')
   const title=t('助教模型','Tutor model')
+  function problem(p:Provider) {
+    if (p.error==='login') return t('请登录后刷新模型列表。','Sign in and refresh the list.')
+    if (p.error==='subscription') return t('无法确认订阅，请核对账号并刷新。','Check your subscription and refresh.')
+    if (p.error==='blocked') return t('只读隔离检查未通过，请核对 CLI 版本和隔离设置。','Check the CLI version and isolation settings.')
+    if (p.error==='limit') return t('额度或速率受限，请稍后刷新。','Usage limit reached. Refresh later.')
+    return t('无法读取模型列表。请检查 CLI 和网络后刷新。','No models found. Check the CLI and connection, then refresh.')
+  }
   return <dialog ref={dialog} className="tutor-picker" aria-label={title} onCancel={e=>{e.preventDefault();close()}}>
     <div className="row">
       <h3>{title}</h3>
@@ -100,12 +107,15 @@ export function TutorPicker({en,headers,current,providers,drafts,apply,close,upd
       :!provider && !providers.some(p=>p.available)?t('未找到可用的助教服务，请检查安装。','No provider found. Check installation.')
       :!provider?t('请选择可用的供应商。','Select an available provider.')
       :!provider.available?t('此供应商不可用，请检查安装或选择其他供应商。','Provider unavailable. Check installation or choose another provider.')
-      :provider.error==='login'?t('请先登录对应的服务，再刷新模型列表。','Sign in to this provider, then refresh.')
-      :provider.error || !provider.models?.length
-        ?t('无法读取模型列表。请检查 CLI 和登录状态后刷新。','No models found. Check the CLI and sign-in, then refresh.')
+      :provider.error || !provider.models?.length?problem(provider)
       :!valid?t('当前选项已失效，请重新选择。','Selection unavailable. Choose again.')
       :builtin?t('选择具体模型后可调整思考强度。','Pick a specific model to adjust effort.')
       :t('仅对本学习页面生效。切换供应商会重置附件授权。','Applies to this page. Switching providers resets attachment permissions.')}</p>
+    {provider?.subscription && valid && !loading && <p>
+      {t('仅使用','Uses only')} {provider.subscription} {t('订阅额度。额度用尽即停止。','quota. Stops when exhausted.')}
+    </p>}
+    {providers.filter(p=>p.id!==provider?.id && p.available && p.error && !pending.includes(p.id)).map(p=>
+      <p key={p.id} role="status">{p.name} · {p.subscription} {problem(p)}</p>)}
     <div className="row">
       <button className="secondary" disabled={loading} onClick={()=>{
         setPending(initial.map(p=>p.id))
