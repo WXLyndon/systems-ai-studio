@@ -114,7 +114,7 @@ export function post(action:'ask'|'cancel', data:object, headers:Record<string,s
 }
 
 // The transport can split a UTF-8 character or deliver several events in one read.
-export async function stream(response:Response, append:(part:string)=>void) {
+export async function stream(response:Response, append:(part:string)=>void, ready?:()=>void) {
   const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
   let buffer = ''
   try {
@@ -132,6 +132,7 @@ export async function stream(response:Response, append:(part:string)=>void) {
           return
         }
         if (event.type==='error') throw new Error(event.text)
+        if (event.type==='ready') ready?.()
         if (event.type==='delta') append(event.text)
       }
     }

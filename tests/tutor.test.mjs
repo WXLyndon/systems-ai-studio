@@ -184,3 +184,25 @@ test('legacy tutor routes require a restart even for non-JSON error pages',async
   }
   await assert.rejects(check(new Response('"instance"',{status:409})),/instance/)
 })
+
+test('only opt-in model preferences survive, isolated by environment',t=>{
+  const store=new Map()
+  const before=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
+    setItem:(k,v)=>store.set(k,v),getItem:k=>store.get(k),removeItem:k=>store.delete(k)}})
+  t.after(()=>before?Object.defineProperty(globalThis,'localStorage',before):delete globalThis.localStorage)
+  const d=new TutorDrafts('dev')
+  d.rememberChoice({provider:'one',model:'model',effort:'high',extra:'PRIVATE'})
+  d.rememberChoice({provider:'two',model:'tiny',effort:null})
+  d.save(1,'temp',{question:'PRIVATE',code:'PRIVATE'})
+  assert.equal(store.size,0)
+  assert.ok(d.persist(true,'derive','both'))
+  assert.ok(![...store.values()][0].includes('PRIVATE'))
+  assert.equal(new TutorDrafts('study').choice(),undefined)
+  const saved=new TutorDrafts('dev')
+  assert.equal(saved.choice().provider,'two')
+  assert.equal(saved.choice('one').effort,'high')
+  assert.equal(saved.reply,'both')
+  saved.persist(false,'derive','both')
+  assert.equal(store.size,0)
+})

@@ -1,21 +1,34 @@
 import { useEffect, useRef, useState } from 'react'
 import { RefreshCw, X } from 'lucide-react'
 import { check, chooseModel, validChoice, type Choice, type Provider } from './tutorChat'
+import { TutorQuota } from './TutorQuota'
 import type { TutorDrafts } from './tutorDrafts'
 
 type Props = {
   en:boolean; headers:Record<string,string>; current:Choice|null
   providers:Provider[]; drafts:TutorDrafts
-  apply:(value:Choice)=>void; close:()=>void
+  preferred?:string; apply:(value:Choice,remember:boolean)=>void; close:()=>void
   update:(provider:Provider)=>void; incompatible:(reason:'instance'|'restart')=>void
 }
 
 // Each provider can be used as soon as its own catalog is ready.
-export function TutorPicker({en,headers,current,providers,drafts,apply,close,update,incompatible}:Props) {
+export function TutorPicker({en,headers,current,providers,drafts,preferred,apply,close,update,incompatible}:Props) {
   const dialog=useRef<HTMLDialogElement>(null)
   const [initial]=useState(providers)
-  const [choice,setChoice]=useState(current)
   const [pending,setPending]=useState(()=>initial.map(p=>p.id))
+  const [remember,setRemember]=useState(drafts.remember)
+  const [choice,setChoice]=useState(current)
+  const [suggest,setSuggest]=useState(preferred)
+  useEffect(()=>{
+    if (!suggest || pending.includes(suggest)) return
+    const p=providers.find(p=>p.id===suggest)
+    const first=p?.models?.[0]
+    const saved=drafts.choice(suggest)
+    if (p && (p.defaultChoice || first)) {
+      setChoice(saved && validChoice(p,saved)?saved:p.defaultChoice??chooseModel(p.id,first!))
+    }
+    setSuggest(undefined)
+  },[providers,pending,suggest,drafts])
   const [revision,setRevision]=useState(0)
   const t=(zh:string,english:string)=>en?english:zh
   useEffect(()=>{
@@ -74,6 +87,7 @@ export function TutorPicker({en,headers,current,providers,drafts,apply,close,upd
     </div>
     <label>{t('供应商','Provider')}
       <select value={choice?.provider??''} onChange={e=>{
+        setSuggest(undefined)
         const next=providers.find(p=>p.id===e.target.value)
         if (!next) return
         const first=next.models?.[0]
@@ -115,7 +129,7 @@ export function TutorPicker({en,headers,current,providers,drafts,apply,close,upd
       :provider.error || !provider.models?.length?problem(provider)
       :!valid?t('当前选项已失效，请重新选择。','Selection unavailable. Choose again.')
       :builtin?t('选择具体模型后可调整思考强度。','Pick a specific model to adjust effort.')
-      :t('仅对本学习页面生效。切换供应商会重置附件授权。','Applies to this page. Switching providers resets attachment permissions.')}</p>
+      :t('切换供应商会重置附件授权。','Switching providers resets attachment permissions.')}</p>
     {provider?.subscription && valid && !loading && <p>
       {t('仅使用','Uses only')} {provider.subscription} {t('订阅额度。额度用尽即停止。','quota. Stops when exhausted.')}
     </p>}
@@ -126,13 +140,16 @@ export function TutorPicker({en,headers,current,providers,drafts,apply,close,upd
     </p>}
     {providers.filter(p=>p.id!==provider?.id && p.available && p.error && !pending.includes(p.id)).map(p=>
       <p key={p.id} role="status">{[p.name,p.subscription].filter(Boolean).join(' · ')} {problem(p)}</p>)}
+    <TutorQuota en={en} headers={headers} providers={providers} pending={pending} incompatible={incompatible}/>
+    <label className="remember-choice"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/>
+      {t('在此浏览器记住模型、档位、教学模式和回答语言','Remember models, effort, mode and reply language here')}</label>
     <div className="row">
       <button className="secondary" disabled={loading} onClick={()=>{
         setPending(initial.map(p=>p.id))
         setRevision(n=>n+1)
       }} title={refresh}>
         <RefreshCw size={14}/>{refresh}</button>
-      <button className="primary" disabled={loading || !valid} onClick={()=>choice && apply(choice)}>{t('应用','Apply')}</button>
+      <button className="primary" disabled={loading || !valid} onClick={()=>choice && apply(choice,remember)}>{t('应用','Apply')}</button>
     </div>
   </dialog>
 }

@@ -278,10 +278,20 @@ class StudioHandler(BaseHTTPRequestHandler):
             except (sqlite3.Error, ValueError, RecursionError):
                 return self.reply(500, "Unable to read journal")
             return self.reply(200, result, instance=self.server.instance)
-        if path in ("/api/tutor", "/api/tutor/status", "/api/tutor/providers") and not self.same_instance():
+        if path in ("/api/tutor", "/api/tutor/status", "/api/tutor/providers", "/api/tutor/quota") and not self.same_instance():
             return self.reply(409, "instance")
         if path == "/api/tutor/status":
             return self.reply(200, {"available": self.server.tutor.providers.available()})
+        if path == "/api/tutor/quota":
+            query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+            if (set(query) - {"provider", "refresh"} or len(query.get("provider", [])) != 1
+                    or query.get("refresh", ["1"]) != ["1"]):
+                return self.reply(400, "invalid")
+            try:
+                result = self.server.tutor.providers.quota(query["provider"][0], "refresh" in query)
+            except ValueError:
+                return self.reply(400, "invalid")
+            return self.reply(200, result)
         if path == "/api/tutor/providers":
             query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
             keys = query.get("provider", [None])

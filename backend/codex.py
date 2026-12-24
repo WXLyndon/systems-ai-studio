@@ -65,7 +65,7 @@ def picker_model(item):
             "defaultEffort": default if default in levels else next(iter(levels), None)}
 
 
-def exchange(proc, cwd, instructions, text, cancelled, timeout, choice, models):
+def exchange(proc, cwd, instructions, text, cancelled, timeout, choice, models, limits=None):
     deadline = time.monotonic() + timeout
     os.set_blocking(proc.stdin.fileno(), False)
     pending = bytearray()
@@ -132,10 +132,19 @@ def exchange(proc, cwd, instructions, text, cancelled, timeout, choice, models):
             elif seq == 2:
                 if (result.get("account") or {}).get("type") != "chatgpt":
                     raise TutorError("login")
+                if limits is not None:
+                    send("account/rateLimits/read", {}, 9)
+                    continue
                 if models is not None:
                     list_models()
                     continue
                 send("config/read", {"includeLayers": False, "cwd": cwd}, 3)
+            elif limits is not None:
+                if seq == 9:
+                    limits.extend(quota_windows(result))
+                    return
+                if seq is not None:
+                    raise TutorError("provider")
             elif seq == 8 and models is not None:
                 if not isinstance(result["data"], list):
                     raise TutorError("provider")
@@ -174,8 +183,6 @@ def exchange(proc, cwd, instructions, text, cancelled, timeout, choice, models):
                 actual = result.get("model")
                 if choice.model and actual != choice.model:
                     raise TutorError("selection")
-                if identifier(actual):
-                    yield Choice("codex", actual, choice.effort)
                 thread = result["thread"]["id"]
                 send("mcpServerStatus/list", {"threadId": thread, "detail": "toolsAndAuthOnly"}, 5)
             elif seq == 5:
@@ -192,6 +199,8 @@ def exchange(proc, cwd, instructions, text, cancelled, timeout, choice, models):
                     send("mcpServerStatus/list", {"threadId": thread, "detail": "toolsAndAuthOnly",
                                                   "cursor": cursor}, 5)
                     continue
+                if identifier(actual):
+                    yield Choice("codex", actual, choice.effort)
                 send("turn/start", {"threadId": thread, "environments": [],
                                     **({"effort": choice.effort} if choice.effort else {}),
                                     "input": [{"type": "text", "text": text}]}, 6)
@@ -227,7 +236,7 @@ def exchange(proc, cwd, instructions, text, cancelled, timeout, choice, models):
                     return
 
 
-def answer(instructions, text, cancelled, timeout=240, *, choice=DEFAULT, models=None):
+def answer(instructions, text, cancelled, timeout=240, *, choice=DEFAULT, models=None, limits=None):
     env = {k: v for k, v in os.environ.items() if k not in
            ("OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL", "CODEX_THREAD_ID")}
     try:
@@ -235,7 +244,7 @@ def answer(instructions, text, cancelled, timeout=240, *, choice=DEFAULT, models
             with subprocess.Popen(command(), cwd=cwd, env=env, stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
                 try:
-                    yield from exchange(proc, cwd, instructions, text, cancelled, timeout, choice, models)
+                    yield from exchange(proc, cwd, instructions, text, cancelled, timeout, choice, models, limits)
                 finally:
                     with suppress(OSError):
                         proc.stdin.close()
@@ -259,4 +268,23 @@ def stream(instructions, text, stop, choice):
     return answer(instructions, text, stop, choice=choice)
 
 
-ADAPTER = Provider("Codex", lambda: bool(executable()), probe, stream)
+def quota_windows(result):
+    limits = (result.get("rateLimitsByLimitId") or {}).get("codex") or result["rateLimits"]
+    if limits.get("limitId") != "codex":
+        raise TutorError("provider")
+    for key in ("primary", "secondary"):
+        row = limits.get(key)
+        if row:
+            period = {300: "5h", 10080: "weekly"}.get(row["windowDurationMins"])
+            if period and type(row["usedPercent"]) in (int, float):
+                yield period, 100 - row["usedPercent"], row.get("resetsAt")
+
+
+def quota():
+    limits = []
+    for _ in answer("", "", threading.Event(), timeout=12, limits=limits):
+        pass
+    return limits
+
+
+ADAPTER = Provider("Codex", lambda: bool(executable()), probe, stream, quota=quota)

@@ -444,3 +444,54 @@ export async function checkTutorUpgrade(page,url) {
   assert.equal(await provider.inputValue(),'antigravity')
   assert.ok(await button('应用').isEnabled())
 }
+
+export async function checkTutorUsage(page,url) {
+  const asks=[],usage=[]
+  const models=[{id:'demo',name:'Demo',efforts:['high'],defaultEffort:'high'}]
+  await page.route('**/api/**',route=>{
+    const req=route.request(),u=new URL(req.url()),provider=u.searchParams.get('provider')
+    const json=data=>route.fulfill({json:data})
+    if (u.pathname==='/api/journal') return route.fulfill({headers:{'X-Studio-Instance':'test'},json:{revision:0,state:null}})
+    if (u.pathname==='/api/tutor') return json({...emptyChat,providers:[codex,other]})
+    if (u.pathname==='/api/tutor/providers') return json([{...provider==='codex'?codex:other,models}])
+    if (u.pathname==='/api/tutor/quota') {
+      usage.push(provider)
+      return json({windows:provider==='codex'?[{period:'5h',remaining:3,reset:null}]:[],checked:1798120892})
+    }
+    if (u.pathname==='/api/tutor/ask') {
+      asks.push(req.postDataJSON())
+      return route.fulfill({body:(asks.length===1?[{type:'error',text:'limit'}]:[
+        {type:'start'},{type:'ready'},{type:'delta',text:'result'},{type:'done'}]).map(x=>JSON.stringify(x)+'\n').join('')})
+    }
+    return route.abort()
+  })
+  const click=name=>page.getByRole('button',{name,exact:true}).click()
+  await page.setViewportSize({width:360,height:680})
+  await page.goto(url)
+  await click('AI 助教')
+  await page.getByLabel('教学模式').selectOption('derive')
+  await page.getByLabel('向助教提问').fill('private question')
+  await click('发送')
+  await click('切换至 Example AI')
+  await page.getByRole('combobox',{name:'供应商'}).locator('option:checked[value="other"]').waitFor({state:'attached'})
+  assert.deepEqual(usage,[])
+  await click('查询额度')
+  await page.getByText('额度暂不可用').waitFor()
+  await page.locator('.quota-window[data-level=low]').waitFor()
+  assert.equal(usage.length,2)
+  assert.ok(await page.locator('dialog').evaluate(x=>x.scrollWidth<=x.clientWidth))
+  await page.getByLabel(/在此浏览器记住/).check()
+  await click('应用')
+  assert.equal(asks.length,1)
+  assert.equal(await page.getByLabel('向助教提问').inputValue(),'private question')
+  assert.ok(!await page.evaluate(()=>JSON.stringify(localStorage).includes('private question')))
+  await click('发送')
+  await page.locator('.tutor-timing').waitFor()
+  assert.deepEqual(asks.map(a=>a.provider),['codex','other'])
+  assert.equal(asks[1].shareHistory,false)
+  await page.reload()
+  await click('AI 助教')
+  await page.getByRole('button',{name:'选择助教模型'}).filter({hasText:'Example AI'}).waitFor()
+  assert.equal(await page.getByLabel('教学模式').inputValue(),'derive')
+  assert.equal(asks.length,2)
+}

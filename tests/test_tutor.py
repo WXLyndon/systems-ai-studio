@@ -61,6 +61,36 @@ class TutorTests(unittest.TestCase):
     def history(self, lesson=3, session=""):
         return json.load(self.request(f"?lesson={lesson}&session={session}"))
 
+    def test_quota_is_instance_bound_cached_and_sanitized(self):
+        route = "/quota?provider=codex"
+        registry = self.server.tutor.providers
+        from dataclasses import replace
+        from unittest.mock import Mock
+        quota = Mock(return_value=[("5h", 4, None)])
+        registry.adapters["codex"] = replace(codex.ADAPTER, quota=quota)
+        self.assertEqual(self.request(route, instance="").status, 409)
+        for invalid in ("/quota", route+"&key=x", route+"&provider=codex", "/quota?provider=unknown"):
+            self.assertEqual(self.request(invalid).status, 400)
+        quota.assert_not_called()
+        data = json.load(self.request(route))
+        self.assertEqual(data["windows"], [{"period":"5h", "remaining":4, "reset":None}])
+        self.assertEqual(json.load(self.request(route)), data)
+        quota.assert_called_once()
+        quota.side_effect = RuntimeError("private")
+        self.assertEqual(json.load(self.request(route+"&refresh=1")), {"windows":[]})
+        self.assertFalse(registry.cache)
+        quota.side_effect = None
+        for bad in (float("nan"), True, -1, 101, "private"):
+            quota.return_value = [("weekly", bad, 999)]
+            self.assertEqual(json.load(self.request(route+"&refresh=1")), {"windows":[]})
+        self.assertEqual(self.ask()[-1]["type"], "done")
+
+    def test_confirmed_session_progress_is_opt_in(self):
+        self.answer.side_effect = lambda *a, **kw: (x for x in [providers.Choice("codex", "demo", "high"), "ok"])
+        self.assertEqual([e["type"] for e in self.ask(progress=True)], ["start","ready","delta","done"])
+        events = self.ask(request="c"*32, previous="a"*32)
+        self.assertEqual([e["type"] for e in events], ["start","delta","done"])
+
     def test_tutor_rejects_missing_and_stale_instances_before_accessing_chats(self):
         with create_server(0, self.db.with_name("another.sqlite")) as other:
             for instance in ("", other.instance):
@@ -472,6 +502,11 @@ reply(1)
 read('initialized')
 read('account/read')
 reply(2,account={'type':'apiKey' if scenario=='login' else 'chatgpt'})
+if scenario=='quota':
+    read('account/rateLimits/read')
+    reply(9,rateLimitsByLimitId={'codex':dict(limitId='codex',primary=dict(usedPercent=88,
+        windowDurationMins=300,resetsAt=123),secondary=dict(usedPercent=5,windowDurationMins=10080))})
+    sys.exit()
 if scenario.startswith('models'):
     first=read('model/list')
     assert first['modelProvider']=='openai' and first['includeHidden'] is False
@@ -555,6 +590,12 @@ send(method='turn/completed',params=dict(threadId='t',turn={'id':'a','status':'c
         with self.mock_server(scenario):
             return list(codex.answer("test", text, stop or threading.Event(),
                                      timeout=.55 if scenario in ("timeout", "broken") else timeout))
+
+    def test_quota_never_starts_a_thread(self):
+        with self.mock_server("quota"):
+            self.assertEqual(codex.quota(), [("5h", 12, 123), ("weekly", 95, None)])
+        with self.mock_server("login"), self.assertRaisesRegex(providers.TutorError, "login"):
+            codex.quota()
 
     def test_catalog_paginates_without_starting_a_thread(self):
         with self.mock_server("models"):

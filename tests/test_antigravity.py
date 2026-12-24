@@ -184,6 +184,22 @@ class AdapterTests(unittest.TestCase):
 
 
 class GuardTests(unittest.TestCase):
+    def test_quota_only_reports_gemini_without_inference(self):
+        from backend.antigravity import quota_windows
+        groups = [{"name":"Other", "buckets":[]}, {"name":"Gemini Models","buckets":[
+            {"window":"5h","remaining_fraction":0.25,"reset_time":"2026-01-01T00:00:00Z"},
+            {"window":"weekly","remaining_fraction":1}]}]
+        data = dict(status="SUCCESS", num_turns=0, usage={"total_tokens":0},
+                    command={"name":"usage","data":{"groups":groups}})
+        self.assertEqual(list(quota_windows(data)), [("5h",25,1767225600), ("weekly",100,None)])
+        for bad in (dict(num_turns=1), dict(usage={"total_tokens":1}), dict(status="ERROR")):
+            with self.assertRaises(providers.TutorError):
+                list(quota_windows({**data, **bad}))
+        groups[1]["buckets"][0]["remaining_fraction"] = -0.1
+        with self.assertRaises(providers.TutorError):
+            list(quota_windows(data))
+
+
     def test_executable_pin_isolated_settings_and_minimal_env(self):
         def copy(args, **opts):
             Path(args[-1]).write_bytes(b"synthetic")

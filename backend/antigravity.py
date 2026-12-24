@@ -1,4 +1,5 @@
 """One Google AI Pro ACP session per catalog probe or tutor turn."""
+import datetime
 import json
 import os
 import selectors
@@ -273,4 +274,34 @@ def probe():
     return agy_upgrade.gate.probe(handshake)
 
 
-ADAPTER = Provider("Antigravity", agy_guard.available, probe, stream, SUBSCRIPTION, agy_upgrade.gate.status)
+def quota_windows(data):
+    command = data["command"]
+    if (command["name"] != "usage" or data["status"] != "SUCCESS"
+            or data["num_turns"] != 0 or data["usage"]["total_tokens"] != 0):
+        raise TutorError("provider")
+    group, = [g for g in command["data"]["groups"] if g["name"] == "Gemini Models"]
+    for bucket in group["buckets"]:
+        if bucket["window"] not in ("5h", "weekly"):
+            continue
+        fraction = bucket["remaining_fraction"]
+        if type(fraction) not in (int, float) or not 0 <= fraction <= 1:
+            raise TutorError("provider")
+        reset = bucket.get("reset_time")
+        if reset is not None:
+            date = datetime.datetime.fromisoformat(reset.replace("Z", "+00:00"))
+            if date.tzinfo is None:
+                raise TutorError("provider")
+            reset = int(date.timestamp())
+        yield bucket["window"], fraction * 100, reset
+
+
+def quota():
+    # Requires a prior, successful Pro catalog in this process. No prompt or ACP input.
+    with agy_guard.isolated("", agy_upgrade.gate.current(), usage=True) as (proc, _, _):
+        output, _ = proc.communicate(timeout=25)
+        if proc.returncode or len(output) > MAX_PACKET:
+            raise TutorError("provider")
+        return list(quota_windows(json.loads(output)))
+
+
+ADAPTER = Provider("Antigravity", agy_guard.available, probe, stream, SUBSCRIPTION, agy_upgrade.gate.status, quota)

@@ -347,11 +347,24 @@ def seal(proc, cwd, files):
 
 
 @contextmanager
-def isolated(instructions, build, *, offline=False):
+def isolated(instructions, build, *, offline=False, usage=False):
     proxy = nullcontext(0) if offline else relay()
     with tempfile.TemporaryDirectory(prefix="studio-agy-", dir=TEMP_ROOT) as folder, proxy as port:
         root = Path(folder)
         cmd, env, cwd, files = prepare(root, port, instructions, build, offline=offline)
+        if usage:
+            # usage has no ACP directory flags. Give it a disposable HOME.
+            # Links do not grant sandbox access: only security can read the keychain.
+            if offline or instructions:
+                raise TutorError("blocked")
+            home = root / "tmp/home"
+            for relative in ("Library/Application Support/Antigravity/credential-user-scope", "Library/Keychains"):
+                dest = home / relative
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.symlink_to(Path.home() / relative)
+            (home / ".gemini").symlink_to(root / ".gemini")
+            env["HOME"] = str(home)
+            cmd = cmd[:cmd.index("acp")] + ["--log-file", cmd[-1], "usage", "--json"]
         with subprocess.Popen(cmd, cwd=cwd, env=env, start_new_session=True, bufsize=0,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
             try:

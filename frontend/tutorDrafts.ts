@@ -10,7 +10,48 @@ export class TutorDrafts {
   private byLesson = new Map<number,Map<string,Draft>>()
   private unread = new Map<string,string>()
 
+  remember=false
+  restored=false
+  mode='explain'
+  reply=''
+  readonly times=new Map<string,{first:number;total:number}>()
+  private key:string
+
+  constructor(environment?:string) {
+    this.key='studio.tutor.v1.'+environment
+    if (!environment) return
+    try {
+      const data=JSON.parse(localStorage.getItem(this.key)??'null')
+      if (!data || !Array.isArray(data.choices)) return
+      const id=(v:unknown)=>typeof v==='string' && /^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,127}$/.test(v)
+      for (const {provider,model,effort} of data.choices) {
+        if (!id(provider) || !(model===null || id(model)) || !(effort===null || id(effort))) return
+        this.choices.set(provider,{provider,model,effort})
+      }
+      if (!this.choices.has(data.active)) return
+      this.active=data.active
+      this.remember=this.restored=true
+      if (typeof data.mode==='string') this.mode=data.mode
+      if (['zh','both','en'].includes(data.reply)) this.reply=data.reply
+    } catch { this.choices.clear() }
+  }
+
+  persist(remember:boolean,mode:string,reply:string) {
+    this.mode=mode
+    this.reply=reply
+    this.remember=remember
+    try {
+      if (!remember) localStorage.removeItem(this.key)
+      else {
+        const choices=Array.from(this.choices.values(),({provider,model,effort})=>({provider,model,effort}))
+        localStorage.setItem(this.key,JSON.stringify({choices,active:this.active,mode,reply}))
+      }
+      return true
+    } catch { return false }
+  }
+
   rememberChoice(choice:Choice) {
+    this.restored=false
     this.active=choice.provider
     this.choices.set(choice.provider,choice)
   }

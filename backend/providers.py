@@ -44,6 +44,7 @@ class Provider:
     stream: Callable[[str, str, threading.Event, Choice], Generator[Union[str, None, Choice], None, None]]
     subscription: Optional[str] = None
     status: Optional[Callable[[], dict]] = None
+    quota: Optional[Callable[[], list]] = None
 
 
 def identifier(value):
@@ -57,6 +58,8 @@ class Providers:
         self.adapters = adapters
         self.cache = {}
         self.probe_locks = {}
+        self.quotas = {}
+        self.quota_locks = {key: threading.Lock() for key in adapters}
         self.lock = threading.Lock()
 
     def _available(self, key):
@@ -119,6 +122,35 @@ class Providers:
             with self.lock:
                 self.cache[key] = (time.monotonic(), row)
             return row
+
+    def quota(self, key, refresh=False):
+        if key not in self.adapters:
+            raise ValueError
+        requested = time.monotonic()
+        with self.quota_locks[key]:
+            stamp, result = self.quotas.get(key, (0, None))
+            if (result and (not refresh or stamp >= requested)
+                    and requested - stamp < (60 if result["windows"] else 10)):
+                return result
+            adapter = self.adapters[key]
+            try:
+                if not adapter.quota or not self._available(key):
+                    raise TutorError("missing")
+                windows = []
+                for period, remaining, reset in adapter.quota():
+                    if (period not in ("5h", "weekly") or type(remaining) not in (int, float)
+                            or not 0 <= remaining <= 100 or (reset is not None and
+                            (type(reset) is not int or not 0 < reset < 253402300800))
+                            or any(w["period"] == period for w in windows)):
+                        raise ValueError
+                    windows.append(dict(period=period, remaining=remaining, reset=reset))
+                if not windows:
+                    raise ValueError
+                result = dict(windows=sorted(windows, key=lambda w: w["period"]), checked=int(time.time()))
+            except Exception:
+                result = {"windows": []}
+            self.quotas[key] = (time.monotonic(), result)
+            return result
 
     def selection(self, data):
         choice = DEFAULT

@@ -206,6 +206,8 @@ class Tutor:
                                 or (choice.model and delta.model != choice.model)):
                             raise TutorError("selection")
                         choice = delta
+                        if data.get("progress") is True:
+                            emit("ready")
                     elif delta is None:
                         emit("ping")
                     else:

@@ -70,7 +70,11 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
   const {question:draft,code} = editor
   const [enabled,setEnabled] = useState(defaults)
   const [choice,setChoice] = useState<Choice|null>(null)
-  const [picker,setPicker] = useState(false)
+  const [picker,setPicker] = useState<boolean|string>(false)
+  const [storageError,setStorageError]=useState(false)
+  const [phase,setPhase]=useState('')
+  const [elapsed,setElapsed]=useState(0)
+  const start=useRef(0)
   const [shareHistory,setShareHistory] = useState(false)
   const incompatible = useCallback((reason:'instance'|'restart')=>{
     setPicker(false)
@@ -84,9 +88,9 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
       return {...h,providers,available:providers.some(p=>p.available)}
     })
   },[])
-  const [mode,setMode] = useState<Mode>('explain')
+  const [mode,setMode] = useState<Mode>(Object.hasOwn(modes,drafts.mode)?drafts.mode as Mode:'explain')
   const [level,setLevel] = useState(1)
-  const [reply,setReply] = useState(en?'en':'zh')
+  const [reply,setReply] = useState(drafts.reply || (en?'en':'zh'))
   const replyLanguage = mode==='interview'?'en':reply
   const [error,setError] = useState('')
   const [pending,setPending] = useState(false)
@@ -122,9 +126,31 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
   const context = items.join('\n\n')
   const over = (preview && context.length>32000) || draft.length>4000
   const expired = error==='instance' || error==='restart'
+  const restoring=!!choice?.model && drafts.restored && provider?.available && !provider.models
+  useEffect(()=>{
+    if (!restoring || !choice || picker) return
+    const controller=new AbortController()
+    const query=new URLSearchParams({provider:choice.provider})
+    fetch('/api/tutor/providers?'+query,{headers,signal:controller.signal}).then(check).then(r=>r.json()).then(rows=>{
+      const row=rows.find((p:Provider)=>p.id===choice.provider)
+      if (!Array.isArray(row?.models)) throw new Error('restart')
+      if (!controller.signal.aborted) updateProvider(row)
+    }).catch(e=>{
+      if (controller.signal.aborted) return
+      if (e.message==='instance'||e.message==='restart') incompatible(e.message)
+      else if (provider) updateProvider({...provider,models:[],error:'network'})
+    })
+    return ()=>controller.abort()
+  },[restoring,choice,provider,picker,headers,updateProvider,incompatible])
+  useEffect(()=>{
+    if (!pending) return
+    const timer=setInterval(()=>setElapsed(Math.floor((performance.now()-start.current)/1000)),1000)
+    return ()=>clearInterval(timer)
+  },[pending])
+  const alternative=providers.find(p=>p.available && p.id!==choice?.provider)
   const needsChoice = !choice || !provider?.available || (provider.models!==undefined && !validChoice(provider,choice))
   const issue = error || (history && needsChoice ? (history.available?'selection':'missing') : '')
-  const canSend = history && !needsChoice && !expired && !['selection','missing'].includes(issue)
+  const canSend = history && !restoring && !needsChoice && !expired && !['selection','missing'].includes(issue)
     && !pending && !over && draft.trim() && (!enabled.code || code.trim())
   const newChat = t('新建对话','New chat')
   const closeTitle = t('收起助教','Hide tutor')
@@ -217,16 +243,17 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
     clear()
   }
 
-  function applyChoice(next:Choice) {
+  function applyChoice(next:Choice,remember:boolean) {
     if (next.provider!==choice?.provider) {
       setEnabled(withoutPrivate)
       setShareHistory(false)
       clear()
     }
     drafts.rememberChoice(next)
+    setStorageError(!drafts.persist(remember,mode,reply))
     setChoice(next)
     setPicker(false)
-    if (['selection','missing','login','subscription','blocked','limit','proxy','upgrade'].includes(error)) setError('')
+    if (['selection','missing','login','subscription','blocked','limit','proxy','upgrade','timeout','provider','network'].includes(error)) setError('')
   }
 
   async function stop() {
@@ -259,7 +286,7 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
     const session = history.session
     drafts.takeError(id,session)
     const question = draft.trim()
-    const data = {protocol:tutorProtocol,lesson:id,session,request:job.request,mode,language:replyLanguage,
+    const data = {protocol:tutorProtocol,progress:true,lesson:id,session,request:job.request,mode,language:replyLanguage,
       level,question,...choice,previous:turns.at(-1)?.request??null,
       context:attachments(sources,{...enabled,history:false},live).join('\n\n'),
       history:included.history?sources.historyIds:[],shareHistory}
@@ -270,16 +297,23 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
     clear()
     follow.current = true
     setPreview(false)
+    start.current=performance.now()
+    let first:number|undefined
+    setElapsed(0)
+    setPhase('connecting')
     setPending(true)
     setError('')
     let answer = ''
     try {
       const response = await post('ask',data,headers,job.controller.signal)
+      setPhase('checking')
       const confirmed = await stream(response,delta=>{
+        first??=performance.now()-start.current
         answer += delta
         setPartial(answer)
-      })
+      },()=>setPhase('ready'))
       if (active.current!==job) return
+      if (first!==undefined) drafts.times.set(job.request,{first,total:performance.now()-start.current})
       const title = history.sessions.find(s=>s.session===session)?.title??question.slice(0,56)
       setHistory({...history,session,
         sessions:[{session,title,count:turns.length+1},...history.sessions.filter(s=>s.session!==session)],
@@ -313,7 +347,7 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
           title={choiceLabel} disabled={pending || expired || !history} onClick={()=>setPicker(true)}>
           <span>{choiceLabel}</span><ChevronDown size={13}/>
         </button>
-        {picker && history && <TutorPicker en={en} current={choice} headers={headers} apply={applyChoice}
+        {picker && history && <TutorPicker en={en} current={choice} preferred={typeof picker==='string'?picker:undefined} headers={headers} apply={applyChoice}
           providers={providers} drafts={drafts} update={updateProvider}
           close={()=>setPicker(false)} incompatible={incompatible}/>}
         <button className="icon" onClick={close} aria-label={closeTitle} title={closeTitle}><PanelRightClose/></button>
@@ -329,11 +363,17 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
           onClick={()=>switchChat(uuid())}><Plus/></button>
       </div>
       <div className="tutor-row">
-        <select aria-label={modeTitle} disabled={pending} value={mode} onChange={e=>setMode(e.target.value as Mode)}>
+        <select aria-label={modeTitle} disabled={pending} value={mode} onChange={e=>{
+          setMode(e.target.value as Mode)
+          if (drafts.remember) setStorageError(!drafts.persist(true,e.target.value,reply))
+        }}>
           {Object.entries(modes).map(([key,m])=><option key={key} value={key}>{en?m[0]:m[1]+' · '+m[0]}</option>)}
         </select>
         <select aria-label={languageTitle} disabled={pending || mode==='interview'} value={replyLanguage}
-          onChange={e=>setReply(e.target.value)}>
+          onChange={e=>{
+            setReply(e.target.value)
+            if (drafts.remember) setStorageError(!drafts.persist(true,mode,e.target.value))
+          }}>
           <option value="zh">中文</option><option value="both">{t('中英对照','Bilingual')}</option><option value="en">English</option>
         </select>
       </div>
@@ -359,16 +399,26 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
           <button disabled={pending} onClick={()=>capture(turn.answer)}><FilePlus2 size={14}/>{saveTitle}</button>
         </div>
         <TutorAnswer text={turn.answer}/>
+        {drafts.times.has(turn.request) && <div className="tutor-timing">
+          {t('首字','First text')} {(drafts.times.get(turn.request)!.first/1000).toFixed(1)}s · {t('总耗时','Total')} {(drafts.times.get(turn.request)!.total/1000).toFixed(1)}s
+        </div>}
       </div>)}
       {pending && <div className="exchange">
         <p className="tutor-question">{draft}</p>
-        <div className="tutor-meta" role="status">{choiceLabel} · {partial?t('正在回答…','Responding…'):t('正在思考…','Thinking…')}</div>
+        <div className="tutor-meta" role="status">{choiceLabel} · {stopping?t('正在停止','Stopping'):partial?t('正在回答…','Responding…')
+          :phase==='ready'?t('会话已验证，等待回答','Session verified, waiting')
+          :phase==='checking'?t('正在验证会话','Checking session'):t('正在连接','Connecting')} · {elapsed}s</div>
         <div className="tutor-answer">{partial}</div>
       </div>}
     </div>
     <div className="tutor-bottom">
+      {restoring && <p role="status">{t('正在核对保存的模型…','Checking saved model…')}</p>}
+      {storageError && <p role="alert">{t('浏览器偏好保存失败，请检查本地存储。','Could not save preferences. Check browser storage.')}</p>}
       {issue && <div className="tutor-error" role="alert">{errors[issue][en?0:1]}
-        {!expired && history && ['selection','missing','login','subscription','blocked','limit','proxy','upgrade'].includes(issue) &&
+        {history && alternative && ['limit','timeout','login','subscription','blocked','upgrade','provider','proxy','network'].includes(issue) &&
+          <button onClick={()=>setPicker(alternative.id)}>{t('切换至 ','Switch to ')}{alternative.name}</button>}
+        {history && ['length','changed'].includes(issue) && <button onClick={()=>setPreview(true)}>{t('检查上下文','Review context')}</button>}
+        {!expired && history && ['timeout','provider','selection','missing','login','subscription','blocked','limit','proxy','upgrade'].includes(issue) &&
           <button onClick={()=>setPicker(true)}>{t('选择模型','Select model')}</button>}
         {!expired && (!history || ['stale','missing','network'].includes(issue)) &&
           <button onClick={()=>setTarget({id:history?.session??target.id})}>{t('重新载入','Reload')}</button>}

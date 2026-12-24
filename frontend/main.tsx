@@ -45,7 +45,7 @@ function App({start}: {start: Snapshot}) {
   const [passage,setPassage] = useState('')
   const [material] = useState(()=>new LiveMaterial())
   const [item,setItem] = useState<StudyItem>()
-  const [drafts] = useState(()=>new TutorDrafts())
+  const [drafts] = useState(()=>new TutorDrafts(import.meta.env.DEV?'dev':'study'))
   const scope = [study.course,id,tab,chapter,progress.section,item?.kind,item?.index].join('/')
   const [focus,setFocus] = useState(false)
   const [recovery,setRecovery] = useState(start.recoveredLesson!==undefined || !!start.originalEntries)
