@@ -37,7 +37,7 @@ test('the workshop renders a single activity, cell and recall front with correct
   try {
     const {default:Page}=await vite.ssrLoadModule('/frontend/foundations/Foundations.tsx')
     for(const [section,card] of cards.entries()){
-      const html=renderToStaticMarkup(createElement(Page,{progress:{section},language:'en'}))
+      const html=renderToStaticMarkup(createElement(Page,{lesson:{id:2},progress:{section},language:'en'}))
       for(const cls of ['l4-board study-lab','code-cell','l4-board recall']){
         assert.equal(html.split('class="'+cls+'"').length-1,1)
       }

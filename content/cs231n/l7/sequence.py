@@ -27,23 +27,36 @@ numeric = (unroll(w + eps)[-1] - unroll(w - eps)[-1]) / (2 * eps)
 print("contributions", dw, "total", dw.sum(), "numeric", numeric)
 np.testing.assert_allclose(dw.sum(), numeric, atol=1e-9, rtol=0)
 
-# %% Captions · 忽略填充
+# %% Captions · 对齐目标与忽略填充
 pad, bos, dog, eos = range(4)
 tokens = np.array([[bos, dog, eos, pad], [bos, dog, dog, eos]])
 inputs, targets = tokens[:, :-1], tokens[:, 1:]
 valid = targets != pad
 logits = np.zeros((*targets.shape, 4))
 
-def loss(scores):
+def loss(scores, labels):
+    # Keep the same five positions when testing the wrong labels.
     rows = scores[valid]
     if len(rows) == 0:
         raise ValueError("No valid targets")
     rows = rows - rows.max(axis=1, keepdims=True)
-    true_scores = rows[np.arange(len(rows)), targets[valid]]
+    true_scores = rows[np.arange(len(rows)), labels[valid]]
     return (np.log(np.exp(rows).sum(axis=1)) - true_scores).mean()
 
-before = loss(logits)
-logits[~valid, 0] = 1000
-print(inputs, targets, valid.sum(), loss(logits))
-assert valid.sum() == 5
-np.testing.assert_allclose([before, loss(logits)], np.log(4))
+np.testing.assert_array_equal(inputs[valid], [bos, dog, bos, dog, dog])
+np.testing.assert_array_equal(targets[valid], [dog, eos, dog, dog, eos])
+uniform = loss(logits, targets)
+np.testing.assert_allclose([uniform, loss(logits, inputs)], np.log(4))
+
+# Predict the next token independently of the slices under test.
+logits[valid] = 4 * np.eye(4)[[dog, eos, dog, dog, eos]]
+aligned = loss(logits, targets)
+unshifted = loss(logits, inputs)
+print("valid targets", valid.sum(), "uniform", uniform)
+print("next token", aligned, "current token", unshifted)
+np.testing.assert_allclose(aligned, np.log1p(3 * np.exp(-4)))
+# Four of five labels change. The repeated dog is the only match.
+np.testing.assert_allclose(unshifted - aligned, 4 * 4 / 5)
+
+logits[~valid, bos] = 1000
+np.testing.assert_allclose(loss(logits, targets), aligned)

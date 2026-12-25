@@ -5,6 +5,8 @@ import type { LessonView } from './Reader'
 import { useMaterial } from './StudyItem'
 import { Parallel, Formula, compact } from './lessonUI'
 import { Title } from './Chapter'
+import { workshopFor } from './progress'
+import { quizOptions } from './quizOptions'
 import './workshop.css'
 
 export function notes(section:ChapterSection,includeMath=false,language:LessonView['language']='stack') {
@@ -36,11 +38,12 @@ type Props=LessonView & {
   activity:(index:number,en:boolean)=>ReactNode
 }
 
-export function Workshop({progress,language,patchProgress,capture,steps,checks,finish,children,activity,supplement}:Props) {
+export function Workshop({lesson,progress,language,patchProgress,capture,steps,checks,finish,children,activity,supplement}:Props) {
   const en=language==='en'
   const index=progress.section??0
   const section=steps[index], q=checks[index]
-  useMaterial([...q.ask,...q.options].join('\n'),'check')
+  const {choices,lines}=quizOptions(workshopFor(lesson.id)!.key,index,q.options)
+  useMaterial([...q.ask,...lines].join('\n'),'check')
   const known=progress.known??[], answers=progress.answers??{}
   const done=known.includes(index), correct=answers[index]===q.correct
   const nav=useRef<HTMLDivElement>(null)
@@ -65,9 +68,9 @@ export function Workshop({progress,language,patchProgress,capture,steps,checks,f
     <div className="takeaway"><Parallel text={section.tip} language={language}/></div>
     <div className="l4-question">
       <Parallel language={language} text={q.ask}/>
-      <div className="answers">{q.options.map((o,i)=><button key={o} disabled={done} aria-pressed={answers[index]===i}
+      <div className="answers">{choices.map(({index:i,label,text})=><button key={i} disabled={done} aria-pressed={answers[index]===i}
         className={answers[index]===i?correct?'correct':'wrong':''}
-        onClick={()=>patchProgress({answers:{...answers,[index]:i}})}><span>{'ABC'[i]}</span>{o}</button>)}</div>
+        onClick={()=>patchProgress({answers:{...answers,[index]:i}})}><span>{label}</span>{text}</button>)}</div>
       {answers[index]!==undefined && <div className="explanation" role="status">
         <h3>{correct?(en?'Correct':'回答正确'):(en?'Try again':'再试一次')}</h3>
         <Parallel text={q.why} language={language}/>

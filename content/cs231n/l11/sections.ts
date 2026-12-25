@@ -100,6 +100,7 @@ export const sections: ChapterSection[] = [
     tip:["Step 101 lacks a shard and step 100 is complete. Which snapshot could every rank safely use?","第 101 步少一片，第 100 步完整。所有进程可以共同恢复到哪一步？"],
   },
   {
+    codeCells:true,
     label:["CPU lab","代码核验"], heading:["Test invariants without a cluster","在单机上验证训练不变量"],
     intro:["Use NumPy on CPU. These deterministic checks simulate arithmetic and recovery. To measure real throughput, profile an actual training run.","使用 CPU 和 NumPy。下面的确定性练习模拟数值计算和恢复过程。实际训练吞吐需要在真实训练环境中测量。"],
     blocks:[

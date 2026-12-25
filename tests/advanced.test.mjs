@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import katex from 'katex'
+import {readFileSync} from 'node:fs'
+import {createElement} from 'react'
+import {renderToStaticMarkup} from 'react-dom/server'
+import {createServer} from 'vite'
 import { lessons } from '../content/cs231n/lessons.ts'
 import { mainKey, readStudy, updateProgress, writeStudy } from '../frontend/progress.ts'
 import { attention, budget, headShape } from '../frontend/l8/model.ts'
@@ -20,7 +24,7 @@ for (const lesson of lessons.filter(l=>l.id>=7 && mainKey(l.id))) {
         if (math) katex.renderToString(math,{strict:'error',trust:false,throwOnError:true})
       }
     }
-    assert.equal(sections.at(-1).blocks.length,3)
+    assert.deepEqual(sections.filter(s=>s.codeCells).map(s=>s.blocks.length),[3])
     for(const q of questions) {
       pair(q.ask);pair(q.why)
       assert.equal(new Set(q.options).size,3)
@@ -40,6 +44,38 @@ for (const lesson of lessons.filter(l=>l.id>=7 && mainKey(l.id))) {
     assert.deepEqual(saved.entries[2],raw.entries[2])
   })
 }
+
+test('appending a concept keeps code, downloads and assignment notes on the original section',async()=>{
+  const vite=await createServer({configFile:false,envDir:false,server:{middlewareMode:true,ws:false,watch:null},
+    optimizeDeps:{noDiscovery:true}})
+  try {
+    const {chapterNotebook,StudyChapter}=await vite.ssrLoadModule('/frontend/StudyChapter.tsx')
+    for (const [key,script,index] of [['l7','sequence.py',7],['l8','attention.py',9],['l11','distributed.py',9]]) {
+      const {sections}=await import('../content/cs231n/'+key+'/sections.ts')
+      const python=readFileSync(new URL('../content/cs231n/'+key+'/'+script,import.meta.url),'utf8')
+      const extra={...sections[0],blocks:[{text:['Extra topic','新增主题']}]}
+      const build=list=>chapterNotebook(list,key+'.ipynb',script,python)
+      const practice=build([...sections,extra])
+      assert.equal(practice.codeSection,index)
+      const expected=sections[index].blocks.map(b=>b.text)
+      assert.deepEqual(practice.book.cells.map(c=>c.notes),expected.map(pair=>pair.join('\n\n')))
+      const chapter={...practice,labs:[],assignment:['Lab','练习'],next:['Next','继续'],link:['#','Link']}
+      const render=(tab,section)=>renderToStaticMarkup(createElement(StudyChapter,{chapter,language:'en',tab,progress:{section}}))
+      const original=render('concepts',index)
+      assert.equal(original.match(/class="code-cell"/g)?.length,3)
+      assert.match(original,/Download notebook/)
+      assert.doesNotMatch(render('concepts',sections.length),/code-cell|Download notebook/)
+      const assignment=render('assignment',sections.length)
+      assert.ok(assignment.includes('section '+(index+1)+' ('+sections[index].label[0]+')'))
+      assert.doesNotMatch(assignment,/Extra topic/)
+      assert.throws(()=>build([extra]),/one code section/)
+      assert.throws(()=>build([...sections,sections[index]]),/one code section/)
+      assert.throws(()=>build([{...extra,codeCells:true}]),/one task per code cell/)
+    }
+  } finally {
+    await vite.close()
+  }
+})
 
 test('state sensitivity agrees with central differences and the LSTM output gate only controls exposure',()=>{
   const inputs=[.2,-.1,.3]

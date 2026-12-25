@@ -4,6 +4,8 @@ import type { LessonView } from './Reader'
 import { useStudyItem } from './StudyItem'
 import { Parallel } from './lessonUI'
 import { chapterFor } from './chapters'
+import { mainKey } from './progress'
+import { quizOptions } from './quizOptions'
 
 function NumberStrip({label,total,index,jump,checked}: {
   label:string;total:number;index:number;jump:(i:number)=>void;checked:(i:number)=>string
@@ -21,7 +23,8 @@ export function Test({entry,lesson,progress,patchProgress,language}:LessonView) 
   const first = questions.findIndex((_,i)=>!correct(i))
   const [index,setIndex] = useState(first===-1?0:first)
   const q = questions[index]
-  useStudyItem('quiz',index,q.ask,q.options)
+  const {choices,lines}=quizOptions(mainKey(lesson.id)!,index,q.options)
+  useStudyItem('quiz',index,q.ask,lines)
   const score = questions.filter((_,i)=>correct(i)).length
   const answered = answers[index] !== undefined
   if (entry.answer!==undefined && !progress.answers) return <div className="l4-board">
@@ -51,10 +54,10 @@ export function Test({entry,lesson,progress,patchProgress,language}:LessonView) 
     <p className="guide">{en?'Answer every question correctly. Retry individual mistakes.':'全部答对后通过，可单独重答错题。'}</p>
     <div className="l4-question">
       <Parallel text={q.ask} language={language}/>
-      <div className="answers">{q.options.map((option,i)=>
+      <div className="answers">{choices.map(({index:i,label,text})=>
         <button key={i} disabled={answered} className={answered && i===q.correct?'correct':answers[index]===i?'wrong':''}
           onClick={()=>patchProgress({answers:{...answers,[index]:i}})}>
-          <span>{'ABC'[i]}</span>{option}{answered && i===q.correct && <Check size={16}/>}
+          <span>{label}</span>{text}{answered && i===q.correct && <Check size={16}/>}
         </button>)}</div>
       {answered && <div className="explanation">
         <h3>{correct(index)?(en?'Correct':'回答正确'):(en?'Revisit this step':'再看这一步')}</h3>

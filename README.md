@@ -218,7 +218,7 @@ npm start
 ### L7 · 循环神经网络
 
 1. 第 01–04 节把 L4 的反传扩展到时间轴。观察共享权重对末状态的影响。敏感度实验里先让初态为零，再把初态调高，看饱和怎样改变梯度。第 05–07 节比较 LSTM 和 [PyTorch GRU](https://docs.pytorch.org/docs/2.11/generated/torch.nn.GRU.html) 的门控，最后把图像特征送进解码器。
-2. 第 08 节的三格 NumPy 练习可在 Colab CPU 中运行，也可在已有 NumPy 的环境中运行 `python3 content/cs231n/l7/sequence.py`。核对 BPTT 的共享梯度和中心差分，再试着扰动填充位。选做 2026 A2 Q5 时，另行核对题目采用的损失分母。
+2. 第 08 节的三格 NumPy 练习可在 Colab CPU 中运行，也可在已有 NumPy 的环境中运行 `python3 content/cs231n/l7/sequence.py`。核对 BPTT 的共享梯度和中心差分。第三格先用全零分数得到 ln 4，再给下一词更高的分数。包含两个 EOS 的 5 个有效位置上，正确标签与错用当前词的平均损失应分别约为 0.05349 和 3.25349。扰动 PAD 位置不应改变损失。选做 2026 A2 Q5 时，另行核对题目采用的损失分母。
 
 ### L8 · 注意力与 Transformer
 
@@ -262,6 +262,8 @@ npm start
 - `content/cs231n/registry.json` 统一定义课程标识、初始讲次、目录分组、精讲章节和专项的长度。后端从同一文件读取有效讲次和进度范围。主讲每节各有一道题和一张复习卡，`size` 表示小节数。专项的 `size` 等于步骤数，每步一道检查题，只有基础补遗另配翻面卡。
 - `GET /api/journal` 在响应头 `X-Studio-Instance` 中返回本次启动的随机标识。保存、恢复和所有助教请求（状态、历史、模型目录、提问、停止）都需原样带回页面打开时取得的标识。保存和恢复的 `PUT` 还需带回已读取的 `revision`。标识缺失、不匹配或版本过期时返回 `409`。更新前后端后请重启本机服务，复制旧窗口的提问草稿、导出未保存的笔记后再刷新。
 - 精讲章节沿用稳定的 `l数字` 标识。扩展现有导读时，在对应目录提供 `sections.ts`、`practice.ts` 和页面，在注册表增加章节，并在 `frontend/chapters.ts` 绑定练习和按需加载的页面。增加全新讲次时还要补齐目录分组、讲次元数据与资料入口。
+- 扩充已发布的章节或专项时，将小节、题目、配套卡片或步骤追加到末尾，同步更新 `size`，保留原有下标。已开始整章自测的用户保留旧答案，补答新增题后才能再次通过。旧版单题仍在主动切换后才按整章计分。L7、L8、L11 在代码小节标注唯一的 `codeCells:true`，每个讲解块对应一格 Python，作业与下载的 Notebook 共用这组讲解。
+- 主讲自测与专项检查题按章节标识和题号固定显示顺序，助教预览沿用页面的 A/B/C 标记。判分和备份都使用题库原始选项下标。请保留已发布题目中的 `options` 顺序和 `correct` 对应关系。
 - 运行时使用课程标识 `cs231n` 和各讲的 `chapters` 映射，每项包含小节位置、作答和掌握记录。L2 与基础补遗使用 `l2` 和 `foundations`，L6 与 PyTorch 专项使用 `l6` 和 `torch`，L11 与 Tiny Transformer 专项使用 `l11` 和 `capstone`。每讲可注册一个专项，和本讲共用笔记与助教会话。
 - `frontend/progress.ts` 在读写时转换新旧结构。SQLite 表、接口和导出的 JSON 继续使用原有的 `l2Section`、`l6Answers`、`torchKnown` 等字段，无须迁移。L2 补遗按需写入 `foundationsOpen`、`foundationsSection`、`foundationsAnswers` 和 `foundationsKnown`。L6 保留 `torchOpen`、`torchSection`、`torchAnswers` 和 `torchKnown`，L11 使用 `capstoneOpen`、`capstoneSection`、`capstoneAnswers` 和 `capstoneKnown`。旧记录中已有的同名 `chapters` 扩展字段在保存和导出时原样保留，应用只从扁平字段读取章节进度。保留旧版单题与已开始新版自测但清空作答两种状态的区别。更改已发布的章节标识或题目顺序前，应先处理历史记录对应关系。
 

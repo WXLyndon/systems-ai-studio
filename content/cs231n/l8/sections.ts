@@ -99,6 +99,7 @@ export const sections: ChapterSection[] = [
     tip:["When decoding one position after a prefix, how would you align the query’s absolute index with cached keys?","已有前缀时只解码一个位置，怎样把查询的绝对位置与缓存键对齐？"],
   },
   {
+    codeCells:true,
     label:["Check","代码核对"], heading:["Prove the prefix stays unchanged","验证前缀不受未来影响"],
     intro:["Use a three-token, two-feature example before working on captioning. Keep dropout off for comparisons.","用三个词元、两个特征的小例子准备图像描述练习。对照时关闭 dropout。"],
     blocks:[

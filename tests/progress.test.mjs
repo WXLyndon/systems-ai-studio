@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import registry from '../content/cs231n/registry.json' with {type:'json'}
 import {groups,lessons} from '../content/cs231n/lessons.ts'
 import {activeKey,mainKey,readStudy,writeStudy,updateProgress,workshopFor} from '../frontend/progress.ts'
+import {quizOptions} from '../frontend/quizOptions.ts'
 
 test('catalog order, lecture IDs and chapter sizes match the course materials',async()=>{
   const ids=groups.flatMap(g=>g.ids)
@@ -30,6 +31,27 @@ test('catalog order, lecture IDs and chapter sizes match the course materials',a
     ])
     assert.deepEqual([sections.length,questions.length,cards.length],Array(3).fill(spec.size))
     assert.ok(questions.every(q=>q.options.length===3))
+  }
+})
+
+test('quiz display breaks short answer cycles and preserves the original choice indices',async()=>{
+  for (const [key,{lesson,workshop}] of Object.entries(registry.chapters)) {
+    const bank=await import('../content/cs231n/l'+lesson+'/'+(workshop?'workshop':'practice')+'.ts')
+    const questions=workshop?bank.checks:bank.questions
+    const positions=questions.map(({options,correct},i)=>{
+      const original=[...options]
+      const {choices,lines}=quizOptions(key,i,options)
+      assert.deepEqual(options,original)
+      assert.deepEqual(quizOptions(key,i,original),{choices,lines})
+      assert.deepEqual(choices.map(c=>c.index).sort(),[0,1,2])
+      assert.deepEqual(choices.map(c=>c.label),['A','B','C'])
+      for (const {index,text} of choices) assert.equal(text,original[index])
+      assert.deepEqual(lines,choices.map(c=>c.label+'. '+c.text))
+      return choices.findIndex(c=>c.index===correct)
+    })
+    for (const period of [1,2,3]) {
+      assert.notDeepEqual(positions.slice(period),positions.slice(0,-period),key+' repeats every '+period)
+    }
   }
 })
 

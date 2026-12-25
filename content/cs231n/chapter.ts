@@ -2,6 +2,7 @@ import type { Pair } from './lessons'
 
 export interface ChapterSection {
   label: Pair
+  codeCells?: true
   heading: Pair
   intro: Pair
   blocks: { math?: string; text: Pair }[]

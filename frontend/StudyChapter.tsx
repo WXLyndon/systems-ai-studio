@@ -15,12 +15,20 @@ export type Experiment = {
   prompt:Pair
   Figure:ComponentType<{en:boolean}>
 }
-type Chapter = {
-  sections:ChapterSection[]
+
+export function chapterNotebook(sections:ChapterSection[],file:string,script:string,python:string) {
+  const marked=sections.filter(s=>s.codeCells)
+  if (marked.length!==1) throw new Error(file+' requires one code section')
+  const codeSection=sections.indexOf(marked[0])
+  const tasks=marked[0].blocks.map(block=>block.text)
+  const book=makeNotebook(file,script,python,i=>tasks[i]?.join('\n\n'))
+  if (book.cells.length!==tasks.length) throw new Error(file+' needs one task per code cell')
+  return {sections,codeSection,tasks,book}
+}
+
+type Chapter = ReturnType<typeof chapterNotebook> & {
   labs:Experiment[]
-  book:ReturnType<typeof makeNotebook>
   assignment:Pair
-  tasks:Pair[]
   link:[string,string]
   next:Pair
 }
@@ -71,7 +79,8 @@ function Labs({labs,language}:{labs:Experiment[];language:LessonView['language']
 }
 
 function Assignment({chapter,language}:{chapter:Chapter;language:LessonView['language']}) {
-  const {assignment,tasks,book,link,next}=chapter
+  const {assignment,tasks,book,link,next,sections,codeSection}=chapter
+  const label=compact(sections[codeSection].label,language)
   const en=language==='en'
   useStudyItem('assignment',0,assignment,[...tasks.flat(),...next])
   return <>
@@ -87,21 +96,20 @@ function Assignment({chapter,language}:{chapter:Chapter;language:LessonView['lan
       <h3>{book.cells[i].title}</h3><Parallel text={text} language={language}/>
     </section>)}
     <Parallel text={next} language={language}/>
-    <p className="guide">{en?'See the final concept section for all three code cells. Mark this task complete after checking your results.':'最后一个概念小节提供三格完整代码。核对结果后，手动标记本次练习完成。'}</p>
+    <p className="guide">{en?`See Concepts, section ${codeSection+1} (${label}) for the code. Mark this task complete after checking your results.`:`「核心概念」第 ${codeSection+1} 节「${label}」提供完整代码。核对结果后，手动标记本次练习完成。`}</p>
   </>
 }
 
 export function StudyChapter({chapter,...props}:LessonView & {chapter:Chapter}) {
   const {tab,language}=props
-  const {sections,labs,book}=chapter
+  const {sections,labs,book,codeSection}=chapter
   const en=language==='en'
-  const last=sections.length-1
   return <div className={'l4 study-chapter'+(sections.length===10?' ten-sections':'')}>
     {tab==='concepts' && <Guide {...props} sections={sections} illustration={i=>{
       const lab=labs.find(l=>l.section===i+1)
       return lab && <ExperimentBoard lab={lab} language={language}/>
-    }} afterBlock={(i,j)=>i===last && <CodeCell book={book} id={j} en={en}/>}
-      extra={i=>i===last && <CodeDownloads book={book} en={en}/>}/>}
+    }} afterBlock={(i,j)=>i===codeSection && <CodeCell book={book} id={j} en={en}/>}
+      extra={i=>i===codeSection && <CodeDownloads book={book} en={en}/>}/>}
     {tab==='visualizer' && <Labs labs={labs} language={language}/>}
     {tab==='assignment' && <Assignment chapter={chapter} language={language}/>}
     {tab==='quiz' && <Test {...props}/>}

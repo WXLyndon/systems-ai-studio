@@ -78,12 +78,13 @@ export const sections: ChapterSection[] = [
     tip:["Where would an early wrong word enter the model during inference? Would it enter the same way in training?","推理早期选错的词会从哪里进入下一步？训练时也会这样进入吗？"],
   },
   {
+    codeCells:true,
     label:["Check","代码验证"], heading:["Audit a tiny caption decoder","核对微型解码器"],
     intro:["Use NumPy on CPU. Fix the data before checking a derivative. Each cell builds on the previous one.","使用 CPU 和 NumPy。在检查导数前固定数据，三格代码顺序运行。"],
     blocks:[
       {text:["Unroll three steps with shared weight 0.8. Track which values come from inputs and which come from the previous state. Expect h₃ ≈ 0.50392821.","用共享权重 0.8 展开三步。区分每一步的输入贡献和上一状态贡献。核对 h₃ ≈ 0.50392821。"]},
       {text:["Use the final state as the objective. Sum the three contributions to dw and compare with a central difference. Both should give 0.67815465. Dropping the earlier terms should break agreement.","以末状态作为目标，对 dw 的三项贡献求和，并用中心差分核对，两者应约为 0.67815465。漏掉较早的项应使结果对不上。"]},
-      {text:["A2 Q5 uses vanilla recurrence. Before training, check shifted tokens and verify that changing logits at PAD positions leaves the masked loss unchanged. For five valid targets here expect ln 4 ≈ 1.38629. Check the assignment’s own normalization.","A2 Q5 使用普通循环网络。训练前先核对错位输入与目标，再验证修改 PAD 位置的分数不改变掩码损失。这里有 5 个有效目标，损失应为 ln 4 ≈ 1.38629。另行核对作业要求的归一化方式。"]},
+      {text:["Count both EOS tokens and skip PAD. Uniform scores give ln 4 for any label. Give each next token a score of 4 and all others 0. Over the same five positions, expect 0.05349 for next-token labels and 3.25349 for current-token labels. Why do only four labels change? Perturbing scores at PAD must leave the loss unchanged.","两个 EOS 都计入，跳过 PAD。分数全为零时，任何标签的损失都是 ln 4。给下一个词打 4 分，其余打 0 分。在相同的 5 个位置上，用下一个词作标签时平均损失约为 0.05349，误用当前词时约为 3.25349。为什么只有 4 个标签改变？扰动 PAD 位置的分数，损失应保持不变。"]},
     ],
     tip:["Try the same token twice. Why must the two embedding gradients add into the same row?","让同一个词出现两次。为什么两次的嵌入梯度需要累加到同一行？"],
   },
