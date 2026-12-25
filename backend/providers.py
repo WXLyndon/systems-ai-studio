@@ -51,6 +51,23 @@ def identifier(value):
     return isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._:/+-]{0,127}", value)
 
 
+def quota_snapshot(rows):
+    # Validate each display window independently after adapter-level account
+    # and envelope checks. Never choose between two conflicting readings.
+    windows = {}
+    for row in rows:
+        if not isinstance(row, (tuple, list)) or len(row) != 3:
+            continue
+        period, remaining, reset = row
+        if (period not in ("5h", "weekly") or type(remaining) not in (int, float)
+                or not 0 <= remaining <= 100):
+            continue
+        if reset is not None and (type(reset) is not int or not 0 < reset < 253402300800):
+            continue
+        windows[period] = None if period in windows else dict(period=period, remaining=remaining, reset=reset)
+    return [windows[key] for key in sorted(windows) if windows[key] is not None]
+
+
 class Providers:
     """Per-service cache. Probing never holds the chat lock or loads a journal."""
 
@@ -148,17 +165,10 @@ class Providers:
             try:
                 if not adapter.quota or not self._available(key):
                     raise TutorError("missing")
-                windows = []
-                for period, remaining, reset in adapter.quota():
-                    if (period not in ("5h", "weekly") or type(remaining) not in (int, float)
-                            or not 0 <= remaining <= 100 or (reset is not None and
-                            (type(reset) is not int or not 0 < reset < 253402300800))
-                            or any(w["period"] == period for w in windows)):
-                        raise ValueError
-                    windows.append(dict(period=period, remaining=remaining, reset=reset))
+                windows = quota_snapshot(adapter.quota())
                 if not windows:
                     raise ValueError
-                result = dict(windows=sorted(windows, key=lambda w: w["period"]), checked=int(time.time()))
+                result = dict(windows=windows, checked=int(time.time()))
             except Exception:
                 result = {"windows": []}
             # A login or build change during CLI I/O must not revive a stale snapshot.

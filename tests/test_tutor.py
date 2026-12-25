@@ -419,6 +419,16 @@ class TutorTests(unittest.TestCase):
 
 
 class ProviderTests(unittest.TestCase):
+    def test_quota_keeps_only_unambiguous_individually_valid_windows(self):
+        weekly = ("weekly", 52, None)
+        expected = [dict(period="weekly", remaining=52, reset=None)]
+        for bad in (None, ("5h",), ("5h", False, None), ("5h", float("nan"), None),
+                    ("5h", 10, True), ("5h", 10, -1), ("5h", 10, 253402300800), ("other", 1, None)):
+            with self.subTest(bad=bad):
+                self.assertEqual(providers.quota_snapshot([bad, weekly]), expected)
+        self.assertEqual(providers.quota_snapshot([("5h", 1, None), weekly, ("5h", 2, None)]), expected)
+        self.assertEqual(providers.quota_snapshot([weekly, weekly]), [])
+
     def test_quota_invalidated_by_admission_errors_and_late_results(self):
         from unittest.mock import Mock
         probe = Mock(return_value=[])
@@ -643,16 +653,48 @@ send(method='turn/completed',params=dict(threadId='t',turn={'id':'a','status':'c
 """
         return patch.object(codex, "command", return_value=[sys.executable, "-c", fake, scenario])
 
-    def run_protocol(self, scenario, *, text="question", stop=None, timeout=3):
+    def run_protocol(self, scenario, *, instructions="test", text="question", stop=None, timeout=8):
         with self.mock_server(scenario):
-            return list(codex.answer("test", text, stop or threading.Event(),
-                                     timeout=.55 if scenario in ("timeout", "broken") else timeout))
+            events = codex.answer(instructions, text, stop or threading.Event(),
+                                  timeout=.55 if scenario in ("timeout", "broken") else timeout)
+            return [event for event in events if event is not None]
+
+    def test_slow_start_heartbeat_is_not_answer_text(self):
+        # The first two readings set the deadline and heartbeat origin. Simulate
+        # a busy machine without sleeping or changing the production deadline.
+        start = time.monotonic()
+        initial = iter([start, start])
+        with patch.object(codex, "time") as clock:
+            clock.monotonic.side_effect = lambda: next(initial, time.monotonic() + 3.2)
+            self.assertEqual(self.run_protocol("effort"), ["high"])
 
     def test_quota_never_starts_a_thread(self):
         with self.mock_server("quota"):
             self.assertEqual(codex.quota(), [("5h", 12, 123), ("weekly", 95, None)])
         with self.mock_server("login"), self.assertRaisesRegex(providers.TutorError, "login"):
             codex.quota()
+
+    def test_codex_quota_normalizes_only_unambiguous_boundary_values(self):
+        weekly = dict(windowDurationMins=10080, usedPercent=55)
+        def read(used, reset):
+            primary = dict(windowDurationMins=300, usedPercent=used, resetsAt=reset)
+            result = dict(rateLimits=dict(limitId="codex", primary=primary, secondary=weekly))
+            return providers.quota_snapshot(codex.quota_windows(result))
+
+        valid = dict(period="weekly", remaining=45, reset=None)
+        for used, reset, remaining, stamp in ((100.00001, 0, 0, None), (-0.00001, 0.0, 100, None),
+                                             (42.25, 1798123456.0, 57.75, 1798123456)):
+            with self.subTest(used=used, reset=reset):
+                windows = read(used, reset)
+                self.assertEqual(windows, [dict(period="5h", remaining=remaining, reset=stamp), valid])
+                if stamp is not None:
+                    self.assertIs(type(windows[0]["reset"]), int)
+        for bad in (None, True, "2", 100.0001, -0.0001, float("nan"), float("inf")):
+            self.assertEqual(read(bad, None), [valid])
+        for bad in (False, "0", 123.5, float("inf"), -3):
+            self.assertEqual(read(25, bad), [valid])
+        with self.assertRaisesRegex(codex.TutorError, "provider"):
+            list(codex.quota_windows(dict(rateLimits=dict(limitId="other", secondary=weekly))))
 
     def test_catalog_paginates_without_starting_a_thread(self):
         with self.mock_server("models"):
@@ -666,16 +708,16 @@ send(method='turn/completed',params=dict(threadId='t',turn={'id':'a','status':'c
     def test_selected_model_must_be_confirmed_before_sending_question(self):
         choice = providers.Choice("codex", "selected", "low")
         with self.mock_server("chosen"):
-            self.assertEqual(list(codex.stream("guide", "test", threading.Event(), choice)), [choice,"yes","!"])
+            events = codex.stream("guide", "test", threading.Event(), choice)
+            self.assertEqual([event for event in events if event is not None], [choice,"yes","!"])
         with self.mock_server("mismatch"), self.assertRaisesRegex(codex.TutorError, "selection"):
             list(codex.stream("guide", "test", threading.Event(), choice))
 
     def test_all_modes_send_high_reasoning_effort(self):
-        with self.mock_server("effort"):
-            for mode in tutor.MODES:
-                with self.subTest(mode=mode):
-                    args = tutor.prompt(question(mode=mode, level=1))
-                    self.assertEqual(list(codex.answer(*args, threading.Event(), timeout=3)), ["high"])
+        for mode in tutor.MODES:
+            with self.subTest(mode=mode):
+                guide, text = tutor.prompt(question(mode=mode, level=1))
+                self.assertEqual(self.run_protocol("effort", instructions=guide, text=text), ["high"])
 
     def test_default_deadline_is_240_seconds(self):
         with self.mock_server("ok"), patch.object(codex, "time") as clock:

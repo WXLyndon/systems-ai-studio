@@ -107,8 +107,9 @@ class AdapterTests(unittest.TestCase):
     def requests(self):
         return [json.loads(line) for line in self.trace.read_text().splitlines()]
 
-    def turn(self, timeout=4):
-        return acp.stream("tutor", "讲" * 36000, self.stop, CHOICE, timeout=timeout)
+    def turn(self, timeout=8):
+        events = acp.stream("tutor", "讲" * 36000, self.stop, CHOICE, timeout=timeout)
+        return (event for event in events if event is not None)
 
     def test_catalog_and_stream(self):
         models = acp.probe()
@@ -198,9 +199,19 @@ class GuardTests(unittest.TestCase):
                     dict(usage={"total_tokens":0.0}), dict(status="ERROR")):
             with self.assertRaises(providers.TutorError):
                 list(quota_windows({**data, **bad}))
-        groups[1]["buckets"][0]["remaining_fraction"] = -0.1
-        with self.assertRaises(providers.TutorError):
-            list(quota_windows(data))
+        primary = groups[1]["buckets"][0]
+        primary["reset_time"] = ""
+        self.assertEqual(list(quota_windows(data)), [("5h",25,None), ("weekly",100,None)])
+        # A malformed bucket must neither invent a reset nor hide its neighbour.
+        for bad in ("not-a-date", "2026-01-01T00:00:00", 0, False, []):
+            primary["reset_time"] = bad
+            self.assertEqual(list(quota_windows(data)), [("weekly",100,None)])
+        primary["reset_time"] = None
+        for bad in (-0.1, 1.1, True, float("nan"), "0.2"):
+            primary["remaining_fraction"] = bad
+            self.assertEqual(list(quota_windows(data)), [("weekly",100,None)])
+        groups[1]["buckets"][1]["remaining_fraction"] = False
+        self.assertEqual(list(quota_windows(data)), [])
 
     def test_usage_process_is_disposable_bounded_and_has_no_learning_input(self):
         # Substitute the executable only. Exercise the production usage command,

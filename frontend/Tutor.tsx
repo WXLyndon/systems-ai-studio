@@ -83,13 +83,17 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
     setError(reason)
   },[])
   const updateProvider = useCallback((row:Provider)=>{
+    const saved=drafts.choice()
+    if (saved?.model && saved.provider===row.id) drafts.recordCheck(instance,saved,validChoice(row,saved))
     setHistory(h=>{
       if (!h) return h
       const providers=h.providers.map(p=>p.id===row.id?row:p)
       return {...h,providers,available:providers.some(p=>p.available)}
     })
-  },[])
-  const [mode,setMode] = useState<Mode>('explain')
+  },[drafts,instance])
+  const [manualMode,setManualMode] = useState<Mode>('explain')
+  const [promptMode,setPromptMode] = useState<Mode>()
+  const mode=promptMode??manualMode
   const [level,setLevel] = useState(1)
   const [reply,setReply] = useState(drafts.reply || (en?'en':'zh'))
   const replyLanguage = mode==='interview'?'en':reply
@@ -99,7 +103,7 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
   const [partial,setPartial] = useState('')
   const [historySize,setHistorySize] = useState<HistorySize>(6)
   const [panel,setPanel] = useState<'preview'|'quick'|null>(null)
-  const [undo,setUndo]=useState<{question:string;mode:Mode;level:number;needs?:Prompt['needs']}>()
+  const [undo,setUndo]=useState<{question:string;promptMode?:Mode;level:number;needs?:Prompt['needs']}>()
   const preview=panel==='preview'
   const quick=panel==='quick'
   const feed = useRef<HTMLDivElement>(null)
@@ -147,14 +151,16 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
   const over = excess>0 || questionSize>limits.question
   const historyCount=included.history ? sources.historyIds.length : 0
   const expired = error==='instance' || error==='restart'
-  const restoring=!!choice?.model && drafts.restored && provider?.available && !provider.models
+  const checked=choice?.model && provider?.available && !provider.models
+    ? drafts.checkedChoice(instance,choice) : validChoice(provider,choice)
+  const restoring=checked===undefined && !expired
   useEffect(()=>{
     if (!restoring || !choice || picker) return
     const controller=new AbortController()
     const query=new URLSearchParams({provider:choice.provider})
     fetch('/api/tutor/providers?'+query,{headers,signal:controller.signal}).then(check).then(r=>r.json()).then(rows=>{
       const row=rows.find((p:Provider)=>p.id===choice.provider)
-      if (!Array.isArray(row?.models)) throw new Error('restart')
+      if (!Array.isArray(row?.models) || typeof row.available!=='boolean') throw new Error('restart')
       if (!controller.signal.aborted) updateProvider(row)
     }).catch(e=>{
       if (controller.signal.aborted) return
@@ -169,7 +175,7 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
     return ()=>clearInterval(timer)
   },[pending])
   const alternative=providers.find(p=>p.available && p.id!==choice?.provider)
-  const needsChoice = !choice || !provider?.available || ((choice.model===null || provider.models!==undefined) && !validChoice(provider,choice))
+  const needsChoice = checked===false
   const issue = error || (history && needsChoice ? (history.available?'selection':'missing') : '')
   const canSend = history && !restoring && !needsChoice && !expired && !['selection','missing'].includes(issue)
     && !pending && !over && draft.trim() && (!enabled.code || code.trim())
@@ -189,18 +195,18 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
   function insertPrompt(question:string,next?:Mode,needs?:Prompt['needs']) {
     const append=!draft.trimEnd().endsWith(question)
     if (append || (next && (next!==mode || (next==='hint' && level!==1)))) {
-      setUndo({question:draft,mode,level,needs})
+      setUndo({question:draft,promptMode,level,needs})
     }
     if (append) edit({question:draft ? draft+'\n'+question : question})
-    if (next) setMode(next)
+    if (next) setPromptMode(next)
     if (next==='hint') setLevel(1)
     setPanel(null)
     input.current?.focus()
   }
 
   useLayoutEffect(()=>{
-    if (history) drafts.rememberSettings(id,history.session,{enabled,historySize,mode,level,reply})
-  },[drafts,id,history,enabled,historySize,mode,level,reply])
+    if (history) drafts.rememberSettings(id,history.session,{enabled,historySize,mode:manualMode,promptMode,level,reply})
+  },[drafts,id,history,enabled,historySize,manualMode,promptMode,level,reply])
 
   // Consent belongs to one question and one source, even inside a single lecture.
   useLayoutEffect(()=>{
@@ -223,7 +229,8 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
           const saved=drafts.settingsFor(id,session)
           setEnabled({...defaults,...saved?.enabled})
           setHistorySize(saved?.historySize??6)
-          setMode(saved?.mode??(Object.hasOwn(modes,drafts.mode)?drafts.mode as Mode:'explain'))
+          setPromptMode(saved?.promptMode)
+          setManualMode(saved?.mode??(Object.hasOwn(modes,drafts.mode)?drafts.mode as Mode:'explain'))
           setReply(saved?.reply??(drafts.reply || (en?'en':'zh')))
           setLevel(saved?.level??1)
           setShareHistory(false)
@@ -297,8 +304,10 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
       setShareHistory(false)
       clear()
     }
-    drafts.rememberChoice(next)
-    setStorageError(!drafts.persist(remember,mode,reply))
+    drafts.rememberChoice(next,instance)
+    // Only initial opt-in captures the conversation's explicit settings.
+    const saved=drafts.remember ? drafts.persist(remember) : drafts.persist(remember,manualMode,reply)
+    setStorageError(!saved)
     setChoice(next)
     setPicker(false)
     if (['selection','missing','login','subscription','blocked','limit','proxy','upgrade','timeout','provider','network'].includes(error)) setError('')
@@ -369,6 +378,7 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
     } catch (e) {
       if (active.current!==job || job.controller.signal.aborted) return
       const reason = e instanceof Error && Object.hasOwn(errors,e.message) ? e.message : 'network'
+      if (reason==='selection') drafts.recordCheck(instance,choice,false)
       if (reason!=='cancelled') drafts.rememberError(id,session,reason)
       setError(reason)
     } finally {
@@ -412,15 +422,16 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
       <div className="tutor-row">
         <select aria-label={modeTitle} disabled={pending || !history} value={mode} onChange={e=>{
           setUndo(undefined)
-          setMode(e.target.value as Mode)
-          if (drafts.remember) setStorageError(!drafts.persist(true,e.target.value,reply))
+          setPromptMode(undefined)
+          setManualMode(e.target.value as Mode)
+          if (drafts.remember) setStorageError(!drafts.persist(true,e.target.value))
         }}>
           {Object.entries(modes).map(([key,m])=><option key={key} value={key}>{en?m[0]:m[1]+' · '+m[0]}</option>)}
         </select>
         <select aria-label={languageTitle} disabled={pending || !history || mode==='interview'} value={replyLanguage}
           onChange={e=>{
             setReply(e.target.value)
-            if (drafts.remember) setStorageError(!drafts.persist(true,mode,e.target.value))
+            if (drafts.remember) setStorageError(!drafts.persist(true,drafts.mode,e.target.value))
           }}>
           <option value="zh">中文</option><option value="both">{t('中英对照','Bilingual')}</option><option value="en">English</option>
         </select>
@@ -544,7 +555,7 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
       {undo && !expired && <div className="prompt-actions">
         <button onClick={()=>{
           edit({question:undo.question})
-          setMode(undo.mode)
+          setPromptMode(undo.promptMode)
           setLevel(undo.level)
           setUndo(undefined)
           input.current?.focus()

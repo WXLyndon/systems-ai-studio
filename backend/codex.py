@@ -268,16 +268,30 @@ def stream(instructions, text, stop, choice):
     return answer(instructions, text, stop, choice=choice)
 
 
+# Absolute percentage points. Only absorb roundoff at the two endpoints.
+PERCENT_TOLERANCE = 0.00001
+
+
 def quota_windows(result):
     limits = (result.get("rateLimitsByLimitId") or {}).get("codex") or result["rateLimits"]
     if limits.get("limitId") != "codex":
         raise TutorError("provider")
     for key in ("primary", "secondary"):
         row = limits.get(key)
-        if row:
-            period = {300: "5h", 10080: "weekly"}.get(row["windowDurationMins"])
-            if period and type(row["usedPercent"]) in (int, float):
-                yield period, 100 - row["usedPercent"], row.get("resetsAt")
+        if not isinstance(row, dict):
+            continue
+        minutes = row.get("windowDurationMins")
+        used = row.get("usedPercent")
+        if (minutes not in (300, 10080) or type(used) not in (int, float)
+                or not -PERCENT_TOLERANCE <= used <= 100 + PERCENT_TOLERANCE):
+            continue
+        reset = row.get("resetsAt")
+        if type(reset) is float and reset.is_integer():
+            reset = int(reset)
+        if type(reset) is int and reset == 0:
+            reset = None
+        period = "5h" if minutes == 300 else "weekly"
+        yield period, 100 - min(100, max(0, used)), reset
 
 
 def quota():

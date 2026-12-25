@@ -282,17 +282,23 @@ def quota_windows(data):
         raise TutorError("provider")
     group, = [g for g in command["data"]["groups"] if g["name"] == "Gemini Models"]
     for bucket in group["buckets"]:
-        if bucket["window"] not in ("5h", "weekly"):
+        if not isinstance(bucket, dict) or bucket.get("window") not in ("5h", "weekly"):
             continue
-        fraction = bucket["remaining_fraction"]
+        fraction = bucket.get("remaining_fraction")
         if type(fraction) not in (int, float) or not 0 <= fraction <= 1:
-            raise TutorError("provider")
-        reset = bucket.get("reset_time")
-        if reset is not None:
-            date = datetime.datetime.fromisoformat(reset.replace("Z", "+00:00"))
-            if date.tzinfo is None:
-                raise TutorError("provider")
-            reset = int(date.timestamp())
+            continue
+        raw = bucket.get("reset_time")
+        reset = None
+        if raw not in (None, ""):
+            if not isinstance(raw, str):
+                continue
+            try:
+                date = datetime.datetime.fromisoformat(raw.replace("Z", "+00:00"))
+                if date.tzinfo is None:
+                    continue
+                reset = int(date.timestamp())
+            except (ValueError, OverflowError, OSError):
+                continue
         yield bucket["window"], fraction * 100, reset
 
 

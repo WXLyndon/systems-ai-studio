@@ -186,6 +186,24 @@ test('only this page remembers applied choices and a removed effort cannot be re
   assert.ok(validChoice({id:'two',available:true,models:[{id:'small',efforts:[]}]},fixed))
 })
 
+test('only this instance and its active choice can reuse a completed model check',()=>{
+  const d=new TutorDrafts()
+  const high={provider:'demo',model:'tiny',effort:'high'}
+  const low={...high,effort:'low'}
+  d.rememberChoice(high)
+  assert.equal(d.checkedChoice('one',high),undefined)
+  d.recordCheck('one',high,true)
+  assert.equal(d.checkedChoice('one',high),true)
+  assert.equal(d.checkedChoice('two',high),undefined)
+  assert.equal(d.checkedChoice('one',low),undefined)
+  d.recordCheck('one',high,false)
+  assert.equal(d.checkedChoice('one',high),false)
+  d.rememberChoice(low,'one')
+  d.recordCheck('one',high,true)
+  assert.equal(d.checkedChoice('one',high),undefined)
+  assert.equal(d.checkedChoice('one',low),true)
+})
+
 test('legacy tutor routes require a restart even for non-JSON error pages',async()=>{
   for (const status of [404,501]) {
     await assert.rejects(check(new Response('unknown route',{status})),/restart/)
@@ -211,6 +229,12 @@ test('only opt-in model preferences survive, isolated by environment',t=>{
   assert.equal(saved.choice().provider,'two')
   assert.equal(saved.choice('one').effort,'high')
   assert.equal(saved.reply,'both')
+  saved.recordCheck('instance',saved.choice(),true)
+  assert.ok(saved.persist(true))
+  const reopened=new TutorDrafts('dev')
+  assert.equal(reopened.checkedChoice('instance',reopened.choice()),undefined)
+  assert.equal(reopened.mode,'derive')
+  assert.equal(reopened.reply,'both')
   saved.persist(false,'derive','both')
   assert.equal(store.size,0)
 
@@ -300,10 +324,10 @@ test('quick prompts follow the public activity and reuse localized teaching mode
 test('chat controls are page-local, scoped and never remember one-turn grants',()=>{
   const d=new TutorDrafts()
   const enabled={...conceptOnly,notes:true,code:true,quiz:true}
-  d.rememberSettings(2,'a',{enabled,mode:'hint',level:3,historySize:1,reply:'both',shareHistory:true})
+  d.rememberSettings(2,'a',{enabled,mode:'hint',promptMode:'derive',level:3,historySize:1,reply:'both',shareHistory:true})
   enabled.history=true
   assert.deepEqual(d.settingsFor(2,'a'),{enabled:{lecture:false,concept:true,selection:false,history:false},
-    mode:'hint',level:3,historySize:1,reply:'both'})
+    mode:'hint',promptMode:'derive',level:3,historySize:1,reply:'both'})
   assert.equal(d.settingsFor(2,'b'),undefined)
   assert.equal(d.settingsFor(3,'a'),undefined)
   assert.equal(new TutorDrafts().settingsFor(2,'a'),undefined)

@@ -880,3 +880,147 @@ export async function checkTutorInvalidPreferences(page,url) {
   assert.ok(await button('发送').isEnabled())
   assert.deepEqual(asks,[])
 }
+
+export async function checkTutorModelRecovery(page,url) {
+  const probes=[],unexpected=[]
+  const session='a'.repeat(32)
+  const model={id:'saved',name:'Saved',efforts:['low','high'],defaultEffort:'high'}
+  let available=true
+  await page.route('**/api/**',route=>{
+    const u=new URL(route.request().url())
+    if (u.pathname==='/api/journal') return route.fulfill({headers:{'X-Studio-Instance':'isolated'},json:{revision:0,state:null}})
+    if (u.pathname==='/api/tutor') {
+      const current=u.searchParams.get('session')||session
+      return route.fulfill({json:{...emptyChat,providers:[codex,other],session:current,
+        sessions:[{session,title:'Saved chat',count:1}],turns:current===session?
+          [{provider:'other',request:'b'.repeat(32),question:'Earlier',answer:'Reply',mode:'explain'}]:[]}})
+    }
+    if (u.pathname==='/api/tutor/providers') {
+      const id=u.searchParams.get('provider')
+      probes.push([id,u.searchParams.get('refresh')])
+      const row=id==='other'?other:codex
+      return route.fulfill({json:[{...row,models:available?[model]:[]}]})
+    }
+    unexpected.push(u.pathname)
+    return route.abort()
+  })
+  const button=name=>page.getByRole('button',{name,exact:true})
+  const click=name=>button(name).click()
+  const ready=async()=>{
+    await page.getByLabel('向助教提问').fill('synthetic')
+    await page.locator('.tutor-editor button:enabled').waitFor()
+    assert.match(await button('选择助教模型').innerText(),/Example AI · saved · Low/)
+  }
+  await page.setViewportSize({width:1440,height:900})
+  await page.goto(url)
+  await page.evaluate(()=>localStorage.setItem('studio.tutor.v1.study',JSON.stringify({
+    active:'other',choices:[{provider:'other',model:'saved',effort:'low'}],mode:'explain',reply:'zh'})))
+  await page.reload()
+  await click('AI 助教')
+  await ready()
+  await click('收起助教')
+  await click('AI 助教')
+  await ready()
+  await click('新建对话')
+  await ready()
+  await page.getByRole('combobox',{name:'本讲对话'}).selectOption(session)
+  await ready()
+  for (const n of [0,1]) {
+    await page.locator('.catalog .outline-item').nth(n).click()
+    await ready()
+  }
+  assert.deepEqual(probes,[['other',null]])
+
+  // The picker can invalidate a previously good choice even if closed without Apply.
+  await click('选择助教模型')
+  await page.locator('dialog .primary:enabled').waitFor()
+  available=false
+  await click('刷新模型列表')
+  await page.getByRole('dialog').getByText(/无法读取模型列表/).first().waitFor()
+  await page.locator('dialog select option[value=other]:disabled').waitFor({state:'attached'})
+  await page.keyboard.press('Escape')
+  await page.getByRole('alert').getByText('选择模型').waitFor()
+  assert.ok(await button('发送').isDisabled())
+  assert.ok(probes.some(([id,force])=>id==='other' && force==='1'))
+  const count=probes.length
+  await click('收起助教')
+  await click('AI 助教')
+  await page.getByRole('alert').getByText('选择模型').waitFor()
+  assert.ok(await button('发送').isDisabled())
+  assert.equal(probes.length,count)
+  available=true
+  await click('选择助教模型')
+  await click('应用')
+  await ready()
+  const beforeReload=probes.length
+  await page.reload()
+  await click('AI 助教')
+  await ready()
+  assert.deepEqual(probes.slice(beforeReload),[['other',null]])
+  assert.deepEqual(unexpected,[])
+}
+
+export async function checkTutorModePreferences(page,url) {
+  const asks=[]
+  await page.route('**/api/**',route=>{
+    const req=route.request(),u=new URL(req.url())
+    if (u.pathname==='/api/journal') return route.fulfill({headers:{'X-Studio-Instance':'test'},json:{revision:0,state:null}})
+    if (u.pathname==='/api/tutor') return route.fulfill({json:{...emptyChat,session:u.searchParams.get('session')||null}})
+    if (u.pathname==='/api/tutor/providers') return route.fulfill({json:[{...codex,
+      models:[{id:'demo',name:'Demo',efforts:['high'],defaultEffort:'high'}]}]})
+    if (u.pathname==='/api/tutor/ask') {
+      asks.push(req.postDataJSON())
+      return route.fulfill({body:[{type:'start'},{type:'delta',text:'saved'},{type:'done'}].map(x=>JSON.stringify(x)+'\n').join('')})
+    }
+    return route.abort()
+  })
+  const click=name=>page.getByRole('button',{name,exact:true}).click()
+  const select=name=>page.getByRole('combobox',{name,exact:true})
+  const mode=select('教学模式')
+  const derive=async()=>{
+    await click('快捷提问')
+    await page.locator('.quick-prompts button').filter({hasText:'逐步推导'}).click()
+    assert.equal(await mode.inputValue(),'derive')
+  }
+  const saved=()=>page.evaluate(()=>{
+    const {mode,reply}=JSON.parse(localStorage.getItem('studio.tutor.v1.study'))
+    return [mode,reply]
+  })
+  await page.goto(url)
+  await click('AI 助教')
+  await mode.selectOption('hint')
+  await derive()
+  await click('选择助教模型')
+  await page.getByLabel(/在此浏览器记住/).check()
+  await click('应用')
+  assert.deepEqual(await saved(),['hint','zh'])
+  await select('回答语言').selectOption('both')
+  assert.deepEqual(await saved(),['hint','both'])
+  await click('撤销插入')
+  assert.equal(await mode.inputValue(),'hint')
+  await derive()
+  await click('收起助教')
+  await click('AI 助教')
+  await page.locator('.tutor-editor button:enabled').waitFor()
+  assert.equal(await mode.inputValue(),'derive')
+  await click('选择助教模型')
+  await select('模型').selectOption('demo')
+  await click('应用')
+  assert.deepEqual(await saved(),['hint','both'])
+  await click('发送')
+  await page.getByText('saved',{exact:true}).waitFor()
+  assert.equal(asks[0].mode,'derive')
+  await click('新建对话')
+  await page.locator('.tutor-editor textarea:not([readonly])').waitFor()
+  assert.equal(await mode.inputValue(),'hint')
+  await mode.selectOption('quiz')
+  await derive()
+  await select('回答语言').selectOption('en')
+  assert.deepEqual(await saved(),['quiz','en'])
+  await page.reload()
+  await click('AI 助教')
+  await page.locator('.tutor-editor textarea:not([readonly])').waitFor()
+  assert.equal(await mode.inputValue(),'quiz')
+  assert.equal(await select('回答语言').inputValue(),'en')
+  assert.equal(asks.length,1)
+}
