@@ -234,6 +234,7 @@ class Tutor:
             else:
                 emit("done")
         except TutorError as exc:
+            self.providers.invalidate(job.choice.provider, str(exc))
             emit("error", "cancelled" if stop.is_set() else str(exc))
         except sqlite3.Error:
             emit("error", "storage")

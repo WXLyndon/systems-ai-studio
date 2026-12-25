@@ -147,6 +147,38 @@ class AdapterTests(unittest.TestCase):
                 list(self.turn())
         self.assertNotIn("session/prompt", [r["method"] for r in self.requests()])
 
+    def test_turn_rejecting_tier_revokes_only_its_catalog_and_quota(self):
+        quota = Mock(return_value=[("5h", 91, None)])
+        registry = {"codex": providers.Provider("Codex", lambda: True, list, Mock(), quota=quota),
+                    "antigravity": providers.Provider("Antigravity", lambda: True, acp.probe, acp.stream,
+                                                       status=lambda: {"version": guard.VERSION}, quota=quota)}
+        service = tutor.Tutor(self.root / "chat.sqlite", registry)
+        cache = service.providers
+        self.assertTrue(cache.catalog()[1]["models"])
+        for key in registry:
+            self.assertTrue(cache.quota(key)["windows"])
+        data = dict(lesson=2, session="a"*32, request="b"*32, previous=None, question="synthetic",
+                    context="", mode="derive", language="zh", **vars(CHOICE))
+        self.case = "wrong_tier"
+        events = []
+        service.stream(data, service.begin(data), lambda *event: events.append(event))
+        self.assertEqual(events[-1], ("error", "subscription"))
+        self.case = "success"
+        row = cache.catalog(provider="antigravity")[0]
+        self.assertEqual(row["error"], "subscription")
+        self.assertEqual(row["models"], [])
+        self.assertNotIn("status", row)
+        self.assertEqual(cache.quota("antigravity", refresh=True)["windows"], [])
+        self.assertTrue(cache.quota("codex")["windows"])
+        self.assertEqual(quota.call_count, 2)
+        with self.assertRaisesRegex(providers.TutorError, "selection"):
+            service.begin(data)
+        self.assertNotIn("session/prompt", [r["method"] for r in self.requests()])
+        self.assertTrue(cache.catalog(refresh=True, provider="antigravity")[0]["models"])
+        self.assertEqual(cache.selection(data), CHOICE)
+        self.assertTrue(cache.quota("antigravity")["windows"])
+        self.assertEqual(quota.call_count, 3)
+
     def test_interrupted_turns_are_never_saved_or_retried(self):
         registry = {"codex": providers.Provider("Codex", lambda: True, list, Mock()),
                     "antigravity": providers.Provider("Antigravity", lambda: True, acp.probe, acp.stream)}
@@ -163,6 +195,10 @@ class AdapterTests(unittest.TestCase):
                 self.assertEqual(events[-1], ("error", reason))
                 self.assertEqual(service.history(2, "")["turns"], [])
                 self.assertIsNone(service.active)
+                if reason == "blocked":
+                    self.assertEqual(service.providers.catalog(provider="antigravity")[0]["models"], [])
+                    self.case = "success"
+                    service.providers.catalog(refresh=True, provider="antigravity")
         self.assertEqual(sum(r["method"]=="session/prompt" for r in self.requests()), 9)
         registry["codex"].stream.assert_not_called()
 

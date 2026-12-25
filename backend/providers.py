@@ -25,6 +25,31 @@ class RefreshBusy(TutorError):
         self.status = status
 
 
+def provider_failure(error):
+    """Classify known protocol fields, never arbitrary numbers in request IDs."""
+    if isinstance(error, dict):
+        codes = [error.get(k) for k in ("httpStatusCode", "statusCode", "status", "code")]
+        info = error.get("codexErrorInfo")
+        if isinstance(info, dict):
+            codes.extend(v.get("httpStatusCode") for v in info.values() if isinstance(v, dict))
+        for code in codes:
+            if code in (401, "401", 429, "429"):
+                return TutorError("login" if code in (401, "401") else "limit")
+        fields = (error.get("message"), error.get("code"), error.get("status"), error.get("type"), info)
+        message = " ".join(v for v in fields if isinstance(v, str))
+    else:
+        message = str(error) if isinstance(error, (int, str)) else ""
+    status = re.search(r"(?:^\s*|\b(?:http(?:/\d(?:\.\d)?)?|status(?: code)?)(?:\s+|\s*[:=]\s*))"
+                       r"(401|429)(?=$|[\s:,])", message, re.I)
+    if status:
+        return TutorError("login" if status[1] == "401" else "limit")
+    if re.search(r"\b(?:usage[ _]?limit|rate[ _]?limit|resource_exhausted|quota)", message, re.I):
+        return TutorError("limit")
+    if re.search(r"\b(?:unauthorized|authentication)", message, re.I):
+        return TutorError("login")
+    return TutorError("provider")
+
+
 @dataclass(frozen=True)
 class Choice:
     provider: str
@@ -71,6 +96,8 @@ def quota_snapshot(rows):
 class Providers:
     """Per-service cache. Probing never holds the chat lock or loads a journal."""
 
+    admission_errors = {"missing", "login", "subscription", "upgrade", "blocked"}
+
     def __init__(self, adapters):
         self.adapters = adapters
         self.cache = {}
@@ -115,11 +142,13 @@ class Providers:
             gate = self.probe_locks.setdefault(key, threading.Lock())
         with gate:
             with self.lock:
-                stamp, previous = self.cache.get(key, (0, None))
-            if (previous is not None and (not refresh or stamp >= requested)
-                    and requested - stamp < (15 if previous.get("error") else 300)):
-                return previous
+                original = self.cache.get(key)
+                stamp, previous = original or (0, None)
+                if (previous is not None and (not refresh or stamp >= requested)
+                        and requested - stamp < (15 if previous.get("error") else 300)):
+                    return previous
             row = {**self.info(key), "models": []}
+            busy = False
             try:
                 if not row["available"]:
                     raise TutorError("missing")
@@ -132,19 +161,32 @@ class Providers:
                 if (isinstance(exc, RefreshBusy) and previous and previous.get("models")
                         and not previous.get("error") and previous.get("status") == exc.status):
                     # A transient warning, not a new probe result or a TTL renewal.
-                    return {**previous, "error": "busy"}
+                    busy = True
                 row["error"] = str(exc)
             except Exception:
                 row["error"] = "provider"
             with self.lock:
+                # A turn can revoke admission while this probe is in flight.
+                if self.cache.get(key) is not original:
+                    return self.cache[key][1]
+                if busy:
+                    return {**previous, "error": "busy"}
                 self.cache[key] = (time.monotonic(), row)
                 if self._quota_blocked(key):
                     self.quotas.pop(key, None)
             return row
 
+    def invalidate(self, key, reason):
+        if reason not in self.admission_errors:
+            return
+        row = {**self.info(key), "models": [], "error": reason}
+        with self.lock:
+            self.cache[key] = (time.monotonic(), row)
+            self.quotas.pop(key, None)
+
     def _quota_blocked(self, key):
         _, row = self.cache.get(key, (0, {}))
-        return row.get("error") in {"missing", "login", "subscription", "upgrade", "blocked"}
+        return row.get("error") in self.admission_errors
 
     def quota(self, key, refresh=False):
         if key not in self.adapters:
@@ -185,6 +227,7 @@ class Providers:
         if not identifier(choice.provider) or choice.provider not in self.adapters:
             raise ValueError
         if not self._available(choice.provider):
+            self.invalidate(choice.provider, "missing")
             raise TutorError("missing")
         if choice == DEFAULT:
             return choice

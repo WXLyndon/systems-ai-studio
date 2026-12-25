@@ -10,9 +10,9 @@ import time
 from contextlib import suppress
 
 if __package__:
-    from .providers import Choice, DEFAULT, Provider, TutorError, identifier
+    from .providers import Choice, DEFAULT, Provider, TutorError, identifier, provider_failure as failure
 else:
-    from providers import Choice, DEFAULT, Provider, TutorError, identifier
+    from providers import Choice, DEFAULT, Provider, TutorError, identifier, provider_failure as failure
 
 
 def executable():
@@ -29,16 +29,6 @@ def command():
                  "hooks", "memories", "multi_agent"):
         args.extend(["--disable", flag])
     return args
-
-
-def failure(error):
-    # Provider errors may contain input, account details and local paths.
-    info = str(error).lower()
-    if any(x in info for x in ("usage_limit", "usagelimit", "usage limit", "rate limit", "429")):
-        return TutorError("limit")
-    if any(x in info for x in ("unauthorized", "authentication", "401")):
-        return TutorError("login")
-    return TutorError("provider")
 
 
 def picker_model(item):

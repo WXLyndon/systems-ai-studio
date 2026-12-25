@@ -1,6 +1,37 @@
-import type { Choice, HistorySize, Mode, defaults } from './tutorChat'
+import type { Choice, HistorySize, Mode, Turn, defaults } from './tutorChat'
 
-export type Draft = {question:string; code:string}
+export type Draft = {
+  question:string; code:string; needs?:'code'|'concept'
+  submitted?:{request:string; sentCode:boolean}
+}
+
+type PreferenceChange = {mode?:string; reply?:string} | {
+  choice:Choice; consent?:boolean; initialMode:string; initialReply:string
+}
+
+// Undefined indicates a damaged destination. Null means no saved preferences.
+function preferences(key:string) {
+  const raw=localStorage.getItem(key)
+  if (raw==null) return null
+  try {
+    const data=JSON.parse(raw)
+    if (!data || !Array.isArray(data.choices)) return
+    const id=(v:unknown)=>typeof v==='string' && /^[a-zA-Z0-9][a-zA-Z0-9._:/+-]{0,127}$/.test(v)
+    const seen=new Set<string>()
+    const choices=new Map<string,Choice>()
+    for (const row of data.choices) {
+      const {provider,model,effort}=row??{}
+      if (!id(provider)) continue
+      if (seen.has(provider)) {choices.delete(provider);continue}
+      seen.add(provider)
+      if ((model===null || id(model)) && (effort===null || id(effort))) choices.set(provider,{provider,model,effort})
+    }
+    if (!choices.has(data.active)) return
+    const mode=typeof data.mode==='string'?data.mode:'explain'
+    const reply=['zh','both','en'].includes(data.reply)?data.reply:''
+    return {choices,active:data.active as string,mode,reply}
+  } catch { return undefined }
+}
 
 type Settings = {
   enabled:Pick<typeof defaults,'lecture'|'concept'|'selection'|'history'>
@@ -18,53 +49,60 @@ export class TutorDrafts {
   private byLesson = new Map<number,Map<string,Draft>>()
   private unread = new Map<string,string>()
 
-  remember=false
   needsChoice=false
   mode='explain'
   reply=''
   readonly times=new Map<string,{first:number;total:number}>()
-  private key:string
+  readonly key:string
 
   constructor(environment?:string) {
     this.key='studio.tutor.v1.'+environment
     if (!environment) return
     try {
-      const raw=localStorage.getItem(this.key)
-      if (raw==null) return
-      // A corrupt saved destination must not silently redirect a question.
-      this.needsChoice=true
-      const data=JSON.parse(raw)
-      if (!data || !Array.isArray(data.choices)) return
-      const id=(v:unknown)=>typeof v==='string' && /^[a-zA-Z0-9][a-zA-Z0-9._:/+-]{0,127}$/.test(v)
-      const seen=new Set<string>()
-      const choices=new Map<string,Choice>()
-      for (const row of data.choices) {
-        const {provider,model,effort}=row??{}
-        if (!id(provider)) continue
-        if (seen.has(provider)) {choices.delete(provider);continue}
-        seen.add(provider)
-        if ((model===null || id(model)) && (effort===null || id(effort))) choices.set(provider,{provider,model,effort})
-      }
-      if (!choices.has(data.active)) return
-      this.choices=choices
-      this.needsChoice=false
-      this.active=data.active
-      this.remember=true
-      if (typeof data.mode==='string') this.mode=data.mode
-      if (['zh','both','en'].includes(data.reply)) this.reply=data.reply
-    } catch { this.choices.clear() }
+      const saved=preferences(this.key)
+      this.needsChoice=saved===undefined
+      if (!saved) return
+      this.choices=saved.choices
+      this.active=saved.active
+      this.mode=saved.mode
+      this.reply=saved.reply
+    } catch { this.needsChoice=true }
   }
 
-  persist(remember:boolean,mode=this.mode,reply=this.reply) {
-    this.mode=mode
-    this.reply=reply
-    this.remember=remember
-    try {
-      if (!remember) localStorage.removeItem(this.key)
-      else {
-        const choices=Array.from(this.choices.values(),({provider,model,effort})=>({provider,model,effort}))
-        localStorage.setItem(this.key,JSON.stringify({choices,active:this.active,mode,reply}))
+  remembering() {
+    try { return !!preferences(this.key) }
+    catch { return false }
+  }
+
+  async persist(change:PreferenceChange) {
+    // Re-read inside the origin-wide lock. Changing language or mode never
+    // grants consent or changes where another tab's next question will go.
+    const write=()=>{
+      if ('choice' in change && change.consent===false) {
+        localStorage.removeItem(this.key)
+        return
       }
+      const saved=preferences(this.key)
+      if (!saved && !('choice' in change && change.consent)) return
+      const choices=saved?.choices??new Map(this.choices)
+      let active=saved?.active, mode=saved?.mode, reply=saved?.reply
+      if ('choice' in change) {
+        active=change.choice.provider
+        choices.set(active,change.choice)
+        mode??=change.initialMode
+        reply??=change.initialReply
+      } else {
+        mode=change.mode??mode
+        reply=change.reply??reply
+      }
+      const rows=Array.from(choices.values(),({provider,model,effort})=>({provider,model,effort}))
+      localStorage.setItem(this.key,JSON.stringify({choices:rows,active,mode,reply}))
+      this.mode=mode??'explain'
+      this.reply=reply??''
+    }
+    try {
+      if (globalThis.navigator?.locks) await navigator.locks.request(this.key,write)
+      else write()
       return true
     } catch { return false }
   }
@@ -116,6 +154,24 @@ export class TutorDrafts {
   select(lesson:number,session:string):Draft {
     this.current.set(lesson,session)
     return this.byLesson.get(lesson)?.get(session) ?? {question:'',code:''}
+  }
+
+  // Only a completed read from the same service and chat can settle a lost
+  // final event. Identical question text in an earlier turn isn't evidence.
+  reconcile(lesson:number,session:string,turns:Turn[]) {
+    const draft=this.select(lesson,session)
+    if (!draft.submitted) return draft
+    const {submitted,...original}=draft
+    // A disconnected request may still be finishing. Keep its ID in the
+    // cache until another read finds it or the learner edits the draft.
+    if (!turns.some(turn=>turn.request===submitted.request)) {
+      this.rememberError(lesson,session,'unconfirmed')
+      return original
+    }
+    const next={question:'',code:submitted.sentCode?'':draft.code}
+    this.takeError(lesson,session)
+    this.save(lesson,session,next)
+    return next
   }
 
   save(lesson:number,session:string,draft:Draft) {

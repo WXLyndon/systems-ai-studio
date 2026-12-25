@@ -10,10 +10,10 @@ from contextlib import suppress
 
 if __package__:
     from . import agy_guard, agy_upgrade
-    from .providers import Provider, TutorError
+    from .providers import Provider, TutorError, provider_failure
 else:
     import agy_guard, agy_upgrade
-    from providers import Provider, TutorError
+    from providers import Provider, TutorError, provider_failure
 
 # Only the direct Gemini families verified with this subscription. Names and
 # eligible variants still have to be present in this session's ACP catalog.
@@ -67,14 +67,14 @@ def confirm(data, choice, *, require_effort=True):
 
 
 def failure(error):
-    info = str(error).lower()
-    if any(s in info for s in ("quota", "resource_exhausted", "rate limit", "429")):
-        return TutorError("limit")
-    if error.get("code") == -32000 or "authentication" in info or "401" in info:
+    reason = provider_failure(error)
+    if str(reason) != "provider" or not isinstance(error, dict):
+        return reason
+    if error.get("code") == -32000:
         return TutorError("login")
     if error.get("code") == -32602:
         return TutorError("selection")
-    return TutorError("provider")
+    return reason
 
 
 def encode(method, params, seq=None):

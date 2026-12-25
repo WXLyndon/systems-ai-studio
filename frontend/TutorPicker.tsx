@@ -7,7 +7,7 @@ import type { TutorDrafts } from './tutorDrafts'
 type Props = {
   en:boolean; headers:Record<string,string>; current:Choice|null
   providers:Provider[]; drafts:TutorDrafts
-  preferred?:string; apply:(value:Choice,remember:boolean)=>void; close:()=>void
+  preferred?:string; apply:(value:Choice,remember:boolean,changed:boolean)=>void; close:()=>void
   update:(provider:Provider)=>void; incompatible:(reason:'instance'|'restart')=>void
 }
 
@@ -16,7 +16,20 @@ export function TutorPicker({en,headers,current,providers,drafts,preferred,apply
   const dialog=useRef<HTMLDialogElement>(null)
   const [initial]=useState(providers)
   const [pending,setPending]=useState(()=>initial.map(p=>p.id))
-  const [remember,setRemember]=useState(drafts.remember)
+  const [stored,setStored]=useState(()=>drafts.remembering())
+  const [remember,setRemember]=useState(stored)
+  useEffect(()=>{
+    function sync(event:StorageEvent) {
+      if (event.key!==null && event.key!==drafts.key) return
+      const next=drafts.remembering()
+      if (next!==stored) {
+        setStored(next)
+        setRemember(next)
+      }
+    }
+    window.addEventListener('storage',sync)
+    return ()=>window.removeEventListener('storage',sync)
+  },[drafts,stored])
   // Selection belongs to the user, never to a late catalog response.
   const [selected,setSelected]=useState(preferred??current?.provider)
   const [manual,setManual]=useState(preferred?null:current)
@@ -144,7 +157,7 @@ export function TutorPicker({en,headers,current,providers,drafts,preferred,apply
         setRevision(n=>n+1)
       }} title={refresh}>
         <RefreshCw size={14}/>{refresh}</button>
-      <button className="primary" disabled={loading || !valid} onClick={()=>choice && apply(choice,remember)}>{t('应用','Apply')}</button>
+      <button className="primary" disabled={loading || !valid} onClick={()=>choice && apply(choice,remember,remember!==stored)}>{t('应用','Apply')}</button>
     </div>
   </dialog>
 }

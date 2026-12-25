@@ -419,6 +419,28 @@ class TutorTests(unittest.TestCase):
 
 
 class ProviderTests(unittest.TestCase):
+    def test_stream_rejection_wins_over_late_probe_and_quota(self):
+        started, reading, release = threading.Event(), threading.Event(), threading.Event()
+        def delay(signal, value):
+            signal.set()
+            release.wait(4)
+            return value
+        registry = providers.Providers({"demo": providers.Provider(
+            "Demo", lambda: True, lambda: delay(started, ["old"]), None,
+            quota=lambda: delay(reading, [("5h", 99, None)]))})
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            models = pool.submit(registry.catalog)
+            usage = pool.submit(registry.quota, "demo")
+            try:
+                self.assertTrue(started.wait(2) and reading.wait(2))
+                registry.invalidate("demo", "blocked")
+            finally:
+                release.set()
+            self.assertEqual(models.result(2)[0]["error"], "blocked")
+            self.assertEqual(usage.result(2)["windows"], [])
+        self.assertEqual(registry.catalog()[0]["models"], [])
+        self.assertEqual(registry.quota("demo")["windows"], [])
+
     def test_quota_keeps_only_unambiguous_individually_valid_windows(self):
         weekly = ("weekly", 52, None)
         expected = [dict(period="weekly", remaining=52, reset=None)]
@@ -546,6 +568,24 @@ class ProviderTests(unittest.TestCase):
 
 
 class AdapterTests(unittest.TestCase):
+    def test_status_codes_are_not_substrings_of_identifiers(self):
+        from backend import antigravity
+        for failure in (codex.failure, antigravity.failure):
+            for error, expected in (
+                    ({"code": 500, "message": "request d33b429f401"}, "provider"),
+                    ({"message": "request id-401-429-xyz", "trace": 429}, "provider"),
+                    ({"message": "unavailable", "code": 429}, "limit"),
+                    ({"message": "HTTP/2 401 Unauthorized"}, "login"),
+                    ({"message": "unexpected status 429: retry later"}, "limit"),
+                    ({"statusCode": "401"}, "login"), ({"status": "RESOURCE_EXHAUSTED"}, "limit"),
+                    ({"message": "rate limit exceeded"}, "limit"), ("401 secret detail", "login")):
+                with self.subTest(adapter=failure.__module__, expected=expected):
+                    self.assertEqual(str(failure(error)), expected)
+        self.assertEqual(str(codex.failure({"codexErrorInfo": "usageLimitExceeded"})), "limit")
+        self.assertEqual(str(codex.failure({"codexErrorInfo": {"httpConnectionFailed": {"httpStatusCode": 401}}})), "login")
+        self.assertEqual(str(antigravity.failure({"code": -32000})), "login")
+        self.assertEqual(str(antigravity.failure({"code": -32602})), "selection")
+
     def test_modes_and_levels(self):
         prompts = {tutor.prompt(question(mode=m, level=1))[0] for m in tutor.MODES}
         self.assertEqual(len(prompts), 7)

@@ -211,7 +211,7 @@ test('legacy tutor routes require a restart even for non-JSON error pages',async
   await assert.rejects(check(new Response('"instance"',{status:409})),/instance/)
 })
 
-test('only opt-in model preferences survive, isolated by environment',t=>{
+test('only opt-in model preferences survive, isolated by environment',async t=>{
   const store=new Map()
   const before=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
   Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
@@ -222,7 +222,8 @@ test('only opt-in model preferences survive, isolated by environment',t=>{
   d.rememberChoice({provider:'two',model:'tiny',effort:null})
   d.save(1,'temp',{question:'PRIVATE',code:'PRIVATE'})
   assert.equal(store.size,0)
-  assert.ok(d.persist(true,'derive','both'))
+  const change={choice:d.choice(),initialMode:'derive',initialReply:'both'}
+  assert.ok(await d.persist({...change,consent:true}))
   assert.ok(![...store.values()][0].includes('PRIVATE'))
   assert.equal(new TutorDrafts('study').choice(),undefined)
   const saved=new TutorDrafts('dev')
@@ -230,12 +231,14 @@ test('only opt-in model preferences survive, isolated by environment',t=>{
   assert.equal(saved.choice('one').effort,'high')
   assert.equal(saved.reply,'both')
   saved.recordCheck('instance',saved.choice(),true)
-  assert.ok(saved.persist(true))
+  assert.ok(await saved.persist(change))
   const reopened=new TutorDrafts('dev')
   assert.equal(reopened.checkedChoice('instance',reopened.choice()),undefined)
   assert.equal(reopened.mode,'derive')
   assert.equal(reopened.reply,'both')
-  saved.persist(false,'derive','both')
+  assert.ok(await saved.persist({...change,consent:false}))
+  await d.persist({mode:'quiz'})
+  await d.persist(change)
   assert.equal(store.size,0)
 
   const key='studio.tutor.v1.dev'
@@ -250,12 +253,30 @@ test('only opt-in model preferences survive, isolated by environment',t=>{
     JSON.stringify({active:'two',choices:[valid,valid]}),JSON.stringify({active:'other',choices:[valid]})]) {
     store.set(key,value)
     const broken=new TutorDrafts('dev')
+    await d.persist({reply:'en'})
+    assert.equal(store.get(key),value)
     assert.equal(broken.needsChoice,true)
     assert.equal(broken.choice(),undefined)
     assert.equal(broken.choice('two'),undefined)
     broken.rememberChoice(valid)
     assert.equal(broken.needsChoice,false)
   }
+})
+
+test('lost final events reconcile by chat and request, preserving unsent code and newer drafts',()=>{
+  const drafts=new TutorDrafts()
+  const sent={question:'same',code:'local',needs:'code',submitted:{request:'new',sentCode:false}}
+  drafts.save(1,'a',sent)
+  drafts.save(1,'b',sent)
+  drafts.save(2,'a',sent)
+  const turns=[{question:'same',request:'old'},{question:'same',request:'new'},{request:'later'}]
+  assert.deepEqual(drafts.reconcile(1,'a',turns),{question:'',code:'local'})
+  assert.equal(drafts.reconcile(1,'b',turns.slice(0,1)).question,'same')
+  assert.equal(drafts.takeError(1,'b'),'unconfirmed')
+  assert.deepEqual(drafts.reconcile(1,'b',turns),{question:'',code:'local'})
+  assert.equal(drafts.select(2,'a'),sent)
+  drafts.save(2,'a',{question:'new draft',code:'new code'})
+  assert.equal(drafts.reconcile(2,'a',turns).question,'new draft')
 })
 
 test('history limits count UTF-16 separators and never skip a too-large turn',()=>{

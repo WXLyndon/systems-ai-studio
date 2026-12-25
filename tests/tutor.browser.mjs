@@ -695,6 +695,12 @@ export async function checkTutorPrompts(page,url) {
   assert.equal(await mode.inputValue(),'debug')
   await editor.fill('manually revised')
   assert.equal(await button('撤销插入').count(),0)
+  await preview.click()
+  await page.getByLabel('当前概念',{exact:true}).uncheck()
+  await preview.click()
+  await page.getByText('未附加代码',{exact:false}).waitFor()
+  await editor.fill('')
+  assert.equal(await button('检查上下文').count(),0)
   assert.equal(asks.length,1)
   assert.deepEqual(unexpected,[])
 }
@@ -740,9 +746,20 @@ export async function checkTutorDraftRecovery(page,url) {
   await button('检查上下文').click()
   assert.ok(!await check('当前概念').isChecked())
   await button('撤销插入').click()
+  assert.equal(await page.getByText(/未附加当前概念/).count(),0)
   assert.equal(await editor.inputValue(),'original draft')
   assert.equal(await select('提示等级').inputValue(),'3')
+  await button('快捷提问').click()
+  await derive.click()
+  await editor.press('End')
+  await editor.press('Space')
+  assert.equal(await button('撤销插入').count(),0)
+  await button('收起助教').click()
+  await button('AI 助教').click()
+  await button('检查上下文').click()
+  assert.ok(!await check('当前概念').isChecked())
   await check('当前概念').check()
+  assert.equal(await page.getByText(/未附加当前概念/).count(),0)
   await check('作业代码').check()
   await page.getByLabel('粘贴作业代码').fill('private_code()')
   await check(/仅本轮允许/).check()
@@ -982,10 +999,11 @@ export async function checkTutorModePreferences(page,url) {
     await page.locator('.quick-prompts button').filter({hasText:'逐步推导'}).click()
     assert.equal(await mode.inputValue(),'derive')
   }
-  const saved=()=>page.evaluate(()=>{
-    const {mode,reply}=JSON.parse(localStorage.getItem('studio.tutor.v1.study'))
+  // Queue reads behind the preference write, including under browser load.
+  const saved=()=>page.evaluate(()=>navigator.locks.request('studio.tutor.v1.study',lock=>{
+    const {mode,reply}=JSON.parse(localStorage.getItem(lock.name))
     return [mode,reply]
-  })
+  }))
   await page.goto(url)
   await click('AI 助教')
   await mode.selectOption('hint')
@@ -1023,4 +1041,135 @@ export async function checkTutorModePreferences(page,url) {
   assert.equal(await mode.inputValue(),'quiz')
   assert.equal(await select('回答语言').inputValue(),'en')
   assert.equal(asks.length,1)
+}
+
+export async function checkTutorTabPreferences(page,url) {
+  const key='studio.tutor.v1.study'
+  const providers=[codex,other]
+  const model={id:'demo',name:'Demo',efforts:['high'],defaultEffort:'high'}
+  const open=async tab=>{
+    await tab.route('**/api/**',route=>{
+      const u=new URL(route.request().url())
+      if (u.pathname==='/api/journal') return route.fulfill({headers:{'X-Studio-Instance':'test'},json:{revision:0,state:null}})
+      if (u.pathname==='/api/tutor') return route.fulfill({json:{...emptyChat,providers}})
+      if (u.pathname==='/api/tutor/providers') return route.fulfill({json:[
+        {...providers.find(p=>p.id===u.searchParams.get('provider')),models:[model]}]})
+      return route.abort()
+    })
+    await tab.goto(url)
+    const click=name=>tab.getByRole('button',{name,exact:true}).click()
+    await click('AI 助教')
+    await tab.locator('.tutor-editor textarea:not([readonly])').waitFor()
+    return {click,remember:tab.getByLabel(/在此浏览器记住/)}
+  }
+  const a=await open(page)
+  async function choose(id) {
+    await a.click('选择助教模型')
+    await page.locator('dialog select option[value="'+id+'"]:enabled').waitFor({state:'attached'})
+    await page.getByRole('combobox',{name:'供应商',exact:true}).selectOption(id)
+  }
+  await choose('other')
+  await a.remember.check()
+  await a.click('应用')
+  await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k))?.active==='other',key)
+  const tab=await page.context().newPage()
+  try {
+    const b=await open(tab)
+    await choose('codex')
+    await a.click('应用')
+    await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k))?.active==='codex',key)
+    await Promise.all([tab.getByLabel('回答语言').selectOption('both'),page.getByLabel('教学模式').selectOption('quiz')])
+    await page.waitForFunction(k=>{
+      const saved=JSON.parse(localStorage.getItem(k))
+      return saved.mode==='quiz' && saved.reply==='both'
+    },key)
+    assert.equal(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).active,key),'codex')
+    assert.match(await tab.locator('.tutor-choice').innerText(),/Example AI/)
+    await b.click('选择助教模型')
+    assert.ok(await b.remember.isChecked())
+    await a.click('选择助教模型')
+    await a.remember.uncheck()
+    await a.click('应用')
+    await tab.locator('.remember-choice input:not(:checked)').waitFor()
+    await b.click('应用')
+    await tab.getByLabel('教学模式').selectOption('hint')
+    await tab.evaluate(k=>navigator.locks.request(k,()=>{}),key)
+    assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),null)
+  } finally { await tab.close() }
+}
+
+export async function checkTutorTurnRecovery(page,url) {
+  const asks=[], turns=[]
+  let release, failedRead=false
+  const session='a'.repeat(32)
+  await page.route('**/api/**',async route=>{
+    const req=route.request(),u=new URL(req.url())
+    if (u.pathname==='/api/journal') return route.fulfill({headers:{'X-Studio-Instance':'test'},json:{revision:0,state:null}})
+    if (u.pathname==='/api/tutor') {
+      if (failedRead) {
+        failedRead=false
+        return route.fulfill({status:500,json:'storage'})
+      }
+      return route.fulfill({json:{...emptyChat,session,turns,sessions:[{session,title:'Test',count:turns.length}]}})
+    }
+    if (u.pathname==='/api/tutor/cancel') {
+      assert.equal(req.postDataJSON().request,asks.at(-1).request)
+      if (asks.length===2) return route.abort()
+      return route.fulfill({json:{cancelled:false}})
+    }
+    if (u.pathname==='/api/tutor/ask') {
+      const data=req.postDataJSON()
+      asks.push(data)
+      if (asks.length===4) return route.fulfill({status:409,json:'stale'})
+      if (asks.length!==2) turns.push({request:data.request,question:data.question,answer:'saved '+asks.length,mode:data.mode})
+      if (asks.length<=2) await new Promise(resolve=>{release=resolve})
+      // Connection lost after commit, no done event.
+      return route.fulfill({body:'{"type":"start"}\n'})
+    }
+    return route.abort()
+  })
+  const button=name=>page.getByRole('button',{name,exact:true})
+  const editor=page.getByLabel('向助教提问')
+  const send=()=>Promise.all([page.waitForRequest('**/api/tutor/ask'),button('发送').click()])
+  await page.goto(url)
+  await button('AI 助教').click()
+  await editor.fill('same question')
+  await page.getByRole('button',{name:/上下文预览/}).click()
+  await page.getByLabel('作业代码',{exact:true}).check()
+  await page.getByLabel('粘贴作业代码').fill('only_once()')
+  await send()
+  await button('停止').click()
+  await page.getByText('saved 1',{exact:true}).waitFor()
+  release()
+  assert.equal(await editor.inputValue(),'')
+  assert.equal(await button('附加代码').count(),0)
+  assert.ok(await button('发送').isDisabled())
+
+  await editor.fill('same question')
+  await send()
+  await button('停止').click()
+  await page.getByRole('alert').filter({hasText:'暂未查到本轮记录'}).waitFor()
+  release()
+  assert.equal(await editor.inputValue(),'same question')
+  assert.equal(await page.locator('.exchange').count(),1)
+  assert.doesNotMatch(asks[1].context,/only_once/)
+  failedRead=true
+  await send()
+  await button('重新载入').waitFor()
+  assert.equal(await editor.inputValue(),'same question')
+  assert.ok(await button('发送').isDisabled())
+  await button('重新载入').click()
+  await page.getByText('saved 3',{exact:true}).waitFor()
+  assert.equal(await editor.inputValue(),'')
+  assert.equal(await page.locator('.exchange').count(),2)
+  await editor.fill('next question')
+  await send()
+  await page.getByRole('alert').filter({hasText:'会话已经更新'}).waitFor()
+  assert.ok(await button('发送').isDisabled())
+  await editor.press('Control+Enter')
+  await editor.press('Meta+Enter')
+  await button('重新载入').click()
+  await page.locator('.tutor-editor button:enabled').waitFor()
+  assert.equal(await editor.inputValue(),'next question')
+  assert.equal(asks.length,4)
 }

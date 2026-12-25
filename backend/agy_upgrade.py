@@ -172,6 +172,30 @@ def file_identity(path):
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
 
 
+def prune_snapshots(root, rows):
+    """Under the cache lock, also recover from a crash after index replacement."""
+    if not rows:
+        return
+    retained = {r["digest"] for r in rows}
+    for path in root.iterdir():
+        if path.name in retained or not re.fullmatch("[a-f0-9]{64}", path.name):
+            continue
+        try:
+            info = path.lstat()
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1:
+                continue
+            identity = file_identity(path)
+            if guard.sha256(path) != path.name:
+                continue
+            verify_signature(path)
+            if file_identity(path) != identity:
+                continue
+        except (OSError, subprocess.SubprocessError, TutorError):
+            # Unknown files are neither cache candidates nor ours to delete.
+            continue
+        path.unlink(missing_ok=True)
+
+
 def publish(root, stage, build, rows, reuse):
     """Publish the index last. A failed validation never rotates the two slots."""
     record = dict(version=build.version, digest=build.digest, lastSeen=int(time.time()))
@@ -197,10 +221,8 @@ def publish(root, stage, build, rows, reuse):
         if new_file:
             dest.unlink(missing_ok=True)
         raise
-    retained = {r["digest"] for r in keep}
-    for row in rows:
-        if row["digest"] not in retained:
-            (root / row["digest"]).unlink(missing_ok=True)
+    if rows:
+        prune_snapshots(root, keep)
     return record
 
 
@@ -310,6 +332,7 @@ class Gate:
                     continue
                 if prior:
                     remember_fallback(root, stage, rows, prior)
+                    prune_snapshots(root, rows)
                     record = prior
                 else:
                     record = publish(root, stage, build, rows, reuse)

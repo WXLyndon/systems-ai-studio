@@ -283,6 +283,43 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(guard.sha256(build.path), build.digest)
         self.assertEqual(self.probe().version, "1.6.6")
 
+    def test_interrupted_prune_retries_from_committed_index_across_restart(self):
+        old = self.probe()
+        self.cli.write_bytes(b"1.6.5")
+        backup = self.probe()
+        self.cli.write_bytes(b"1.6.6")
+        unlink = Path.unlink
+
+        def interrupted(path, *args, **kwargs):
+            if path == old.path:
+                raise PermissionError
+            return unlink(path, *args, **kwargs)
+
+        with patch.object(Path, "unlink", interrupted), self.assertRaises(PermissionError):
+            self.probe()
+        self.assertIsNone(self.gate.active)
+        self.assertTrue(old.path.is_file())
+        index = upgrade.saved(self.cache)
+        self.assertEqual([r["version"] for r in index], ["1.6.6", "1.6.5"])
+
+        unknown = self.cache / ("f"*64)
+        unknown.write_bytes(b"not a snapshot")
+        link = self.cache / ("e"*64)
+        link.symlink_to(backup.path)
+        unsigned = self.cache / guard.sha256(unknown)
+        unsigned.write_bytes(unknown.read_bytes())
+        def verify(path):
+            if path == unsigned:
+                raise subprocess.CalledProcessError(1, "codesign")
+        self.sign.side_effect = verify
+        self.gate = upgrade.Gate()
+        latest = self.probe()
+        self.assertFalse(old.path.exists())
+        self.assertEqual(upgrade.saved(self.cache), index)
+        self.assertTrue(link.is_symlink())
+        for path in (latest.path, backup.path, unsigned, unknown):
+            self.assertTrue(path.is_file())
+
     def test_changed_candidate_during_handshake_never_published(self):
         old = self.probe()
         self.cli.write_bytes(b"1.6.5")

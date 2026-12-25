@@ -32,6 +32,7 @@ const errors:Record<string,string[]> = {
   instance:['The service restarted. Copy your drafts and code, then export unsaved notes before refreshing.',
     '本机服务已重启。请先复制提问和代码草稿、导出未保存的笔记，再刷新页面。'],
   cancelled:['Stopped. This turn was not saved.','已停止。本轮未存档。'],
+  unconfirmed:['No saved reply found for this request. Your draft is still here.','暂未查到本轮记录，已保留草稿。'],
   timeout:['Timed out. Try a shorter question.','等待超时，请稍后重试或缩短问题。'],
   limit:['Usage limit reached. Try again later.','当前额度或速率受限，请稍后再试。'],
   storage:['Cannot read or save chat history. Check local storage.','对话记录读写失败，请检查本机存储。'],
@@ -142,7 +143,7 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
     correct:answer===undefined?undefined:answer===(questions[qIndex]?.correct??lesson.quiz.correct),
     revealed:item?.kind==='card'?item.revealed:card,
     tiny:practice?.key==='capstone' && hasCode ? (material.has('exercise')?'exercise':'reference') : undefined},en) : []
-  const missingMaterial=undo?.needs==='code' ? !codeIncluded : undo?.needs==='concept' && !enabled.concept
+  const missingMaterial=editor.needs==='code' ? !codeIncluded : editor.needs==='concept' && !enabled.concept
   const {context,parts} = composeContext(sources,included,snapshot)
   const attached=parts.filter(p=>p.included)
   const excess=context.length-limits.context
@@ -177,7 +178,7 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
   const alternative=providers.find(p=>p.available && p.id!==choice?.provider)
   const needsChoice = checked===false
   const issue = error || (history && needsChoice ? (history.available?'selection':'missing') : '')
-  const canSend = history && !restoring && !needsChoice && !expired && !['selection','missing'].includes(issue)
+  const canSend = history && !restoring && !needsChoice && !expired && !['selection','missing','stale'].includes(issue)
     && !pending && !over && draft.trim() && (!enabled.code || code.trim())
   const newChat = t('新建对话','New chat')
   const closeTitle = t('收起助教','Hide tutor')
@@ -187,6 +188,7 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
 
   function edit(changes:Partial<Draft>) {
     if (!history) return
+    if (error==='unconfirmed') setError('')
     const next={...editor,...changes}
     drafts.save(id,history.session,next)
     setEditor(next)
@@ -195,9 +197,10 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
   function insertPrompt(question:string,next?:Mode,needs?:Prompt['needs']) {
     const append=!draft.trimEnd().endsWith(question)
     if (append || (next && (next!==mode || (next==='hint' && level!==1)))) {
-      setUndo({question:draft,promptMode,level,needs})
+      setUndo({question:draft,promptMode,level,needs:editor.needs})
     }
-    if (append) edit({question:draft ? draft+'\n'+question : question})
+    if (append) edit({question:draft ? draft+'\n'+question : question,needs})
+    else if (needs && needs!==editor.needs) edit({needs})
     if (next) setPromptMode(next)
     if (next==='hint') setLevel(1)
     setPanel(null)
@@ -225,7 +228,7 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
         if (!controller.signal.aborted) {
           if (data.protocol!==tutorProtocol || !Array.isArray(data.providers)) throw new Error('restart')
           const session=data.session??uuid()
-          setEditor(drafts.select(id,session))
+          setEditor(drafts.reconcile(id,session,data.turns))
           const saved=drafts.settingsFor(id,session)
           setEnabled({...defaults,...saved?.enabled})
           setHistorySize(saved?.historySize??6)
@@ -297,7 +300,11 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
     clear()
   }
 
-  function applyChoice(next:Choice,remember:boolean) {
+  function saveResult(saved:boolean) {
+    setStorageError(!saved)
+  }
+
+  function applyChoice(next:Choice,remember:boolean,changed:boolean) {
     if (next.provider!==choice?.provider) {
       setUndo(undefined)
       setEnabled(withoutPrivate)
@@ -305,9 +312,9 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
       clear()
     }
     drafts.rememberChoice(next,instance)
-    // Only initial opt-in captures the conversation's explicit settings.
-    const saved=drafts.remember ? drafts.persist(remember) : drafts.persist(remember,manualMode,reply)
-    setStorageError(!saved)
+    if (remember || changed) {
+      void drafts.persist({choice:next,consent:changed?remember:undefined,initialMode:manualMode,initialReply:reply}).then(saveResult)
+    }
     setChoice(next)
     setPicker(false)
     if (['selection','missing','login','subscription','blocked','limit','proxy','upgrade','timeout','provider','network'].includes(error)) setError('')
@@ -319,11 +326,17 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
     setStopping(true)
     try {
       const result = await (await post('cancel',{request:job.request},headers)).json()
-      if (!result.cancelled) job.controller.abort()
+      if (result.cancelled===true) return
     } catch (e) {
-      if (e instanceof Error && e.message==='instance') setError('instance')
-      job.controller.abort()
+      if (active.current!==job) return
+      if (e instanceof Error && (e.message==='instance' || e.message==='restart')) {
+        incompatible(e.message)
+        job.controller.abort()
+        return
+      }
     }
+    // The server may have committed the answer before receiving Stop.
+    if (active.current===job) job.controller.abort('reconcile')
   }
 
   async function ask() {
@@ -341,6 +354,7 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
     active.current = job
     const session = history.session
     drafts.takeError(id,session)
+    drafts.save(id,session,{...editor,submitted:{request:job.request,sentCode:enabled.code}})
     const question = draft.trim()
     const data = {protocol:tutorProtocol,progress:true,lesson:id,session,request:job.request,mode,language:replyLanguage,
       level,question,...choice,previous:turns.at(-1)?.request??null,
@@ -374,12 +388,23 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
       setHistory({...history,session,
         sessions:[{session,title,count:turns.length+1},...history.sessions.filter(s=>s.session!==session)],
         turns:[...turns,{request:job.request,question,mode,answer,...(confirmed??choice)}]})
-      edit({question:'',code:enabled.code?'':code})
+      edit({question:'',code:enabled.code?'':code,needs:undefined})
     } catch (e) {
-      if (active.current!==job || job.controller.signal.aborted) return
+      if (active.current!==job) return
       const reason = e instanceof Error && Object.hasOwn(errors,e.message) ? e.message : 'network'
+      const {aborted,reason:abortReason}=job.controller.signal
+      if (aborted ? abortReason==='reconcile' : reason==='network') {
+        setHistory(undefined)
+        setTarget({id:session})
+        return
+      }
+      drafts.save(id,session,editor)
+      if (aborted) return
       if (reason==='selection') drafts.recordCheck(instance,choice,false)
-      if (reason!=='cancelled') drafts.rememberError(id,session,reason)
+      if (provider && ['login','missing','subscription','upgrade','blocked'].includes(reason)) {
+        updateProvider({...provider,error:reason,models:[],status:undefined})
+      }
+      if (reason!=='cancelled' && reason!=='stale') drafts.rememberError(id,session,reason)
       setError(reason)
     } finally {
       active.current = null
@@ -424,14 +449,14 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
           setUndo(undefined)
           setPromptMode(undefined)
           setManualMode(e.target.value as Mode)
-          if (drafts.remember) setStorageError(!drafts.persist(true,e.target.value))
+          void drafts.persist({mode:e.target.value}).then(saveResult)
         }}>
           {Object.entries(modes).map(([key,m])=><option key={key} value={key}>{en?m[0]:m[1]+' · '+m[0]}</option>)}
         </select>
         <select aria-label={languageTitle} disabled={pending || !history || mode==='interview'} value={replyLanguage}
           onChange={e=>{
             setReply(e.target.value)
-            if (drafts.remember) setStorageError(!drafts.persist(true,drafts.mode,e.target.value))
+            void drafts.persist({reply:e.target.value}).then(saveResult)
           }}>
           <option value="zh">中文</option><option value="both">{t('中英对照','Bilingual')}</option><option value="en">English</option>
         </select>
@@ -479,7 +504,7 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
         {history && ['length','changed'].includes(issue) && <button onClick={()=>setPanel('preview')}>{t('检查上下文','Review context')}</button>}
         {!expired && history && ['timeout','provider','selection','missing','login','subscription','blocked','limit','proxy','upgrade'].includes(issue) &&
           <button onClick={()=>setPicker(true)}>{t('选择模型','Select model')}</button>}
-        {!expired && (!history || ['stale','missing','network'].includes(issue)) &&
+        {!expired && (!history || ['stale','missing','network','unconfirmed'].includes(issue)) &&
           <button onClick={()=>setTarget({id:history?.session??target.id})}>{t('重新载入','Reload')}</button>}
       </div>}
       <div className="tutor-tools">
@@ -552,16 +577,16 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
           }}>
             {k==='history' && shareHistory?t('含其他供应商问答','Cross-provider history'):labels[k][en?0:1]}
             {k==='history' && ' · '+historyCount}<X size={12}/></button>)}</div>}
-      {undo && !expired && <div className="prompt-actions">
-        <button onClick={()=>{
-          edit({question:undo.question})
+      {(undo || missingMaterial) && history && !pending && !expired && <div className="prompt-actions">
+        {undo && <button onClick={()=>{
+          edit({question:undo.question,needs:undo.needs})
           setPromptMode(undo.promptMode)
           setLevel(undo.level)
           setUndo(undefined)
           input.current?.focus()
-        }}>{t('撤销插入','Undo insertion')}</button>
+        }}>{t('撤销插入','Undo insertion')}</button>}
         {missingMaterial && <span role="status">
-          {undo.needs==='code'?t('未附加代码','Code excluded'):t('未附加当前概念','Concept excluded')}
+          {editor.needs==='code'?t('未附加代码','Code excluded'):t('未附加当前概念','Concept excluded')}
           {!preview && <button onClick={()=>setPanel('preview')}>{t('检查上下文','Review context')}</button>}
         </span>}
       </div>}
@@ -589,7 +614,10 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
         {t('请缩短问题，已超出 ','Shorten your question by ')}{questionSize-limits.question}{t(' 字符。',' characters.')}
       </p>}
       <div className="tutor-editor">
-        <textarea ref={input} value={draft} onChange={e=>{setUndo(undefined);edit({question:e.target.value})}} readOnly={pending || !history || expired}
+        <textarea ref={input} value={draft} onChange={e=>{
+          setUndo(undefined)
+          edit({question:e.target.value,needs:e.target.value.trim()?editor.needs:undefined})
+        }} readOnly={pending || !history || expired}
           aria-label={t('向助教提问','Ask the tutor')} placeholder={t('输入问题，⌘ / Ctrl + Enter 发送','Ask a question · ⌘ / Ctrl + Enter')}
           onKeyDown={e=>{if ((e.ctrlKey || e.metaKey) && e.key==='Enter' && !e.nativeEvent.isComposing) {
             e.preventDefault()
