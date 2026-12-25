@@ -242,6 +242,7 @@ npm start
 
 - `npm test` 检查 L1–L8 和 L11 的公式、三个专项、交互计算、双语内容、资料入口与助教协议，并用临时数据库和随机回环端口测试读写、版本冲突和无效输入。
 - `npm run build` 执行 `tsc --noEmit` 和 Vite 生产构建。两条命令都无需安装课程用的 NumPy 或 PyTorch。
+- 在已有 Playwright 环境中，将空白页面传给 [`checkChapterNavigation(page)`](tests/navigation.browser.mjs)。它在内存中把 L6、L8、L11 扩至 10、11、12 节，检查三种阅读区宽度下的概念、自测和复习导航。
 - [浏览器回归用例](tests/tutor.browser.mjs)包括 `checkTutorPanel`、`checkTutorSelection`、`checkTutorCompatibility`、`checkTutorAvailability`、`checkAntigravity`、`checkTutorUpgrade`、`checkTutorUsage`、`checkTutorContext`、`checkTutorPrompts`、`checkTutorDraftRecovery`、`checkTutorSwitchAndQuota`、`checkTutorInvalidPreferences`、`checkTutorModelRecovery`、`checkTutorModePreferences`、`checkTutorTabPreferences` 和 `checkTutorTurnRecovery`。在已有 Playwright 环境中，为每个函数传入全新页面和本地构建地址，等待执行完毕后关闭页面。用例拦截 API，验证停止与存档同时发生、断线回读、会话冲突禁发、多标签页偏好、草稿保留、切换模型、撤销授权、版本不兼容、订阅确认失败、迟到的模型列表、已保存模型的核验次数、损坏偏好、快捷提问与默认模式、额度刷新与倒计时、上下文计数、历史轮数与场景化提问。
 - 在已有系统 C 编译器的 Mac 上，运行 `python3 -B tests/agy_sandbox.py` 单独验证系统权限。该检查不调用真实模型。已登录 Google AI Pro 的 Mac 可另行运行 `python3 -B tests/agy_smoke.py`，使用临时缓存和联网空会话验证首次复验、文件锁占用、同版本免重写与无效更新回退。
 - 课程代码另行核对。以 M7 为例，使用具备 NumPy 和 PyTorch 的解释器运行 `python3 -W error content/cs231n/l2/foundations.py`，再从页面下载 Notebook，独立执行各格及上面的调参示例。

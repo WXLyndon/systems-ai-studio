@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useStudyItem } from './StudyItem'
+import { labeledOptions } from './quizOptions'
 import { chapterFor, workshopPages } from './chapters'
 import { workshopFor, activeWorkshop, type ChapterProgress } from './progress'
 import { ArrowRight, BookOpen, Check, CirclePlay, ClipboardList, Code2, FileText, FlaskConical, Lightbulb, NotebookPen, RotateCcw, SquareArrowOutUpRight, Video } from 'lucide-react'
@@ -57,7 +58,8 @@ function Lecture({lesson, language}: LessonView) {
 
 function Quiz({lesson, entry, language, patch}: LessonView) {
   const {quiz} = lesson
-  useStudyItem('quiz',0,quiz.ask,quiz.choices)
+  const {choices,lines} = labeledOptions(quiz.choices)
+  useStudyItem('quiz',0,quiz.ask,lines)
   const done = entry.answer !== undefined
   const correct = entry.answer === quiz.correct
   const en = language === 'en'
@@ -65,9 +67,9 @@ function Quiz({lesson, entry, language, patch}: LessonView) {
     <h2>{en?'Knowledge check':'知识自测'}</h2>
     <Parallel text={quiz.ask} language={language}/>
     <div className="answers">
-      {quiz.choices.map((option,i) => <button key={i} disabled={done}
+      {choices.map(({index:i,label,text}) => <button key={i} disabled={done}
         className={done && i===quiz.correct?'correct':entry.answer===i?'wrong':''}
-        onClick={() => patch({answer:i})}><span>{'ABC'[i]}</span>{option}
+        onClick={() => patch({answer:i})}><span>{label}</span>{text}
         {done && i===quiz.correct && <Check size={18}/>}</button>)}
     </div>
     {done && <div className="explanation">

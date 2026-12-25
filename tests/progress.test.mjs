@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import registry from '../content/cs231n/registry.json' with {type:'json'}
 import {groups,lessons} from '../content/cs231n/lessons.ts'
 import {activeKey,mainKey,readStudy,writeStudy,updateProgress,workshopFor} from '../frontend/progress.ts'
-import {quizOptions} from '../frontend/quizOptions.ts'
+import {labeledOptions,quizOptions} from '../frontend/quizOptions.ts'
 
 test('catalog order, lecture IDs and chapter sizes match the course materials',async()=>{
   const ids=groups.flatMap(g=>g.ids)
@@ -34,6 +34,32 @@ test('catalog order, lecture IDs and chapter sizes match the course materials',a
   }
 })
 
+function hasCycle(positions,period) {
+  return positions.length>=2*period && positions.slice(period).every((value,i)=>value===positions[i])
+}
+
+test('short quizzes need two complete cycles before a repeated pattern counts',()=>{
+  for (const period of [1,2,3]) {
+    const cycle=[0,1,2].slice(0,period)
+    const twice=[...cycle,...cycle]
+    assert.equal(hasCycle(cycle,period),false)
+    assert.equal(hasCycle(twice.slice(0,-1),period),false)
+    assert.equal(hasCycle(twice,period),true)
+    assert.equal(hasCycle([...twice,0],period),true)
+    assert.equal(hasCycle([...twice,1],period),false)
+  }
+})
+
+test('chapter keys distinguish the first five option permutations even with identical choices',()=>{
+  const prefixes=new Map()
+  for (const key of Object.keys(registry.chapters)) {
+    const prefix=Array.from({length:5},(_,i)=>
+      quizOptions(key,i,['one','two','three']).choices.map(c=>c.index).join('')).join(' ')
+    assert.ok(!prefixes.has(prefix),key+' uses the same orders as '+prefixes.get(prefix))
+    prefixes.set(prefix,key)
+  }
+})
+
 test('quiz display breaks short answer cycles and preserves the original choice indices',async()=>{
   for (const [key,{lesson,workshop}] of Object.entries(registry.chapters)) {
     const bank=await import('../content/cs231n/l'+lesson+'/'+(workshop?'workshop':'practice')+'.ts')
@@ -50,8 +76,17 @@ test('quiz display breaks short answer cycles and preserves the original choice 
       return choices.findIndex(c=>c.index===correct)
     })
     for (const period of [1,2,3]) {
-      assert.notDeepEqual(positions.slice(period),positions.slice(0,-period),key+' repeats every '+period)
+      assert.equal(hasCycle(positions,period),false,key+' repeats every '+period)
     }
+  }
+})
+
+test('single-question lessons label the original choices without changing stored answers',()=>{
+  for (const {quiz} of lessons.filter(l=>!mainKey(l.id))) {
+    const {choices,lines}=labeledOptions(quiz.choices)
+    assert.deepEqual(choices.map(c=>c.index),[0,1,2])
+    assert.deepEqual(lines,quiz.choices.map((text,i)=>'ABC'[i]+'. '+text))
+    assert.equal(choices[quiz.correct].text,quiz.choices[quiz.correct])
   }
 })
 

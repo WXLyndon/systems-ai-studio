@@ -1,11 +1,21 @@
 /* L4 lesson navigation and figures */
 .l4-index,.number-strip,.lab-modes { display:grid; gap:7px; margin-bottom:24px; scroll-margin-top:18px }
-.l4-index { grid-template-columns:repeat(4,minmax(0,1fr)) }
+.l4-index,.number-strip { grid-template-columns:repeat(var(--nav-columns),minmax(0,1fr)) }
+@container (max-width:780px) {
+  .l4-index { grid-template-columns:repeat(var(--compact-columns),minmax(0,1fr)) }
+}
+@container (max-width:680px) {
+  .number-strip { grid-template-columns:repeat(var(--compact-columns),minmax(0,1fr)) }
+}
+@container (max-width:620px) {
+  .l4-index { grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px }
+  .l4-index button:last-child:nth-child(odd) { grid-column:1 / -1 }
+}
 .l4-index button,.number-strip button,.lab-modes button {
   background:#161a22; border:1px solid #2a303b; padding:10px 11px; border-radius:8px;
   font-size:13px; color:var(--copy); min-height:40px;
 }
-.l4-index button { justify-content:flex-start; gap:10px }
+.l4-index button { justify-content:flex-start; gap:10px; white-space:normal; overflow-wrap:anywhere }
 .l4-index button span { color:var(--dim); font:11px var(--mono) }
 .l4-index button:hover,.number-strip button:hover,.lab-modes button:hover { border-color:#697181 }
 .l4-index [aria-current],.lab-modes [aria-pressed=true] { background:#34231e; color:#ffab80; border-color:#79462f }
@@ -79,7 +89,7 @@
 .code-cell button { color:var(--accent) }
 .code-cell pre { margin:0; padding:17px; overflow:auto; background:#0b0e14; border-top:1px solid #2c323d; color:#d9e6fb; font:13px/1.73 var(--mono) }
 .code-cell pre .comment { color:#75cbbb }
-.number-strip { grid-template-columns:repeat(8,1fr); margin:18px 0 13px }
+.number-strip { margin:18px 0 13px }
 .number-strip button { padding:6px 0; font:13px var(--mono) }
 .number-strip .good { background:#16302a; color:var(--mint); border-color:#28564b }
 .number-strip .miss { background:#382323; color:#ff9082; border-color:#763e35 }
@@ -98,7 +108,7 @@
   .l4-switch button { padding:5px 8px }
 }
 @container (max-width:530px) {
-  .l4-index { grid-template-columns:repeat(2,minmax(0,1fr)); margin-bottom:16px; gap:5px }
+  .l4-index { margin-bottom:16px }
   .l4-index button { min-height:34px; padding:6px 10px }
   .l4-slider { gap:6px; font-size:12px }
   .trace-board .l4-switch button { padding:7px; font-size:12px }
@@ -117,11 +127,9 @@
   .lab-modes button { font-size:12px; padding:8px 2px }
 }
 
-/* Ten-section chapters with four lab modes */
-:is(.l2,.l3) .l4-index { grid-template-columns:repeat(5,minmax(0,1fr)) }
+/* L2 and L3 lab modes and code controls */
 :is(.l2,.l3) .l4-index button { gap:7px; padding:9px 10px }
 :is(.l2,.l3) .lab-modes { grid-template-columns:repeat(4,minmax(0,1fr)) }
-:is(.l2,.l3) .number-strip { grid-template-columns:repeat(10,minmax(0,1fr)) }
 :is(.l2,.l3) .l4-section>.resource { max-width:100%; white-space:normal }
 :is(.l2,.l3) .code-cell .row button { flex-shrink:0 }
 @container (max-width:700px) {
@@ -130,9 +138,7 @@
   :is(.l2,.l3) .lab-modes { gap:5px }
 }
 @container (max-width:585px) {
-  :is(.l2,.l3) .l4-index { grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px }
   :is(.l2,.l3) .l4-index button { justify-content:flex-start; min-height:33px; padding:6px 11px }
-  :is(.l2,.l3) .number-strip { grid-template-columns:repeat(5,minmax(0,1fr)) }
   :is(.l2,.l3) .code-cell .row { padding:10px; font-size:12px; flex-wrap:nowrap }
 }
 @container (max-width:395px) {

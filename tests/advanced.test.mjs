@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs'
 import {createElement} from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
 import {createServer} from 'vite'
+import {expandedNavigation} from './navigation.browser.mjs'
 import { lessons } from '../content/cs231n/lessons.ts'
 import { mainKey, readStudy, updateProgress, writeStudy } from '../frontend/progress.ts'
 import { attention, budget, headShape } from '../frontend/l8/model.ts'
@@ -74,6 +75,16 @@ test('appending a concept keeps code, downloads and assignment notes on the orig
     }
   } finally {
     await vite.close()
+  }
+})
+
+test('expanded lessons size the concept, quiz and review grids from their own item counts',async()=>{
+  for (const {html,total,wide,compact,name} of await expandedNavigation()) {
+    const grid=html.match(/<nav class="l4-index".*?<\/nav>|<div class="number-strip".*?<\/div>/s)?.[0]
+    assert.ok(grid,name)
+    assert.equal(grid.match(/<button/g).length,total,name)
+    assert.equal(Number(grid.match(/--nav-columns:(\d+)/)?.[1]),wide,name)
+    assert.equal(Number(grid.match(/--compact-columns:(\d+)/)?.[1]),compact,name)
   }
 })
 

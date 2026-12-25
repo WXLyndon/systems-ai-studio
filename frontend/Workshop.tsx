@@ -4,7 +4,7 @@ import type { Pair } from '../content/cs231n/lessons'
 import type { LessonView } from './Reader'
 import { useMaterial } from './StudyItem'
 import { Parallel, Formula, compact } from './lessonUI'
-import { Title } from './Chapter'
+import { navigationColumns, Title } from './Chapter'
 import { workshopFor } from './progress'
 import { quizOptions } from './quizOptions'
 import './workshop.css'
@@ -55,7 +55,7 @@ export function Workshop({lesson,progress,language,patchProgress,capture,steps,c
     {children}
     <div className="torch-steps" ref={nav}>
       <div className="row"><h3>{supplement?(en?'Study alongside lectures':'随讲补遗'):(en?'CPU workshop':'CPU 实践')}</h3><span className="score">{known.length} / {steps.length}</span></div>
-      <div className="number-strip" data-count={steps.length}>{steps.map((s,i)=><button key={i} className={known.includes(i)?'good':''}
+      <div className="number-strip" style={navigationColumns(steps.length,6,3)}>{steps.map((s,i)=><button key={i} className={known.includes(i)?'good':''}
         aria-current={index===i?'step':undefined} onClick={()=>jump(i)}>{i+1} · {compact(s.label,language)}</button>)}</div>
     </div>
     {supplement && <p className="eyebrow">{compact(supplement.when[index],language)}</p>}

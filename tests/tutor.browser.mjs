@@ -646,7 +646,7 @@ export async function checkTutorPrompts(page,url) {
   await quick.click()
   await tab('自测')
   await prompt('先分析题意').waitFor()
-  const options=page.locator('.l4-question .answers button')
+  const options=page.locator('.reader .answers button')
   async function checkVisibleOptions() {
     const texts=await options.allTextContents()
     assert.deepEqual(texts.map(t=>t[0]),['A','B','C'])
@@ -711,6 +711,13 @@ export async function checkTutorPrompts(page,url) {
   await page.getByText('未附加代码',{exact:false}).waitFor()
   await editor.fill('')
   assert.equal(await button('检查上下文').count(),0)
+  await tab('自测')
+  for (const [id,expected] of [[12,['A0','B1','C−1']],[13,['A0.9','B0.2','C0.1']]]) {
+    await page.locator('.catalog .outline-item').filter({has:page.getByText(String(id),{exact:true})}).click()
+    await options.first().waitFor()
+    assert.deepEqual(await options.allTextContents(),expected)
+    await checkVisibleOptions()
+  }
   assert.equal(asks.length,1)
   assert.deepEqual(unexpected,[])
 }

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type CSSProperties } from 'react'
 import { ArrowLeft, ArrowRight, Check, Code2, Copy, Download, Lightbulb, NotebookPen } from 'lucide-react'
 import type { Pair } from '../content/cs231n/lessons'
 import type { ChapterSection } from '../content/cs231n/chapter'
@@ -67,6 +67,12 @@ export function Title({text,language}: {text:Pair;language:Language}) {
 
 const twoDigits = (n:number) => String(n).padStart(2,'0')
 
+// Spread items across the fewest rows that fit, then balance their widths.
+export function navigationColumns(count:number,wide:number,compact:number) {
+  const columns=(limit:number)=>Math.ceil(count/Math.ceil(count/limit))
+  return {'--nav-columns':columns(wide),'--compact-columns':columns(compact)} as CSSProperties
+}
+
 export function Guide({language, patchProgress, progress, capture, sections, illustration, afterBlock, extra}: LessonView & {
   sections: ChapterSection[]
   illustration?: (index:number) => React.ReactNode
@@ -87,7 +93,7 @@ export function Guide({language, patchProgress, progress, capture, sections, ill
     capture(texts.join('\n\n'))
   }
   return <>
-    <nav ref={nav} className="l4-index" aria-label={en?'Chapter sections':'本讲小节'}>
+    <nav ref={nav} className="l4-index" style={navigationColumns(sections.length,6,5)} aria-label={en?'Chapter sections':'本讲小节'}>
       {sections.map((s,i)=><button key={i} aria-current={idx===i?'step':undefined} onClick={()=>select(i)}>
         <span>{twoDigits(i+1)}</span>{compact(s.label,language)}
       </button>)}

@@ -6,11 +6,12 @@ import { Parallel } from './lessonUI'
 import { chapterFor } from './chapters'
 import { mainKey } from './progress'
 import { quizOptions } from './quizOptions'
+import { navigationColumns } from './Chapter'
 
 function NumberStrip({label,total,index,jump,checked}: {
   label:string;total:number;index:number;jump:(i:number)=>void;checked:(i:number)=>string
 }) {
-  return <div className="number-strip">{Array.from({length:total},(_,i)=>
+  return <div className="number-strip" style={navigationColumns(total,12,6)}>{Array.from({length:total},(_,i)=>
     <button key={i} aria-label={`${label} ${i+1}`} className={checked(i)}
       aria-current={index===i?'step':undefined} onClick={()=>jump(i)}>{i+1}</button>)}</div>
 }

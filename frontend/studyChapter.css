@@ -6,8 +6,6 @@
 }
 .study-chapter .l4-index button,.study-chapter .lab-modes button { white-space:normal; text-align:left; line-height:1.3 }
 .study-chapter .l4-index button { padding:8px; gap:6px }
-.ten-sections .l4-index { grid-template-columns:repeat(5,minmax(0,1fr)) }
-.ten-sections .number-strip { grid-template-columns:repeat(10,minmax(0,1fr)) }
 .study-chapter .code-cell .row { gap:6px; padding:10px; flex-wrap:nowrap }
 .study-chapter .code-cell button { flex-shrink:0 }
 .study-lab>.pair { margin:12px 0 18px }
@@ -24,8 +22,6 @@
 .study-bars>div:nth-child(even) b { background:var(--accent) }
 .study-bars code { min-width:8ch; text-align:right }
 @container(max-width:650px) {
-  .ten-sections .l4-index { grid-template-columns:repeat(2,minmax(0,1fr)) }
-  .ten-sections .number-strip { grid-template-columns:repeat(5,minmax(0,1fr)) }
   .study-chapter .lab-modes { grid-template-columns:repeat(2,minmax(0,1fr)) }
   .study-chapter .section-pages button { white-space:normal }
 }

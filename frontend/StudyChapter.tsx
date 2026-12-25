@@ -104,7 +104,7 @@ export function StudyChapter({chapter,...props}:LessonView & {chapter:Chapter}) 
   const {tab,language}=props
   const {sections,labs,book,codeSection}=chapter
   const en=language==='en'
-  return <div className={'l4 study-chapter'+(sections.length===10?' ten-sections':'')}>
+  return <div className="l4 study-chapter">
     {tab==='concepts' && <Guide {...props} sections={sections} illustration={i=>{
       const lab=labs.find(l=>l.section===i+1)
       return lab && <ExperimentBoard lab={lab} language={language}/>
