@@ -49,8 +49,16 @@ assert sum(p.numel() for p in model.parameters()) == 106
 
 # %% Overfit one fixed batch
 optimizer = torch.optim.Adam(model.parameters(), lr=0.03)
+epoch_samples = None  # Only record examples during the full epochs in cell 4.
+
+def sample_pairs(x, y):
+    # Exact comparisons are practical for our 64 tiny, unaugmented images.
+    return zip(x.flatten(1).tolist(), y.tolist())
 
 def update(x, y):
+    assert model.training, "Switch back to train mode before each epoch"
+    if epoch_samples is not None:
+        epoch_samples.extend(sample_pairs(x, y))
     # Task: Clear gradients, compute CE loss, backpropagate and step. / 清梯度、计算交叉熵 loss、反传并更新。
     optimizer.zero_grad(set_to_none=True)
     loss = criterion(model(x), y)
@@ -60,19 +68,24 @@ def update(x, y):
     assert torch.isfinite(loss) and model[0].weight.grad is not None
     return loss.item()
 
+def check_update(x, y, message):
+    # The clean copy leaves the training model's BN buffers untouched.
+    clean = deepcopy(model)
+    expected = torch.autograd.grad(criterion(clean(x), y), tuple(clean.parameters()))
+    for p in model.parameters():
+        p.grad = torch.ones_like(p)
+    loss = update(x, y)
+    for p, grad in zip(model.parameters(), expected):
+        torch.testing.assert_close(p.grad, grad, msg=message)
+    return loss
+
 model.train()
-# Seed stale gradients. A clean copy gives the expected gradient without
-# advancing the training model's BatchNorm buffers.
-clean = deepcopy(model)
-expected = torch.autograd.grad(criterion(clean(images), labels), tuple(clean.parameters()))
-for p in model.parameters():
-    p.grad = torch.ones_like(p)
-curve = [update(images, labels)]
-for p, grad in zip(model.parameters(), expected):
-    torch.testing.assert_close(p.grad, grad, msg="Check gradient clearing before backward")
+curve = [check_update(images, labels, "Check gradient clearing before backward")]
 curve.extend(update(images, labels) for _ in range(39))
 print("Fixed batch", curve[0], "->", curve[-1])
 assert curve[-1] < curve[0]
+# Transposing swaps vertical and horizontal stripes. Both inputs must change.
+check_update(images.transpose(2, 3).contiguous(), 1 - labels, "Use both batch arguments x and y")
 # Start fresh for the full training run.
 model = classifier()
 optimizer = torch.optim.Adam(model.parameters(), lr=0.03)
@@ -91,7 +104,9 @@ def evaluate(net, batches):
     # END
     return loss_sum / total, correct / total
 
+expected_samples = sorted(sample_pairs(*train.dataset.tensors))
 for epoch in range(1, 7):
+    epoch_samples = []
     tracked_before = model[1].num_batches_tracked.item()
     steps_before = int(optimizer.state.get(model[0].weight, {}).get("step", 0))
     # Task: Train one epoch with update. / 切回训练模式并遍历训练集。
@@ -100,9 +115,10 @@ for epoch in range(1, 7):
         update(xb, yb)
     # END
     tracked = model[1].num_batches_tracked.clone()
-    assert model.training, "Switch back to train mode before each epoch"
     assert tracked.item() - tracked_before == len(train), "Expected one training BN pass per batch"
     assert optimizer.state[model[0].weight]["step"].item() - steps_before == len(train), "Expected one Adam step per batch"
+    assert sorted(epoch_samples) == expected_samples, "Pass each training sample with its label to update exactly once"
+    epoch_samples = None
     val_loss, accuracy = evaluate(model, valid)
     assert not model.training
     assert torch.equal(tracked, model[1].num_batches_tracked)
@@ -117,6 +133,12 @@ with torch.no_grad():
 
 # %% Restore and compare
 # Only load the checkpoint this notebook created.
+def check_snapshot(snapshot, buffer):
+    buffer.seek(0)
+    original = torch.load(buffer, map_location="cpu", weights_only=True)
+    torch.testing.assert_close(snapshot, original, rtol=0, atol=0,
+                               msg="Replay changed the checkpoint. Restore Adam from a deep copy.")
+
 buffer = io.BytesIO()
 torch.save({"model": model.state_dict(), "optimizer": optimizer.state_dict(),
             "epoch": epoch}, buffer)
@@ -125,8 +147,8 @@ state = torch.load(buffer, map_location="cpu", weights_only=True)
 restored = classifier()
 restored.load_state_dict(state["model"])
 restored_opt = torch.optim.Adam(restored.parameters(), lr=0.03)
-# Task: Restore the Adam state. / 恢复 Adam 状态。
-restored_opt.load_state_dict(state["optimizer"])
+# Task: Restore Adam from a deep copy to keep the snapshot intact. / 用深拷贝恢复 Adam，保留原快照。
+restored_opt.load_state_dict(deepcopy(state["optimizer"]))
 # END
 model.eval()
 restored.eval()
@@ -140,6 +162,7 @@ for net, opt in [(model, optimizer), (restored, restored_opt)]:
     opt.step()
 for a, b in zip(model.parameters(), restored.parameters()):
     torch.testing.assert_close(a, b)
+check_snapshot(state, buffer)
 print("Restored epoch", state["epoch"], "and verified the same next step")
 
 # %% Select for inference, resume from the latest epoch
@@ -173,13 +196,19 @@ initial_selection = (-1., 0, None, 0)
 patience = 2
 # Training keeps improving. Validation dips, recovers, ties and falls.
 trial, selection = [], initial_selection
+trial_model = classifier()
 for train_acc, valid_acc, winner, misses in [
         (.80, .70, 1, 0), (.85, .60, 1, 1), (.90, .80, 3, 0),
         (.95, .80, 3, 1), (.99, .75, 3, 2)]:
     trial.append((None, train_acc, None, valid_acc))
-    selection = select_best(model, trial, selection)
+    # Mark every parameter and BN buffer with the trial epoch.
+    for value in trial_model.state_dict().values():
+        value.fill_(len(trial))
+    selection = select_best(trial_model, trial, selection)
     assert selection[:2] == (trial[winner-1][3], winner), "Check validation accuracy and ties"
     assert selection[3] == misses, "Check the patience counter after an improvement"
+    expected = {k: torch.full_like(v, winner) for k, v in trial_model.state_dict().items()}
+    torch.testing.assert_close(selection[2], expected, msg="Save the winning state including BN buffers on each improvement")
 
 torch.manual_seed(231)
 model, optimizer, scheduler = fresh()
@@ -215,7 +244,7 @@ print("Best / stopped", best_epoch, epoch)
 
 resume, opt, schedule = fresh()
 resume.load_state_dict(last["model"])
-opt.load_state_dict(last["optimizer"])
+opt.load_state_dict(deepcopy(last["optimizer"]))
 # Task: Restore the LR schedule at the same epoch. / 恢复学习率调度进度。
 schedule.load_state_dict(last["scheduler"])
 # END
@@ -227,6 +256,7 @@ for net, optim, sched in [(model, optimizer, scheduler), (resume, opt, schedule)
 assert opt.param_groups[0]["lr"] == optimizer.param_groups[0]["lr"]
 torch.testing.assert_close(resume.state_dict(), model.state_dict())
 torch.testing.assert_close(opt.state_dict(), optimizer.state_dict())
+check_snapshot(last, buffer)
 print("Replay OK, next LR", schedule.get_last_lr())
 
 # %% Diagnostic bench · reproduce a failure before fixing it
@@ -270,15 +300,12 @@ grouped = torch.optim.AdamW([
     {"params": [p for p in probe.parameters() if p.ndim == 1], "weight_decay": 0.0},
 ])
 # END
+assert isinstance(grouped, torch.optim.AdamW), "Use AdamW for the decay comparison"
 rates = {id(p): g["weight_decay"] for g in grouped.param_groups for p in g["params"]}
 assert rates == {id(p): (0.01 if p.ndim > 1 else 0.) for p in probe.parameters()}
 grouped.zero_grad(set_to_none=True)
 criterion(probe(images), labels).backward()
 assert probe[0].weight.grad is not None
-# Copy the same weights and gradients to isolate AdamW's decay policy.
-uniform = deepcopy(probe)
-for a, b in zip(uniform.parameters(), probe.parameters()):
-    a.grad = b.grad.clone()
 lr = grouped.param_groups[0]["lr"]
 assert lr > 0 and all(g["lr"] == lr for g in grouped.param_groups), "Use one positive learning rate to isolate decay"
 # A small user LR can round 1 - lr * decay to 1 in FP32. Use a controlled
@@ -286,7 +313,14 @@ assert lr > 0 and all(g["lr"] == lr for g in grouped.param_groups), "Use one pos
 comparison_lr = 1e-3
 for group in grouped.param_groups:
     group["lr"] = comparison_lr
-torch.optim.AdamW(uniform.parameters(), lr=comparison_lr, weight_decay=0.01).step()
+# Copy together so the optimizer owns the copied parameters and retains
+# all group settings (including eps and betas). Only decay should differ.
+uniform, uniform_opt = deepcopy((probe, grouped))
+for a, b in zip(uniform.parameters(), probe.parameters()):
+    a.grad = b.grad.clone()
+for group in uniform_opt.param_groups:
+    group["weight_decay"] = 0.01
+uniform_opt.step()
 grouped.step()
 assert not torch.equal(probe[-1].weight, before)
 torch.testing.assert_close(probe[0].weight, uniform[0].weight)
