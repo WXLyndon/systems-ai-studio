@@ -62,3 +62,21 @@ export function quickPrompts({tab,lesson,workshop,math,code,correct,revealed,not
     'Give me one unfamiliar problem that tests whether I can apply this idea. Wait for my answer before pointing out gaps in my reasoning.')
   return prompts
 }
+
+// These cases are self-contained. Keep journal entries and private attachments out of the draft.
+export function stagePrompts(en:boolean):Omit<Prompt,'needs'>[] {
+  const format=en
+    ? ' Give me one unfamiliar debugging case with concrete observations. Ask one question at a time. Wait for my hypothesis, a control and a falsifying result before discussing the cause. Change one condition for a follow-up. End with what I got right and one point to revisit.'
+    : '请出一道有具体观测值的陌生排障题。一次只问一个问题。等我说出假设、对照实验和能推翻假设的结果后再分析原因。改变一个条件追问，最后点评我答对的部分和一个需要复习的知识点。'
+  return [
+    {mode:'socratic',label:en?'Week 3 · Gradients':'第 3 周 · 梯度排查',
+      question:(en?'Test L2–L4 by combining a loss, a backward pass and one optimizer step.'
+        :'考查 L2–L4，把损失函数、反向传播和一次参数更新放在同一个问题里。')+format},
+    {mode:'socratic',label:en?'Week 6 · Training':'第 6 周 · 训练排障',
+      question:(en?'Test L3–L6 and PyTorch. Use training and validation traces to probe data handling, model state or optimization.'
+        :'考查 L3–L6 和 PyTorch。给出训练与验证曲线的读数，让我排查数据处理、模型状态或优化过程。')+format},
+    {mode:'interview',label:en?'Week 10 · Transformer':'第 10 周 · Transformer',
+      question:(en?'Interview me in English on L7, L8 and L11. Connect a Transformer masking or token weighting bug to a discrepancy between one GPU and multiple replicas.'
+        :'用英文面试考查 L7、L8、L11。把 Transformer 的掩码或词元加权问题与单卡和多副本的训练差异联系起来。')+format},
+  ]
+}

@@ -48,6 +48,8 @@
 .tutor .history-window select { height:25px; width:auto; padding:0 3px; font-size:11px }
 .history-window small { color:var(--muted); font-size:11px }
 .quick-prompts { display:grid; gap:7px }
+.quick-prompts summary { padding:6px 0; cursor:pointer; color:var(--accent) }
+.quick-prompts details button { width:100%; margin-top:7px }
 .quick-prompts button { display:grid; text-align:left; justify-content:stretch; gap:4px; white-space:normal; line-height:1.55; border-radius:8px; background:var(--card); border:1px solid var(--border); padding:8px 10px }
 .quick-prompts strong { display:flex; justify-content:space-between; gap:6px; color:var(--text) }
 .quick-prompts small { color:var(--mint); font-size:11px; font-weight:500 }

@@ -1,0 +1,66 @@
+.daily-link {
+  display:grid; justify-content:stretch; width:100%; padding:10px 11px; margin:-3px 0 13px; gap:8px;
+  background:#192723; border:1px solid #2b453d; border-radius:10px; color:var(--mint); text-align:left;
+}
+.daily-link:hover { background:#1b312b; border-color:#497962 }
+.daily-link>span { display:flex; align-items:center; gap:6px; font-size:13px; font-weight:600 }
+.daily-link small { font-weight:400; margin-left:auto; font-size:11px }
+.daily-link>span+span { color:var(--muted); font-size:11px; font-weight:400; justify-content:space-between; gap:3px }
+.daily-link b { font:12px var(--mono); color:var(--copy) }
+.daily-link b:first-child { margin-right:5px }
+@media (max-height:540px) {
+  .outline .catalog-top { padding-block:7px 10px }
+  .outline .catalog-top h2 { display:none }
+  .daily-link { margin:5px 0 8px; padding-block:7px }
+}
+.daily {
+  padding:0; width:min(620px,94vw); max-height:90dvh; border:1px solid #343d4b; border-radius:16px;
+  color:var(--text); background:var(--panel); box-shadow:0 24px 80px #0009;
+  display:flex; flex-direction:column; overflow:hidden; --pad:clamp(15px,4vw,26px);
+}
+.daily::backdrop { background:#05080dc2 }
+.daily-head { padding:14px var(--pad); border-bottom:1px solid var(--border) }
+.daily h2 { display:flex; align-items:center; gap:10px; font-size:17px }
+.daily h2 svg,.daily-pages span,.daily-overview b { color:var(--mint) }
+.daily h3 { margin:12px 0; font-size:18px; font-weight:600 }
+.daily-body { overflow:auto; padding:var(--pad); overscroll-behavior:contain; color:var(--copy); outline:none }
+.daily-body .pair { font-size:15px; line-height:1.75 }
+.daily-body .pair p:lang(zh-CN) { font-size:15px; line-height:1.8 }
+.daily-body .pair+button { margin-top:20px }
+.daily-overview { display:grid; gap:16px 24px; grid-template-columns:1fr 1fr; margin-bottom:23px }
+.daily-overview .row { font-size:12px; min-height:24px; margin:0 0 5px }
+.daily-overview b { font:12px var(--mono); white-space:nowrap }
+.daily-overview .bar i { background:var(--mint) }
+.daily-overview>div:first-child .bar i { background:var(--accent) }
+.daily-plan,.daily-feedback { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:18px }
+.daily-plan h3 { font-size:16px; margin:0 }
+.daily-plan .row span,.daily-origin,.daily-hint,.daily-status { color:var(--muted); font-size:13px }
+.daily-plan .primary { width:100%; height:40px }
+.daily-mix { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin:20px 0 16px }
+.daily-mix div { font-size:12px; color:var(--muted) }
+.daily-mix b { display:block; margin-bottom:4px; font:500 22px var(--mono); color:var(--text) }
+.daily-hint { line-height:1.65; margin:10px 0 17px }
+.daily-hint:last-child { margin-bottom:0 }
+.daily-browse { color:var(--accent); margin-top:20px; font-size:14px; font-weight:500 }
+.daily-pages { color:var(--muted); margin-bottom:18px; font:13px var(--mono) }
+.daily-pages .secondary { margin-right:auto }
+.daily-origin { margin-bottom:13px }
+.daily-feedback { margin-top:18px; background:#152424; border-color:#27413e }
+.daily-feedback strong { display:block; color:var(--mint); margin-bottom:8px; font-size:13px }
+.daily-feedback .pair+strong { margin-top:16px }
+.daily-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:20px; flex-wrap:wrap }
+.daily .answers { margin-top:18px; gap:8px }
+.daily .answers button { padding:10px 14px; text-align:left; line-height:1.65; overflow-wrap:anywhere }
+.daily .answers .correct { opacity:1 }
+.daily-body>p+.daily-overview { margin-top:20px }
+.daily-status { padding:10px var(--pad); border-top:1px solid var(--border); font-size:12px }
+.daily-status button { color:var(--accent) }
+@media(max-width:550px) {
+  .daily { max-height:95dvh }
+  .daily-body .pair.split { grid-template-columns:1fr; gap:10px }
+  .daily-body .pair.split p+p { padding:0; border:none; color:var(--muted) }
+  .daily-mix { grid-template-columns:repeat(2,1fr); margin:14px 0 }
+  .daily-overview { grid-template-columns:1fr; gap:6px; margin-bottom:16px }
+  .daily-overview .row { margin:0 }
+  .daily-plan,.daily-feedback { padding:12px }
+}

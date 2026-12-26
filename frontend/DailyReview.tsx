@@ -1,0 +1,197 @@
+import { useLayoutEffect, useRef, useState } from 'react'
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Layers, RotateCcw, X } from 'lucide-react'
+import { diagnostics, type Diagnostic } from '../content/cs231n/diagnostics'
+import { lessons, type Pair } from '../content/cs231n/lessons'
+import { chapterFor } from './chapters'
+import type { Language, SaveStatus, Study } from './journal'
+import { compact, Parallel } from './lessonUI'
+import { mainKey } from './progress'
+import { quizOptions } from './quizOptions'
+import { dailyDeck, overview, recordReview, reviewDay, type ReviewItem } from './review'
+import './dailyReview.css'
+
+type Props={
+  study:Study
+  save:(study:Study)=>void
+  status:SaveStatus
+  retry:()=>void
+  close:()=>void
+}
+
+const labels:Record<ReviewItem['kind'],Pair>={
+  new:['Cards to learn','未掌握卡片'], mistake:['Quiz corrections','错题重练'],
+  known:['Recall checks','已掌握抽查'], case:['Troubleshooting','跨讲排障'],
+}
+
+function Progress({study}:{study:Study}) {
+  const {tasks,workshops}=overview(study)
+  const rows=[{title:['Core tasks','主线任务'] as Pair,done:tasks.done,size:tasks.total},...workshops]
+  return <div className="daily-overview">
+    {rows.map(({title,done,size})=><div key={title[0]}>
+      <div className="row"><span>{compact(title,study.language)}</span><b>{done} / {size}</b></div>
+      <div className="bar"><i style={{width:100*done/size+'%'}}/></div>
+    </div>)}
+  </div>
+}
+
+function Scenario({diagnostic:d,language,finish}:{
+  diagnostic:Diagnostic;language:Language;finish?:(ok:boolean)=>void
+}) {
+  const [open,reveal]=useState(false)
+  const en=language==='en'
+  return <>
+    <div className="eyebrow">{d.lessons.map(n=>'L'+n).join(' × ')}</div>
+    <h3>{compact(d.title,language)}</h3>
+    <Parallel text={d.problem} language={language}/>
+    <p className="daily-hint">{en?'Name a hypothesis, a control and the result that would rule it out.':'先说出一个假设、一组对照，以及什么结果能推翻你的假设。'}</p>
+    {open ? <>
+      <div className="daily-feedback">
+        <strong>{en?'Reference approach':'参考思路'}</strong>
+        <Parallel text={d.check} language={language}/>
+        <strong>{en?'Follow-up':'继续追问'}</strong>
+        <Parallel text={d.followUp} language={language}/>
+      </div>
+      {finish && <div className="daily-actions">
+        <button className="secondary" onClick={()=>finish(false)}>{en?'Need practice':'还需练习'}</button>
+        <button className="primary" onClick={()=>finish(true)}>{en?'I can explain it':'可以独立解释'}</button>
+      </div>}
+    </> : <button className="primary" onClick={()=>reveal(true)}>{en?'Compare approaches':'展开参考思路'}</button>}
+  </>
+}
+
+function Practice({item,study,save,blocked,finish}:Pick<Props,'study'|'save'> & {
+  item:ReviewItem;blocked:boolean;finish:(ok:boolean)=>void
+}) {
+  const [open,reveal]=useState(false)
+  const [choice,choose]=useState<number>()
+  const {language}=study, en=language==='en'
+  if(item.kind==='case') return <Scenario diagnostic={item.diagnostic} language={language} finish={finish}/>
+  const {lesson,index,kind}=item
+  const {cards,questions}=chapterFor(lesson)!
+  const title=lessons.find(l=>l.id===lesson)!.title
+  const heading=<div className="daily-origin">L{lesson} · {compact(title,language)} · {kind==='mistake'?(en?'Question':'题目'):(en?'Card':'卡片')} {index+1}</div>
+  function grade(ok:boolean) {
+    if(item.kind==='case') return
+    const next=recordReview(study,item,ok)
+    if(next!==study) save(next)
+    finish(ok)
+  }
+  if(kind!=='mistake') return <>
+    {heading}
+    <Parallel text={cards[index].front} language={language}/>
+    {open ? <>
+      <div className="daily-feedback"><Parallel text={cards[index].back} language={language}/></div>
+      <div className="daily-actions">
+        <button className="secondary" disabled={blocked} onClick={()=>grade(false)}>{en?'Revisit':'再练一次'}</button>
+        <button className="primary" disabled={blocked} onClick={()=>grade(true)}><Check/>{en?'Got it':'已掌握'}</button>
+      </div>
+    </> : <button className="primary" onClick={()=>reveal(true)}>{en?'Reveal answer':'查看答案'}</button>}
+  </>
+  const key=mainKey(lesson)!
+  const question=questions[index]
+  const {choices}=quizOptions(key,index,question.options)
+  const answered=choice!==undefined, correct=choice===question.correct
+  return <>
+    {heading}
+    <Parallel text={question.ask} language={language}/>
+    {!study.entries[lesson].chapters?.[key]?.answers && <p className="daily-hint">
+      {en?'This updates the previous single answer only.':'本次改答只更新旧版单题成绩。'}
+    </p>}
+    <div className="answers">{choices.map(({index:i,label,text})=>
+      <button key={i} disabled={answered||blocked} aria-pressed={choice===i}
+        className={answered && i===question.correct?'correct':choice===i?'wrong':''}
+        onClick={()=>{choose(i);save(recordReview(study,item,i))}}><span>{label}</span>{text}</button>)}</div>
+    {answered && <>
+      <div className="daily-feedback" role="status">
+        <strong>{correct?(en?'Correct':'回答正确'):(en?'Review the reasoning':'再看这一步')}</strong>
+        <Parallel text={question.why} language={language}/>
+      </div>
+      <div className="daily-actions">
+        {!correct && <button className="secondary" disabled={blocked} onClick={()=>choose(undefined)}>{en?'Retry':'重答本题'}</button>}
+        <button className="primary" onClick={()=>finish(correct)}>{en?'Continue':'继续'}<ArrowRight/></button>
+      </div>
+    </>}
+  </>
+}
+
+export default function DailyReview({study,save,status,retry,close}:Props) {
+  const language=study.language, en=language==='en'
+  const t=(zh:string,english:string)=>en?english:zh
+  const dialog=useRef<HTMLDialogElement>(null)
+  const body=useRef<HTMLDivElement>(null)
+  const [round,setRound]=useState(0)
+  // Freeze the queue while grading changes the underlying pool.
+  const [deck,setDeck]=useState(()=>dailyDeck(study,reviewDay(new Date())))
+  const [results,setResults]=useState<boolean[]>([])
+  const [screen,setScreen]=useState<'home'|'practice'|'cases'>('home')
+  const [example,setExample]=useState(0)
+  const item=deck[results.length]
+  const blocked=status==='conflict'||status==='unverified'
+  useLayoutEffect(()=>{
+    const el=dialog.current!
+    el.showModal()
+    return ()=>el.close()
+  },[])
+  useLayoutEffect(()=>{
+    body.current!.scrollTop=0
+    body.current!.focus({preventScroll:true})
+  },[screen,example,results.length])
+  function again() {
+    setDeck(dailyDeck(study,reviewDay(new Date())+round+1))
+    setRound(round+1)
+    setResults([])
+    setScreen('home')
+  }
+  const title=screen==='cases'?t('跨讲排障','Troubleshooting'):t('每日复习','Daily review')
+  return <dialog ref={dialog} className="daily" aria-labelledby="daily-title" onCancel={e=>{e.preventDefault();close()}}>
+    <div className="row daily-head">
+      <h2 id="daily-title"><Layers size={20}/>{title}</h2>
+      <button className="icon" aria-label={t('关闭复习','Close review')} onClick={close}><X/></button>
+    </div>
+    <div className="daily-body" ref={body} tabIndex={-1}>
+      {screen==='home' && <>
+        <Progress study={study}/>
+        <div className="daily-plan">
+          <div className="row"><h3>{t('本轮练习','This round')}</h3><span>{deck.length} {t('项','items')} · {t('约 10 分钟','~10 min')}</span></div>
+          {deck.length ? <>
+            <div className="daily-mix">{Object.entries(labels).map(([kind,label])=>
+              <div key={kind}><b>{deck.filter(x=>x.kind===kind).length}</b>{compact(label,language)}</div>)}</div>
+            <p className="daily-hint">{t('从已学主线讲次抽取。标记卡片和改答错题会同步到原讲。排障题自行核对，关闭即结束本轮。','Drawn from started core lectures. Card ratings and quiz answers update their lectures. Cases are self-checked. Closing ends the round.')}</p>
+            <button className="primary" disabled={blocked} onClick={()=>setScreen('practice')}>{t('开始复习','Start review')}<ArrowRight/></button>
+          </> : <p className="daily-hint">{t('还没有可抽取的主线记录。先标记看过的视频、学习一个小节或做一道自测。也可以在下方选做排障题。','No core material to draw yet. Mark a video watched, visit a section or take a quiz. You can also explore the cases below.')}</p>}
+        </div>
+        <button className="daily-browse" onClick={()=>setScreen('cases')}>{t('跨讲排障','Troubleshooting')} · {diagnostics.length} {t('题','cases')}<ChevronRight size={16}/></button>
+        <p className="daily-hint">{t('想接受追问？打开「AI 助教 → 快捷提问 → 阶段考核」。','For follow-up questions, open AI tutor → Quick prompts → Stage assessments.')}</p>
+      </>}
+      {screen==='cases' && <>
+        <div className="row daily-pages">
+          <button className="secondary" onClick={()=>setScreen('home')}>{t('返回','Back')}</button>
+          <button className="icon" aria-label={t('上一题','Previous case')} disabled={!example} onClick={()=>setExample(example-1)}><ChevronLeft/></button>
+          {example+1} / {diagnostics.length}
+          <button className="icon" aria-label={t('下一题','Next case')} disabled={example===diagnostics.length-1} onClick={()=>setExample(example+1)}><ChevronRight/></button>
+        </div>
+        <Scenario key={example} diagnostic={diagnostics[example]} language={language}/>
+      </>}
+      {screen==='practice' && (item ? <>
+        <div className="row daily-pages" aria-live="polite">
+          <span>{compact(labels[item.kind],language)}</span>{results.length+1} / {deck.length}
+        </div>
+        <Practice key={results.length} study={study} save={save} item={item} blocked={blocked} finish={ok=>setResults([...results,ok])}/>
+      </> : <>
+        <div className="eyebrow">{results.length} / {deck.length}</div>
+        <h3>{t('本轮完成','Round complete')}</h3>
+        <p>{t('已掌握或已解决','Known or resolved')} {results.filter(Boolean).length} · {t('仍需练习','To revisit')} {results.filter(r=>!r).length}</p>
+        <Progress study={study}/>
+        <div className="daily-actions">
+          <button className="secondary" onClick={again}><RotateCcw/>{t('再来一轮','New round')}</button>
+          <button className="primary" onClick={close}>{t('返回课程','Back to course')}</button>
+        </div>
+      </>)}
+    </div>
+    <div className="daily-status" role="status">
+      {blocked ? t('保存受阻。请关闭复习，按页面提示核对记录。','Save blocked. Close review and check the journal warning.')
+        :status==='failed'?<>{t('本地保存失败','Save failed')} <button onClick={retry}>{t('重试','Retry')}</button></>
+        :status==='saving'?t('正在保存…','Saving…'):t('进度已同步到本地','Progress saved locally')}
+    </div>
+  </dialog>
+}

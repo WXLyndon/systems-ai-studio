@@ -4,7 +4,7 @@
 
 | 学习内容 | 从哪里进入 | 进度怎么看 |
 | --- | --- | --- |
-| 9 讲主线 · L1–L8、L11 | 左侧目录，按讲学习 | 顶栏只统计主线视频，右侧逐讲记录六项任务 |
+| 9 讲主线 · L1–L8、L11 | 左侧目录，按讲学习 | 顶栏统计主线视频，目录汇总 54 项主线任务，右侧逐讲记录六项任务 |
 | 3 个专项 · 基础补遗、PyTorch、Tiny Transformer | 目录搜索名称，或打开 L2、L6、L11 的「编程作业」 | 各自记录确认进度，分别为 8 节、7 步、6 步 |
 | 2 讲选修 · L12、L13 | 「选修拓展」中的导读、实验、练习和单题自测 | 独立记录讲次任务，视频不计入顶栏 |
 
@@ -32,6 +32,15 @@ npm start
 2. 「在 YouTube 观看」会在新标签页打开本讲视频。回到平台手动标记「视频已看完」。新学习库预先勾选 L1、L2 视频，顶栏初始显示 **2/9**，请按实际观看情况调整。自测全部答对后自动通过，重答会清除本题通过状态。作业完成后手动勾选。
 3. 顶栏可选英文、中文、中英对照或左右对照。默认英文在上、中文在下。专项「摘录到笔记」按当前语言保存讲解，两种对照模式都保留双语，公式只写一次。专项 Notebook 始终保留双语讲解。
 4. 桌面可收起两侧面板，拖动分隔线调整宽度。目录、笔记和助教在当前页面内分别记住宽度，双击分隔线只恢复对应面板的默认宽度。手机宽度使用左上角目录按钮和右上角笔记按钮。
+
+## 每日复习与跨讲排障
+
+点击左侧目录顶部的「每日复习」。主线进度合计九讲的视频、概念、实验、作业、自测和复习，三个专项分别统计已确认的步骤，共 21 步。选修课单独保留。窗口较窄时先点左上角「课程目录」。
+
+- **开始复习**　按本地日期轮换，通常抽取 3 张未掌握卡、2 道当前错题、2 张已掌握卡和 1 道跨讲排障题。缺项时从其他错题或卡片补齐，每轮最多 8 项。开始后题单固定，建议用 10 分钟完成。
+- **抽取范围**　主线讲次有视频或任务勾选、保存的小节位置、作答或已掌握卡片时才纳入。新库预勾的 L1、L2 视频也计入。只写笔记、收藏或做专项不会引入该讲。排障题要求涉及的讲次均已开始。
+- **记录变化**　翻卡后选择「已掌握」或「再练一次」会更新原讲的掌握标记。点选错题选项会更新原题最新答案，旧单题仍按单题计分。关闭窗口结束本轮，保留已同步的修改和原阅读位置。本讲「独立复述知识点」仍手动勾选。题单、排障题自评和往轮成绩不写入备份。
+- **跨讲排障**　也可单独浏览六道案例。先说出假设、对照实验和判断标准，再展开参考思路并回答追问。打开「AI 助教 → 快捷提问 → 阶段考核」可选第 3 周梯度排查、第 6 周训练排障或第 10 周 Transformer 英文面试。点击模板只追加草稿并切换模式，可撤销。检查附件后自行发送。
 
 ## 课程与作业
 
@@ -268,6 +277,7 @@ npm start
 - 将全新页面和本地构建地址传给 [`checkVisionWorkshop(page,url)`](tests/vision.browser.mjs)。用例拦截学习记录请求，从旧版 L6 八题、专项五步均已完成的状态继续，检查两个实验、窄屏布局、Notebook 下载、补答和刷新续读。
 - 同样用全新页面运行 [`checkSequenceLabs(page,url)`](tests/sequence.browser.mjs)。检查 L7、L8 的旧成绩补答、代码格归属和窄屏实验，以及 Tiny Transformer 的掩码、变长权重和采样策略。两份练习 Notebook 用各自的参考代码填入 TODO 后，从头运行全部单元格。
 - 用全新页面运行 [`checkBridge(page,url)`](tests/bridge.browser.mjs)。从 L11 旧版十题满分和 Tiny 六步完成状态出发，核对新实验、下载、窄屏、补答与刷新后的独立进度。
+- 用全新页面分别运行 [`checkDailyReview(page,url)` 和 `checkEmptyReview(page,url)`](tests/review.browser.mjs)。验证混合版本成绩、卡片标记、保存失败重试、冲突保护、刷新回读和窄屏空记录。
 - [浏览器回归用例](tests/tutor.browser.mjs)包括 `checkTutorPanel`、`checkTutorSelection`、`checkTutorCompatibility`、`checkTutorAvailability`、`checkAntigravity`、`checkTutorUpgrade`、`checkTutorUsage`、`checkTutorContext`、`checkTutorPrompts`、`checkTutorDraftRecovery`、`checkTutorSwitchAndQuota`、`checkTutorInvalidPreferences`、`checkTutorModelRecovery`、`checkTutorModePreferences`、`checkTutorTabPreferences` 和 `checkTutorTurnRecovery`。在已有 Playwright 环境中，为每个函数传入全新页面和本地构建地址，等待执行完毕后关闭页面。用例拦截 API，验证停止与存档同时发生、断线回读、会话冲突禁发、多标签页偏好、草稿保留、切换模型、撤销授权、版本不兼容、订阅确认失败、迟到的模型列表、已保存模型的核验次数、损坏偏好、快捷提问与默认模式、额度刷新与倒计时、上下文计数、历史轮数与场景化提问。
 - 在已有系统 C 编译器的 Mac 上，运行 `python3 -B tests/agy_sandbox.py` 单独验证系统权限。该检查不调用真实模型。已登录 Google AI Pro 的 Mac 可另行运行 `python3 -B tests/agy_smoke.py`，使用临时缓存和联网空会话验证首次复验、文件锁占用、同版本免重写与无效更新回退。
 - 课程代码另行核对。以 M7 为例，使用具备 NumPy 和 PyTorch 的解释器运行 `python3 -W error content/cs231n/l2/foundations.py`，再从页面下载 Notebook，独立执行各格及上面的调参示例。

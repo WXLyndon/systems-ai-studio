@@ -11,7 +11,7 @@ import type { ChapterSection } from '../content/cs231n/chapter'
 import * as foundations from '../content/cs231n/l2/workshop'
 import * as torch from '../content/cs231n/l6/workshop'
 import * as capstone from '../content/cs231n/l11/workshop'
-import { quickPrompts, type Prompt } from './tutorPrompts'
+import { quickPrompts, stagePrompts, type Prompt } from './tutorPrompts'
 import { badge, check, composeContext, conceptOnly, defaults, historySizes, initialChoice, labels, legacyProvider, limits, modes, post, providerName,
   references, stream, tutorProtocol, uuid, validChoice, withoutPrivate,
   type Choice, type History, type HistorySize, type Mode, type Provider } from './tutorChat'
@@ -519,6 +519,13 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
       </div>
       {quick && <div className="tutor-preview quick-prompts" role="group" aria-label={quickTitle}>
         <p>{t('选择后切换教学模式，问题会追加到草稿。','Select to switch modes and append to your draft.')}</p>
+        <details>
+          <summary>{t('阶段考核','Stage assessments')}</summary>
+          {stagePrompts(en).map(p=><button key={p.label} onClick={()=>insertPrompt(p.question,p.mode)}>
+            <strong>{p.label}<small>{modes[p.mode][en?0:1]}</small></strong>
+            <span>{p.question}</span>
+          </button>)}
+        </details>
         {prompts.map(p=><button key={p.label} onClick={()=>insertPrompt(p.question,p.mode,p.needs)}>
           <strong>{p.label}<small>{modes[p.mode][en?0:1]}</small></strong>
           <span>{p.question}</span>

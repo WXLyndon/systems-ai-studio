@@ -1,15 +1,17 @@
 import { useState } from 'react'
-import { Bookmark, Check, ChevronDown, CirclePlay, Code2, PanelLeftClose, Search, X } from 'lucide-react'
+import { Bookmark, Check, ChevronDown, ChevronRight, CirclePlay, Code2, Layers, PanelLeftClose, Search, X } from 'lucide-react'
 import { groups, lessons } from '../content/cs231n/lessons'
 import { completed, type Study } from './journal'
 import { activeWorkshop, workshopFor } from './progress'
 import { compact } from './lessonUI'
+import { overview } from './review'
 
-export function Sidebar({study, select, close}: {study: Study;select:(id:number, workshop?:boolean)=>void;close:()=>void}) {
+export function Sidebar({study, select, close, review}: {study: Study;select:(id:number, workshop?:boolean)=>void;close:()=>void;review:()=>void}) {
   const [query,setQuery] = useState('')
   const [stars,setStars] = useState(false)
   const [folded,setFolded] = useState<number[]>([])
   const en = study.language==='en'
+  const {tasks,steps}=overview(study)
   const search = query.toLowerCase().trim()
   const visible = lessons.filter(l => (!stars || study.entries[l.id]?.favorite)
     && [`L${l.id}`, `Lecture ${String(l.id).padStart(2,'0')}`, ...l.title, ...l.topic, ...(l.keywords ?? []), ...(workshopFor(l.id)?.title??[])].join(' ').toLowerCase().includes(search))
@@ -21,6 +23,11 @@ export function Sidebar({study, select, close}: {study: Study;select:(id:number,
         <button className="icon" aria-label={en?'Close outline':'收起目录'} onClick={close}><PanelLeftClose/></button>
       </div>
       <h2>Deep Learning for<br/>Computer Vision</h2>
+      <button className="daily-link" aria-haspopup="dialog" aria-label={en?'Daily review':'每日复习'} onClick={review}>
+        <span><Layers size={16}/>{en?'Daily review':'每日复习'}<small>{en?'10 min':'10 分钟'}</small><ChevronRight size={14}/></span>
+        <span>{en?'Core':'主线任务'} <b>{tasks.done}/{tasks.total}</b>
+          {en?'Workshop':'专项步骤'} <b>{steps.done}/{steps.total}</b></span>
+      </button>
       <div className="search-row">
         <label className="search"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)}
           placeholder={en?'Search lessons or topics':'搜索课程或知识点'} aria-label={en?'Search lessons':'搜索课程或知识点'}/>

@@ -6,6 +6,8 @@ import { JournalRecovery, loadJournal, useJournal, type Language, type Snapshot,
 import { activeKey, updateProgress, workshopFor, writeStudy } from './progress'
 import { Reader, tabs, type LessonView } from './Reader'
 import { Sidebar } from './Sidebar'
+import { coreLessons as core } from './review'
+import DailyReview from './DailyReview'
 import { Notes, download, revealMatch } from './Notes'
 import NotebookLibrary from './NotebookLibrary'
 import { LiveMaterial } from './liveMaterial'
@@ -20,13 +22,13 @@ const shortLabels = {
   lecture:['Video','视频'], concepts:['Ideas','概念'], visualizer:['Lab','实验'],
   assignment:['Task','作业'], quiz:['Quiz','自测'], review:['Review','复习'],
 }
-const core = lessons.filter(l => groups.some(g=>!('optional' in g) && g.ids.some(id=>id===l.id)))
 const narrow = '(max-width: 1119px)'
 type Side = 'left' | 'right'
 
 function App({start}: {start: Snapshot}) {
   const {study,save,status,retry,restore} = useJournal(start)
   const [library,setLibrary] = useState(false)
+  const [review,setReview] = useState(false)
   const [preview,setPreview] = useState(false)
   const [restored,setRestored] = useState(0)
   const {lesson:id, language, entries, tab} = study
@@ -257,7 +259,7 @@ function App({start}: {start: Snapshot}) {
     <div className="workspace">
       {drawer && <button aria-label={en?'Dismiss':'关闭侧栏'} className="shade" onClick={()=>setDrawer(undefined)}/>}
       {show('left') && <aside className={`outline panel ${overlay?'floating':''}`}>
-        <Sidebar study={study} close={()=>changePanel('left',false)} select={select}/>
+        <Sidebar study={study} close={()=>changePanel('left',false)} select={select} review={()=>setReview(true)}/>
         {handle('left')}
       </aside>}
       <main inert={!!drawer}>
@@ -300,6 +302,7 @@ function App({start}: {start: Snapshot}) {
         </PanelBoundary>
       </aside>}
     </div>
+    {review && <DailyReview study={study} save={save} status={status} retry={retry} close={()=>setReview(false)}/>}
     {library && <NotebookLibrary study={study} original={start} status={status} generating={generating}
       close={()=>setLibrary(false)} jump={openNote} restore={restore}
       restored={()=>{setRecovery(false);setPreview(false);setRestored(n=>n+1);scroll.current?.scrollTo(0,0)}}/>}
