@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {starter} from '../frontend/capstone/model.ts'
+import {starter} from '../frontend/starter.ts'
 
 // Use a fresh local Playwright page. All writes go to this in-memory pre-expansion record.
 export async function checkVisionWorkshop(page,url) {

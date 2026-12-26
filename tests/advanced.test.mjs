@@ -8,9 +8,9 @@ import {createServer} from 'vite'
 import {expandedNavigation} from './navigation.browser.mjs'
 import { lessons } from '../content/cs231n/lessons.ts'
 import { mainKey, readStudy, updateProgress, writeStudy } from '../frontend/progress.ts'
-import { attention, budget, headShape } from '../frontend/l8/model.ts'
+import { attention, budget, crossAttention, headShape, positionPair } from '../frontend/l8/model.ts'
 import { batch, pipeline, replay, ring, stateMB, tokenMeans } from '../frontend/l11/model.ts'
-import { memory, unroll } from '../frontend/l7/model.ts'
+import { captionMetrics, embeddingGradient, memory, unroll } from '../frontend/l7/model.ts'
 
 for (const lesson of lessons.filter(l=>l.id>=7 && mainKey(l.id))) {
   const key=mainKey(lesson.id)
@@ -25,7 +25,7 @@ for (const lesson of lessons.filter(l=>l.id>=7 && mainKey(l.id))) {
         if (math) katex.renderToString(math,{strict:'error',trust:false,throwOnError:true})
       }
     }
-    assert.deepEqual(sections.filter(s=>s.codeCells).map(s=>s.blocks.length),[3])
+    assert.deepEqual(sections.filter(s=>s.codeCells).map(s=>s.blocks.length),[key==='l11'?3:5])
     for(const q of questions) {
       pair(q.ask);pair(q.why)
       assert.equal(new Set(q.options).size,3)
@@ -63,7 +63,7 @@ test('appending a concept keeps code, downloads and assignment notes on the orig
       const chapter={...practice,labs:[],assignment:['Lab','练习'],next:['Next','继续'],link:['#','Link']}
       const render=(tab,section)=>renderToStaticMarkup(createElement(StudyChapter,{chapter,language:'en',tab,progress:{section}}))
       const original=render('concepts',index)
-      assert.equal(original.match(/class="code-cell"/g)?.length,3)
+      assert.equal(original.match(/class="code-cell"/g)?.length,expected.length)
       assert.match(original,/Download notebook/)
       assert.doesNotMatch(render('concepts',sections.length),/code-cell|Download notebook/)
       const assignment=render('assignment',sections.length)
@@ -175,5 +175,44 @@ test('pipeline runs each microbatch exactly once per stage after its predecessor
       assert.deepEqual(row.filter(Boolean),Array.from({length:m},(_,j)=>j+1))
       if(i>0)assert.deepEqual(row.slice(1),rows[i-1].slice(0,-1))
     })
+  }
+})
+
+test('embedding scatter adds repeats and caption perplexity uses all five valid targets',()=>{
+  assert.deepEqual(embeddingGradient(2,3).gradient,[[0,0],[0,0],[4,1],[0,5]])
+  assert.deepEqual(embeddingGradient(3,-4).gradient,[[0,0],[0,0],[1,2],[-4,4]])
+  for(const current of [true,false]) assert.equal(captionMetrics(0,current).ppl,4)
+  const {mean,ppl}=captionMetrics(4,false)
+  assert.ok(Math.abs(ppl-1.0549469166662)<1e-10)
+  assert.ok(Math.abs(captionMetrics(4,true).mean-mean-4*4/5)<1e-12)
+  assert.ok(Math.abs(captionMetrics(4,true).ppl-25.88051708946)<1e-10)
+})
+
+test('two queries read three regions, and a hidden value cannot change either output',()=>{
+  for(const hide of [true,false]) {
+    const base=crossAttention(hide,0)
+    assert.equal(base.length,2)
+    for(const [i,{weights,output}] of crossAttention(hide,6).entries()) {
+      assert.equal(weights.length,3)
+      assert.deepEqual(weights,base[i].weights)
+      assert.ok(Math.abs(weights.reduce((a,b)=>a+b)-1)<1e-12)
+      assert.equal(output[1],base[i].output[1])
+      if(hide) {
+        assert.equal(weights[2],0)
+        assert.deepEqual(output,base[i].output)
+      } else {
+        assert.ok(Math.abs(weights[2]-.40111209)<1e-8)
+        assert.ok(Math.abs(output[0]-base[i].output[0]-6*weights[2])<1e-12)
+      }
+    }
+  }
+})
+
+test('sinusoidal channel pairs rotate at different rates and preserve offset dot products',()=>{
+  const {left,right}=positionPair(0,1)
+  assert.deepEqual(left,[0,1,0,1])
+  assert.deepEqual(right,[Math.sin(1),Math.cos(1),Math.sin(.01),Math.cos(.01)])
+  for(const t of [0,6,100]) for(const d of [0,2,20]) {
+    assert.ok(Math.abs(positionPair(t,d).dot-Math.cos(d)-Math.cos(d/100))<1e-12)
   }
 })

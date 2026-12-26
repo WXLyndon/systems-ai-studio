@@ -9,7 +9,7 @@ import type { LessonView } from '../Reader'
 import { Workshop } from '../Workshop'
 import { Switch } from '../StudyChapter'
 import { Experiment } from './Experiments'
-import { starter } from './model'
+import { starter } from '../starter'
 import './capstone.css'
 
 function notes(i:number) {

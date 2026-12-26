@@ -232,7 +232,7 @@ assert id(probe[-1].weight) not in owned
 before = probe[-1].weight.detach().clone()
 old_opt.step()
 assert torch.equal(probe[-1].weight, before)
-# Task: Build grouped = AdamW for probe. Decay matrices and kernels at 0.01, vectors at zero. / 为 probe 构建 grouped 优化器，矩阵和卷积核衰减 0.01，向量不衰减。
+# Task: Build grouped = AdamW for probe with one shared learning rate. Decay matrices and kernels at 0.01, vectors at zero. / 为 probe 构建学习率相同的 grouped 参数组，矩阵和卷积核衰减 0.01，向量不衰减。
 grouped = torch.optim.AdamW([
     {"params": [p for p in probe.parameters() if p.ndim > 1], "weight_decay": 0.01},
     {"params": [p for p in probe.parameters() if p.ndim == 1], "weight_decay": 0.0},
@@ -247,7 +247,9 @@ assert probe[0].weight.grad is not None
 uniform = deepcopy(probe)
 for a, b in zip(uniform.parameters(), probe.parameters()):
     a.grad = b.grad.clone()
-torch.optim.AdamW(uniform.parameters(), lr=grouped.defaults["lr"], weight_decay=0.01).step()
+lr = grouped.param_groups[0]["lr"]
+assert all(g["lr"] == lr for g in grouped.param_groups), "Use the same learning rate to isolate decay"
+torch.optim.AdamW(uniform.parameters(), lr=lr, weight_decay=0.01).step()
 grouped.step()
 assert not torch.equal(probe[-1].weight, before)
 torch.testing.assert_close(probe[0].weight, uniform[0].weight)

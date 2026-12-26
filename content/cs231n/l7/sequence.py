@@ -60,3 +60,31 @@ np.testing.assert_allclose(unshifted - aligned, 4 * 4 / 5)
 
 logits[~valid, bos] = 1000
 np.testing.assert_allclose(loss(logits, targets), aligned)
+
+# %% Embedding · 重复编号的梯度
+ids = np.array([dog, eos, dog])
+table = np.arange(8, dtype=float).reshape(4, 2)
+one_hot = np.eye(len(table))[ids]
+np.testing.assert_array_equal(table[ids], one_hot @ table)
+upstream = np.array([[1., 2.], [0., 5.], [3., -1.]])
+grad = np.zeros_like(table)
+np.add.at(grad, ids, upstream)
+np.testing.assert_array_equal(grad, one_hot.T @ upstream)
+np.testing.assert_array_equal(grad[dog], [4, 1])
+np.testing.assert_array_equal(grad[[pad, bos]], 0)
+print("embedding gradient", grad)
+
+# %% Perplexity · 按有效词元汇总
+def perplexity(total_nll, count):
+    if count <= 0:
+        raise ValueError("No valid targets")
+    return np.exp(total_nll / count)
+
+counts = valid.sum(axis=1)
+row_nll = -logits[valid, targets[valid]] + np.logaddexp.reduce(logits[valid], axis=-1)
+ppl = perplexity(row_nll.sum(), counts.sum())
+np.testing.assert_allclose(np.exp(uniform), 4)
+np.testing.assert_allclose(ppl, np.exp(aligned))
+with np.testing.assert_raises(ValueError):
+    perplexity(0, 0)
+print("PPL uniform, next, current", np.exp(uniform), ppl, np.exp(unshifted))

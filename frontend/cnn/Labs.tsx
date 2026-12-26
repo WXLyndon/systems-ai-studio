@@ -203,7 +203,8 @@ function BackwardLab({language}:Props) {
   const [dy,set]=useState(1)
   const kind=mode===0?'BN':'LN'
   const {input,dx,dgamma,dbeta}=normBackward(kind,source,dy)
-  useMaterial(`${kind} backward NCHW (2,2,1,2), γ=1, X=${JSON.stringify(input)}, dy[${source}]=${dy}, other entries zero. dx=${JSON.stringify(dx)}`)
+  const affine=`Σ dγ = ${fmt(dgamma)} · Σ dβ = ${fmt(dbeta)}`
+  useMaterial(`${kind} backward NCHW (2,2,1,2), γ=1, X=${JSON.stringify(input)}, dy[${source}]=${dy}, other entries zero. dx=${JSON.stringify(dx)}, ${affine}`)
   return <section className="l4-board cnn-demo">
     <h3>{en?'Where does one gradient go?':'一个梯度会传到哪里？'} · NCHW (2,2,1,2)</h3>
     <Choices options={['BN','LN']} value={mode} pick={pick}/>
@@ -215,7 +216,7 @@ function BackwardLab({language}:Props) {
       <Grid label="dX" values={dx}/>
     </div>
     <div className="cnn-readout" aria-live="polite"><b>Σ dX = {fmt(dx.flat().reduce((a,b)=>a+b,0))}</b>
-      <span>Σ dγ = {fmt(dgamma)} · Σ dβ = {fmt(dbeta)}</span></div>
+      <span>{affine}</span></div>
     <Parallel language={language} text={['Which other entries move through the shared mean and variance? Switch from BN across samples to LN within one sample.',
       '还有哪些位置通过共享均值和方差收到梯度？从跨样本的 BN 切换到样本内的 LN，观察非零区域。']}/>
   </section>

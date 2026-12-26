@@ -113,7 +113,7 @@ export const lessons: Lesson[] = [
   },
   {
     id: 7, title: ['Recurrent Neural Networks', '循环神经网络'], video: 'kG2lAPBF7zA',
-    keywords: ["BPTT LSTM GRU embedding captioning teacher forcing RNN gradient clipping","时间反传 门控 长短期记忆 词嵌入 图像描述 教师强制 梯度裁剪"],
+    keywords: ["BPTT LSTM GRU embedding perplexity PPL PAD captioning teacher forcing RNN gradient clipping","时间反传 门控 长短期记忆 词嵌入 困惑度 填充 图像描述 教师强制 梯度裁剪"],
     topic: ['Reusing hidden state', '隐藏状态的传递'],
     lead: ['A recurrent network combines the previous hidden state and the current input. Reusing weights lets one transition process sequences of different lengths.',
       '循环网络把上一步的隐藏状态和当前输入结合起来。各步复用相同权重，就能处理不同长度的序列。'],
@@ -127,7 +127,7 @@ export const lessons: Lesson[] = [
   },
   {
     id: 8, title: ['Attention & Transformers', '注意力与 Transformer'], video: 'RQowiOF_FvQ',
-    keywords: ["QKV multi-head causal mask self cross attention Transformer ViT FlashAttention KV cache RoPE","注意力 多头 因果 掩码 图像分块 位置编码 键值缓存"],
+    keywords: ["QKV multi-head causal mask self cross attention Transformer ViT FlashAttention KV cache sinusoidal RoPE","注意力 多头 因果 掩码 图像分块 交叉注意力 正弦位置编码 键值缓存"],
     topic: ['Scaled dot-product attention', '缩放点积注意力'],
     lead: ['A query compares itself with every eligible key. Softmax converts the scores into weights for a weighted sum of values.',
       '每个查询向量与所有可见的键向量计算相似度。Softmax 将分数转成权重，再对值向量加权求和。'],
@@ -141,7 +141,7 @@ export const lessons: Lesson[] = [
   },
   {
     id: 11, title: ['Distributed Training', '大规模分布式训练'], video: '9MvD-XsowsE',
-    keywords: ["DDP MFU throughput latency AllReduce data tensor pipeline parallelism gradient accumulation activation checkpointing ZeRO memory Adam FSDP","利用率 吞吐 显存 数据并行 张量并行 流水线 气泡 梯度累积 通信 归约 激活检查点 断点恢复 分片"],
+    keywords: ["DDP MFU throughput latency AllReduce data tensor pipeline parallelism gradient accumulation activation checkpointing ZeRO memory Adam FSDP padding sampling temperature top-k top-p","利用率 吞吐 显存 数据并行 张量并行 流水线 气泡 梯度累积 通信 归约 变长 采样 温度 激活检查点 断点恢复 分片"],
     topic: ['Global batch size', '全局批大小'],
     lead: ['In synchronous data parallelism, each replica processes different samples. Gradients are combined before the replicas apply the same optimizer update.',
       '在同步数据并行中，每个副本处理不同的样本。梯度汇总后，各副本执行相同的优化器更新。'],

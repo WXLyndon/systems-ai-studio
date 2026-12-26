@@ -53,3 +53,44 @@ for t in range(T):
     cached = attend(q[t:t+1], k[:t+1], v[:t+1], visible)[1]
     np.testing.assert_allclose(cached[0], out[t])
     print(t, cached[0])
+
+# %% Cross-attention · 两个词查询三个图像区域
+queries = q[:2]
+visible = np.ones((2, 3), dtype=bool)
+regions = v.copy()
+regions[2, 0] += 6
+for hide in (False, True):
+    visible[:, 2] = not hide
+    weights, base = attend(queries, k, v, visible)
+    updated, result = attend(queries, k, regions, visible)
+    assert weights.shape == (2, 3) and result.shape == (2, 2)
+    np.testing.assert_allclose(updated, weights)
+    np.testing.assert_allclose(result[:, 0] - base[:, 0], weights[:, 2] * 6)
+    np.testing.assert_allclose(result[:, 1], base[:, 1])
+    if hide:
+        np.testing.assert_allclose(result, attend(queries, k[:2], v[:2], full[:2, :2])[1])
+    else:
+        assert (weights[:, 2] > 0).all()
+    print("last region hidden", hide, weights, result)
+
+# %% Positions · 固定位置与交换词元
+def positions(t, width):
+    angles = np.asarray(t)[:, None] * 10000. ** (-np.arange(0, width, 2) / width)
+    return np.stack((np.sin(angles), np.cos(angles)), axis=-1).reshape(len(t), width)
+
+pe = positions(np.arange(3), 4)
+np.testing.assert_allclose(pe[0], [0, 1, 0, 1])
+for start in (1, 6):
+    left, right = positions([start, start + 2], 4)
+    np.testing.assert_allclose(left @ right, np.cos(2) + np.cos(0.02))
+
+def mix(z):
+    return attend(z, z, z, full)[1]
+
+tokens = np.eye(4)[:3]
+swap = [1, 0, 2]
+for z in (tokens, tokens + pe):
+    np.testing.assert_allclose(mix(z[swap]), mix(z)[swap])
+gap = np.abs(mix(tokens[swap] + pe) - mix(tokens + pe)[swap]).max()
+print("fixed slot swap gap", gap)
+assert gap > 0.1

@@ -11,7 +11,7 @@ import {questions as q5,cards as c5} from '../content/cs231n/l5/practice.ts'
 import {questions as q6,cards as c6} from '../content/cs231n/l6/practice.ts'
 import {steps,checks} from '../content/cs231n/l6/workshop.ts'
 import {convolve,kernels,pool,field,costs,normalization,initial,residual,normBackward,dropout} from '../frontend/cnn/model.ts'
-import {starter} from '../frontend/capstone/model.ts'
+import {starter} from '../frontend/starter.ts'
 import {readStudy,writeStudy,updateProgress} from '../frontend/progress.ts'
 
 test('each lecture has separate slides for both terms, including both parts of L1',()=>{

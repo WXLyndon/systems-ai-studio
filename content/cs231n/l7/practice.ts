@@ -25,6 +25,12 @@ export const questions: Question[] = [
   {ask:["Which expression approximates the derivative of F at w with step ε?","哪一个是步长 ε 的中心差分导数近似？"],
     options:["[F(w+ε)−F(w−ε)] / (2ε)","F(w+ε) / ε","F(w) − F(w−ε)"], correct:0,
     why:["The two samples are 2ε apart.","两次采样间距为 2ε。"]},
+  {ask:["Two occurrences of dog receive gradients [1, 2] and [3, −1]. What reaches the embedding row?","dog 的两处上游梯度为 [1, 2] 和 [3, −1]，嵌入行收到什么？"],
+    options:["[3, −1]","[2, 0.5]","[4, 1]"],correct:2,
+    why:["Sum all contributions to the same parameter row.","同一参数行的贡献逐项相加。"]},
+  {ask:["Two valid targets have probabilities 1/2 and 1/8. What is perplexity?","两个有效目标的概率为 1/2 和 1/8，困惑度是多少？"],
+    options:["4","5","16"],correct:0,
+    why:["Their geometric mean is 1/4. Take its reciprocal.","几何平均数是 1/4，取倒数得到 4。"]},
 ]
 
 export const cards: Card[] = [
@@ -44,4 +50,8 @@ export const cards: Card[] = [
     back:["A fixed state is repeatedly transformed. Attention can retrieve the source again.","固定状态反复变换。注意力允许再次读取源特征。"]},
   {front:["What should a PAD perturbation leave unchanged?","扰动 PAD 位置的输出应保持什么不变？"],
     back:["Loss and gradients for valid targets when the logits are independently masked.","独立掩蔽分数时，有效目标的损失与梯度不变。"]},
+  {front:["How does one-hot multiplication explain embedding backward?","独热矩阵乘法如何解释嵌入反传？"],
+    back:["X = OE, so dE = OᵀdX. Repeated IDs contribute to the same row.","X = OE，因此 dE = OᵀdX。相同编号的梯度汇入同一行。"]},
+  {front:["Can a lower per-token PPL prove that a new tokenizer is better?","每词元 PPL 更低，能证明新分词器更好吗？"],
+    back:["No. The units changed. Compare on a common basis, such as total negative log-likelihood per byte of the same text.","不能。预测单位变了。可以用相同文本上的总负对数似然除以字节数，统一比较单位。"]},
 ]

@@ -15,18 +15,25 @@
 .tiny-matrix .selected { outline:1px solid #ffab80 }
 .tiny-mask strong { color:#ffab80 }
 .tiny-mask small { display:block; color:var(--muted); margin:7px 0 2px }
-.tiny-path,.tiny-chunks { display:flex; gap:4px; font:13px var(--mono); margin-top:12px }
+.tiny-path { display:flex; gap:4px; font:13px var(--mono); margin-top:12px }
 .tiny-path>div { flex:1; text-align:center; border-radius:8px; background:#222b39; padding:10px }
 .tiny-path small { display:block; color:var(--muted); margin-bottom:6px }
 .tiny-path>div:last-child { background:#16382f; color:var(--mint) }
-.tiny-chunks div { flex-basis:0; min-width:0; text-align:center; background:#58ccad; color:#10221e; border-radius:5px; padding:11px 0; font-size:12px }
-.tiny-chunks div:nth-child(even) { background:#ffac82 }
 .readiness ol { padding-left:22px }
 .readiness li { padding:10px 0; color:var(--copy); border-top:1px solid var(--border) }
 .readiness li::marker { color:var(--accent); font:12px var(--mono) }
 @container (max-width:530px) {
   .tiny .study-lab .row { flex-wrap:nowrap }
   .tiny .study-lab .secondary { font-size:12px; padding-inline:8px }
-  .tiny-chunks div { writing-mode:vertical-rl; display:grid; place-items:center; padding:6px 0; font-size:11px }
   .tiny-tokens { gap:3px; grid-template-columns:13px repeat(8,minmax(0,1fr)) }
+}
+
+.tiny-weights { width:100%; font:13px/2.4 var(--mono); text-align:center; border-collapse:collapse }
+.tiny-weights th { font-weight:500; color:var(--muted) }
+.tiny-weights :is(th,td):last-child { color:var(--mint); background:#16302a }
+.tiny-weights tr { border-bottom:1px solid var(--border) }
+.tiny .study-lab h3 { margin-top:26px }
+.tiny .study-cells>div { flex-basis:8em }
+@container (max-width:440px) {
+  .tiny-weights { font-size:11px }
 }

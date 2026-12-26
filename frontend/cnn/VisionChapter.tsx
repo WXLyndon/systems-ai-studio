@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { BookOpen, Code2, Download, FileText } from 'lucide-react'
-import { starter } from '../capstone/model'
+import { starter } from '../starter'
 import { Switch } from '../StudyChapter'
 import { download } from '../Notes'
 import { sections as l5 } from '../../content/cs231n/l5/sections'

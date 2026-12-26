@@ -106,7 +106,20 @@ export const sections: ChapterSection[] = [
       {text:["Build a stable masked Softmax in NumPy. Verify that each allowed row sums to one and that the first causal output copies the first value. Expect row 1 ≈ [0.66048, 5.35809] with zero-based indexing.","在 NumPy 里构造稳定的掩码 Softmax。检查每个有效行的和为一，因果输出首行等于第一个值。下标从 0 开始，第 1 行约为 [0.66048, 5.35809]。"]},
       {text:["Change both the key and value of the final token. Compare the first two outputs with and without a mask. Expect maximum changes of 0 and about 11.44376, respectively.","同时修改末词的键和值。比较开关掩码时前两行的结果，有掩码时最大变化为 0，关闭掩码时约为 11.44376。"]},
       {text:["A3 Q1 involves image captioning. Verify (2, 3, 8) → (2, 4, 3, 2) → (2, 3, 8). At each position t use keys 0 through t and compare the cached output to row t of full causal attention.","A3 Q1 涉及图像描述。核对拆头与合并 (2, 3, 8) → (2, 4, 3, 2) → (2, 3, 8)。每个位置 t 用第 0 至 t 个键，将单行缓存解码的结果与完整因果注意力的第 t 行对照。"]},
+      {text:["Send two caption queries to three image keys. Mask the final key, then perturb its value. Compare both outputs with the unmasked control.","让两个描述词查询三个图像区域。遮住最后一个键再扰动它的值，与未遮蔽时的两个输出对照。"]},
+      {text:["Build four sinusoidal channels. Compare a token swap before and after adding position vectors at fixed slots. Check the dot product at a fixed relative offset.","生成四个正弦与余弦通道。在固定槽位加位置向量前后分别交换词元。检查相对间隔不变时的点积。"]},
     ],
     tip:["Why would applying a top-left one-row triangular mask to a long cache return only the first token?","对长缓存应用左上对齐的单行三角掩码，为什么只会读到第一个词元？"],
+  },
+  {
+    label:["Sinusoids","正弦位置编码"], heading:["Read distance from two rotating pairs","从两对旋转分量读出间隔"],
+    intro:["Section 6 asked what breaks permutation equivariance. Assign a fixed vector to each slot and add it to the embedding. Two copies of one token now enter attention with different features.","第 06 节问什么会打破置换等变性。给每个槽位固定一个向量，与嵌入相加。相同的词放在两个位置，送入注意力的特征也会不同。"],
+    blocks:[
+      {math:"\\omega_i=10000^{-2i/D},\\quad (P_{t,2i},P_{t,2i+1})=(\\sin(t\\omega_i),\\cos(t\\omega_i))",
+        text:["For even width D, pair adjacent channels. At D = 4 the two angular speeds are 1 and 0.01 radians per token. At t = 0 each pair is [0, 1]. Match the feature width before broadcasting over the batch.","宽度 D 取偶数，相邻两维配成一对。D = 4 时，每前进一个词元，两对分别转 1 和 0.01 弧度。在 t = 0 两对都是 [0, 1]。先对齐特征宽度，再沿批次轴广播。"]},
+      {math:"P_t^\\top P_{t+\\Delta}=\\sum_{i=0}^{D/2-1}\\cos(\\Delta\\omega_i)",
+        text:["The cosine difference identity removes t from this positional dot product. Actual attention also contains token features and learned projections. Its scores can still change under a common shift.","用余弦差角公式，位置向量点积中的 t 会消去。真实注意力还包含词元特征和学习到的投影，共同平移后打分仍可能变化。"]},
+    ],
+    tip:["Run cell 5 in section 10. Swap tokens while keeping slots fixed, then swap both together. Which experiment restores a simple row permutation?","运行第 10 节第 5 格。先只换词元、保留槽位，再让位置向量跟着词元一起换。哪种情况下输出仅交换行？"],
   },
 ]

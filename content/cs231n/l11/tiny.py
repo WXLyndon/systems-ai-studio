@@ -46,11 +46,15 @@ def merge_heads(z):
     b, h, t, d = z.shape
     return z.transpose(1, 2).reshape(b, t, h * d)
 
-def attention(q, k, v):
+def attention(q, k, v, valid_keys=None):
     t = q.size(-2)
-    # Task: Scale QKᵀ, mask future keys and normalize over keys. / 缩放点积，遮住未来，再沿键轴归一化。
+    if valid_keys is not None and not valid_keys[:, 0].all():
+        raise ValueError("A causal row needs a visible first key. Use nonempty right-padded inputs.")
+    # Task: Scale QKᵀ, block future and invalid keys, normalize over keys. / 缩放点积，遮住未来与填充键，再沿键轴归一化。
     scores = q @ k.transpose(-2, -1) / math.sqrt(q.size(-1))
     future = torch.ones(t, t, dtype=torch.bool, device=q.device).triu(1)
+    if valid_keys is not None:
+        future = future | ~valid_keys[:, None, None, :]
     weights = scores.masked_fill(future, -torch.inf).softmax(dim=-1)
     # END
     return weights @ v, weights
@@ -61,9 +65,9 @@ class CausalAttention(nn.Module):
         self.qkv = nn.Linear(D, 3 * D, bias=False)
         self.out = nn.Linear(D, D, bias=False)
 
-    def forward(self, z):
+    def forward(self, z, valid_keys=None):
         q, k, v = map(split_heads, self.qkv(z).chunk(3, dim=-1))
-        return self.out(merge_heads(attention(q, k, v)[0]))
+        return self.out(merge_heads(attention(q, k, v, valid_keys)[0]))
 
 z = torch.randn(2, 5, D)
 q = split_heads(z)
@@ -75,6 +79,15 @@ out, weights = attention(q, k, v)
 assert torch.count_nonzero(weights.triu(1)) == 0
 torch.testing.assert_close(weights.sum(-1), torch.ones_like(weights[..., 0]))
 torch.testing.assert_close(out, F.scaled_dot_product_attention(q, k, v, is_causal=True))
+# Check the intersection on padded queries too. Their outputs are discarded by the loss.
+valid_keys = torch.arange(5)[None, :] < torch.tensor([[3], [5]])
+masked_out, masked = attention(q, k, v, valid_keys)
+assert torch.count_nonzero(masked[0, :, :, 3:]) == 0
+assert torch.count_nonzero(masked.triu(1)) == 0
+torch.testing.assert_close(masked.sum(-1), torch.ones_like(masked[..., 0]))
+torch.testing.assert_close(masked[1], weights[1])
+allowed = torch.ones(5, 5, dtype=torch.bool).tril() & valid_keys[:, None, None, :]
+torch.testing.assert_close(masked_out, F.scaled_dot_product_attention(q, k, v, attn_mask=allowed))
 print("heads", q.shape, "future mass", weights.triu(1).sum().item())
 
 # %% Decoder · 前置归一化
@@ -86,9 +99,9 @@ class Block(nn.Module):
         self.ff = nn.Sequential(nn.Linear(D, F_WIDTH, bias=False), nn.GELU(),
                                 nn.Linear(F_WIDTH, D, bias=False))
 
-    def forward(self, z):
-        # Task: Add two pre-norm residual branches in sequence. / 依次加上两条前置归一化残差支路。
-        u = z + self.attn(self.ln1(z))
+    def forward(self, z, valid_keys=None):
+        # Task: Add both pre-norm residuals, passing valid_keys into attention. / 依次加上前置归一化残差，把 valid_keys 传给注意力。
+        u = z + self.attn(self.ln1(z), valid_keys)
         return u + self.ff(self.ln2(u))
         # END
 
@@ -96,22 +109,26 @@ class TinyLM(nn.Module):
     def __init__(self):
         super().__init__()
         self.token, self.pos = nn.Embedding(V, D), nn.Embedding(T, D)
-        self.blocks = nn.Sequential(*(Block() for _ in range(L)))
+        self.blocks = nn.ModuleList(Block() for _ in range(L))
         self.norm = nn.LayerNorm(D)
         self.head = nn.Linear(D, V, bias=False)
 
-    def forward(self, ids):
+    def forward(self, ids, valid_keys=None):
         t = ids.size(1)
         assert 0 < t <= T
         positions = torch.arange(t, device=ids.device)
         z = self.token(ids) + self.pos(positions)
-        return self.head(self.norm(self.blocks(z)))
+        for layer in self.blocks:
+            z = layer(z, valid_keys)
+        return self.head(self.norm(z))
 
 model = TinyLM()
 block = model.blocks[0]
-u = z + block.attn(block.ln1(z))
-torch.testing.assert_close(block(z), u + block.ff(block.ln2(u)))
 with torch.no_grad():
+    # Compare all queries. The loss alone cannot detect a missing right-padding mask.
+    for keys in (None, valid_keys):
+        u = z + block.attn(block.ln1(z), keys)
+        torch.testing.assert_close(block(z, keys), u + block.ff(block.ln2(u)))
     logits = model(x)
     assert logits.shape == (B, T, V)
     changed = x.clone()
@@ -132,10 +149,18 @@ def rate(step):
     return PEAK * (1 + math.cos(math.pi * phase)) / 2
     # END
 
+IGNORE = -100  # Target sentinel only. Never index the token table with it.
+
 def loss(net, inputs, targets):
-    scores = net(inputs)
-    # Task: Cross entropy over all token positions. / 对所有位置的原始分数计算平均交叉熵。
-    return F.cross_entropy(scores.reshape(-1, V), targets.reshape(-1))
+    valid = targets != IGNORE
+    keep = valid.any(dim=1)
+    if not keep.any():
+        raise ValueError("No valid targets")
+    # Each example is a right-padded pair of equally long, shifted windows.
+    scores = net(inputs[keep], valid[keep])
+    labels = targets[keep]
+    # Task: Mean CE on labels, skipping IGNORE. / 对 labels 求交叉熵均值，忽略 IGNORE。
+    return F.cross_entropy(scores.reshape(-1, V), labels.reshape(-1), ignore_index=IGNORE)
     # END
 
 def optimizer(net):
@@ -178,10 +203,15 @@ assert final < 0.05 and final < initial / 10
 # %% Accumulate and resume · 梯度累积与恢复
 def backward_chunks(net, inputs, targets, micro):
     net.zero_grad(set_to_none=True)
+    total = (targets != IGNORE).sum().item()
+    if not total:
+        raise ValueError("No valid targets")
     for start in range(0, len(inputs), micro):
         a, b = inputs[start:start+micro], targets[start:start+micro]
-        # Task: Weight the local mean by its fraction of valid tokens. / 用本微批的词元占比缩放局部均值并累积。
-        (loss(net, a, b) * (b.numel() / targets.numel())).backward()
+        # Task: Skip empty groups and weight the mean by valid count / total. / 跳过空组，按有效词元占比缩放局部均值并累积。
+        count = (b != IGNORE).sum().item()
+        if count:
+            (loss(net, a, b) * (count / total)).backward()
         # END
 
 branch = TinyLM()
@@ -198,6 +228,43 @@ for micro in (2, 3):  # Also test a short final microbatch.
         torch.testing.assert_close(p.grad, ref, rtol=1e-4, atol=2e-6)
         errors.append((p.grad - ref).abs().max().item())
     print("micro", micro, "max gradient error", max(errors))
+
+# Right padding. Compare with a full batch and with physically truncated examples.
+for tail in (1, 0):
+    lengths = torch.tensor([8, 8, 8, 8, 8, 8, tail, tail])
+    valid = torch.arange(T) < lengths[:, None]
+    targets = y.masked_fill(~valid, IGNORE)
+    inputs = x.masked_fill(~valid, 0)  # Any in-vocabulary filler works here.
+    counts = [int(chunk.sum()) for chunk in valid.split(3)]
+    assert counts == [24, 24, 2 * tail]
+    with torch.no_grad():
+        cropped = sum(F.cross_entropy(branch(x[i:i+1, :n])[0], y[i, :n], reduction="sum")
+                      for i, n in enumerate(lengths.tolist()) if n)
+        expected_mean = cropped / valid.sum()
+        for filler in (0, V - 1):
+            torch.testing.assert_close(loss(branch, x.masked_fill(~valid, filler), targets), expected_mean)
+    branch.zero_grad(set_to_none=True)
+    loss(branch, inputs, targets).backward()
+    full = [p.grad.clone() for p in branch.parameters()]
+    backward_chunks(branch, inputs, targets, 3)
+    for p, ref in zip(branch.parameters(), full):
+        torch.testing.assert_close(p.grad, ref, rtol=1e-4, atol=2e-6)
+    print("valid counts", counts, "weights", [n / sum(counts) for n in counts])
+    if tail:
+        # Negative controls: neither equal groups nor sample shares match the token objective.
+        for shares in ([1/3]*3, [3/8, 3/8, 2/8]):
+            branch.zero_grad(set_to_none=True)
+            for a, b, share in zip(inputs.split(3), targets.split(3), shares):
+                (loss(branch, a, b) * share).backward()
+            gap = max((p.grad - ref).abs().max().item() for p, ref in zip(branch.parameters(), full))
+            assert gap > 1e-4
+            print("wrong weights", shares, "max gradient error", gap)
+try:
+    backward_chunks(branch, x, torch.full_like(y, IGNORE), 3)
+except ValueError as error:
+    print("Expected:", error)
+else:
+    raise AssertionError("An empty batch has no token mean")
 
 # One fixed batch, no stochastic layers, saved at the end of update 5.
 # Simulate a restart entirely in memory. No external checkpoint is read.
@@ -258,3 +325,53 @@ state_bytes = sum(t.numel() * t.element_size() for p in model.parameters()
                   for t in (p, p.grad, opt.state[p]["exp_avg"], opt.state[p]["exp_avg_sq"]))
 assert state_bytes == 16 * params
 print("parameters, training state bytes, dense forward FLOPs", params, state_bytes, flops)
+
+# Optional sampling control: the web lab uses the same logits and draws.
+def distribution(scores, mode, temperature=1., k=3, top_p=0.8):
+    if temperature <= 0 or not 1 <= k <= len(scores) or not 0 < top_p <= 1:
+        raise ValueError("Invalid sampling settings")
+    probs = (scores.double() / temperature).softmax(0)
+    order = scores.argsort(descending=True, stable=True)
+    if mode == "greedy":
+        keep = 1
+    elif mode == "temperature":
+        keep = len(scores)
+    elif mode == "top-k":
+        keep = k
+    elif mode == "top-p":
+        # Retain the first token that reaches or crosses the mass threshold.
+        cumulative = probs[order].cumsum(0)
+        keep = len(scores) if top_p == 1 else 1 + int((cumulative[:-1] < top_p).sum())
+    else:
+        raise ValueError(mode)
+    probs[order[keep:]] = 0
+    return probs / probs.sum()
+
+def draws(seed=231):
+    # Park–Miller gives the same eight uniform draws in Python and JavaScript.
+    for _ in range(T):
+        seed = seed * 16807 % 2147483647
+        yield seed / 2147483647
+
+def pick(probs, u):
+    # Inverse CDF in vocabulary order after filtering.
+    return int((probs.cumsum(0) <= u).sum())
+
+fixed = torch.tensor([2., 1., 1.5, 0., 0.5, -1., -0.5, -1.5])
+for mode in ("greedy", "temperature", "top-k", "top-p"):
+    probs = distribution(fixed, mode)
+    assert math.isclose(probs.sum().item(), 1.)
+    samples = decode([pick(probs, u) for u in draws()])
+    # A separate run recomputes scores from the growing prefix.
+    prefix = [encode("a")[0]]
+    with torch.no_grad():
+        for u in draws():
+            scores = model(torch.tensor([prefix]))[0, -1]
+            prefix.append(pick(distribution(scores, mode), u))
+    print(mode, "fixed draws", samples, "model", decode(prefix))
+    if mode == "greedy":
+        assert decode(prefix) == sample
+assert distribution(fixed, "top-k").nonzero().flatten().tolist() == [0, 1, 2]
+assert distribution(fixed, "top-p").nonzero().flatten().tolist() == [0, 1, 2, 4]
+assert distribution(torch.zeros(V), "top-p", top_p=0.25).count_nonzero() == 2
+torch.testing.assert_close(distribution(fixed, "top-p", top_p=1), fixed.double().softmax(0))

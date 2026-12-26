@@ -80,12 +80,35 @@ export const sections: ChapterSection[] = [
   {
     codeCells:true,
     label:["Check","代码验证"], heading:["Audit a tiny caption decoder","核对微型解码器"],
-    intro:["Use NumPy on CPU. Fix the data before checking a derivative. Each cell builds on the previous one.","使用 CPU 和 NumPy。在检查导数前固定数据，三格代码顺序运行。"],
+    intro:["Use NumPy on CPU. Fix the data before checking a derivative. Each cell builds on the previous one.","使用 CPU 和 NumPy。在检查导数前固定数据，五格代码顺序运行。"],
     blocks:[
       {text:["Unroll three steps with shared weight 0.8. Track which values come from inputs and which come from the previous state. Expect h₃ ≈ 0.50392821.","用共享权重 0.8 展开三步。区分每一步的输入贡献和上一状态贡献。核对 h₃ ≈ 0.50392821。"]},
       {text:["Use the final state as the objective. Sum the three contributions to dw and compare with a central difference. Both should give 0.67815465. Dropping the earlier terms should break agreement.","以末状态作为目标，对 dw 的三项贡献求和，并用中心差分核对，两者应约为 0.67815465。漏掉较早的项应使结果对不上。"]},
       {text:["Count both EOS tokens and skip PAD. Uniform scores give ln 4 for any label. Give each next token a score of 4 and all others 0. Over the same five positions, expect 0.05349 for next-token labels and 3.25349 for current-token labels. Why do only four labels change? Perturbing scores at PAD must leave the loss unchanged.","两个 EOS 都计入，跳过 PAD。分数全为零时，任何标签的损失都是 ln 4。给下一个词打 4 分，其余打 0 分。在相同的 5 个位置上，用下一个词作标签时平均损失约为 0.05349，误用当前词时约为 3.25349。为什么只有 4 个标签改变？扰动 PAD 位置的分数，损失应保持不变。"]},
+      {text:["Look up [dog, EOS, dog]. Compare indexed addition with a one-hot matrix product. Both contributions to dog must survive, giving [4, 1].","查表 [dog, EOS, dog]。对比按索引累加与独热矩阵乘法，dog 的两次贡献应合成 [4, 1]。"]},
+      {text:["Exponentiate the mean loss from cell 3. Check that the perplexity of uniform predictions is 4 and changing the score at PAD has no effect.","将第 3 格的平均损失取指数。核对均匀预测的困惑度为 4，修改 PAD 位置的分数不应影响结果。"]},
     ],
     tip:["Try the same token twice. Why must the two embedding gradients add into the same row?","让同一个词出现两次。为什么两次的嵌入梯度需要累加到同一行？"],
+  },
+  {
+    label:["Embedding","词嵌入"], heading:["One row, multiple gradient paths","同一行接收多条梯度"],
+    intro:["Give each of V token IDs a row of D learned features. Reading ID i selects row i without constructing a length-V vector.","为 V 个词元编号各存一行 D 维可训练特征。读取编号 i 直接取第 i 行，无需真的创建长度为 V 的向量。"],
+    blocks:[
+      {math:"E\\in\\mathbb R^{V\\times D},\\quad X=OE,\\quad O_{ti}=\\mathbf 1[s_t=i]",
+        text:["Each row of O is one-hot. Multiplying by E selects one row. A batch of IDs of shape (B,T) becomes (B,T,D). The table has VD parameters regardless of sequence length.","O 的每行是独热向量，与 E 相乘就选出一行。(B,T) 的编号查表后得到 (B,T,D)。无论序列多长，表内都是 VD 个参数。"]},
+      {math:"\\frac{\\partial L}{\\partial E_i}=\\sum_{t:s_t=i}\\frac{\\partial L}{\\partial X_t}",
+        text:["The transpose of O collects all matching positions, including repeats across samples. A plain lookup contributes zero to unused rows. An indexed assignment can overwrite a repeated contribution.","O 的转置把同一编号的所有位置汇集到一起，包括跨样本的重复项。单看查表这条路径，未读取的行梯度为零。直接按索引赋值可能覆盖重复项。"]},
+    ],
+    tip:["In section 8, cell 4, replace indexed addition with assignment. Which column of the dog gradient fails first?","把第 08 节第 4 格的索引累加改成赋值，dog 的梯度哪一列先出错？"],
+  },
+  {
+    label:["Perplexity","困惑度"], heading:["From token loss to perplexity","从词元损失到困惑度"],
+    intro:["Use natural logarithms and the same next-token targets as in section 8. Count EOS and omit padded targets from both the sum and the count N.","沿用第 08 节的下一词标签，用自然对数。计入 EOS，同时从损失和与计数 N 中排除填充目标。"],
+    blocks:[
+      {math:"\\ell=-\\frac1N\\sum_{t\\in\\mathcal V}\\ln p_t(y_t),\\qquad \\mathrm{PPL}=e^{\\ell}",
+        text:["Here 𝒱 is the set of valid positions. Perplexity is the reciprocal geometric mean probability of the correct tokens. A uniform four-way model gives 4. Confident errors can push it above the vocabulary size.","𝒱 表示有效位置。困惑度是真实词元概率的几何平均数的倒数。四类等概率时为 4。高置信度错判能让困惑度超过词表大小。"]},
+      {text:["Pool negative log-likelihood sums and valid counts before exponentiating. Skip empty groups. With zero valid targets the metric is undefined. Changing the tokenizer changes the prediction unit, so compare on the same text, tokenization and scoring rules.","先汇总负对数似然总和与有效计数，再求平均并取指数。跳过空组，全部为空时指标无定义。分词方式会改变预测单位，比较时应固定文本、分词和计分规则。"]},
+    ],
+    tip:["Try the wrong targets at margin 0 and again at 4. Explain the results before running cell 5.","把分数差先设为 0，再设为 4，分别试用错误标签。先解释结果，再运行第 5 格。"],
   },
 ]

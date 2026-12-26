@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMaterial } from '../StudyItem'
-import { Slider, type Experiment } from '../StudyChapter'
-import { memory, unroll } from './model'
+import { Bars, Slider, Switch, type Experiment } from '../StudyChapter'
+import { captionMetrics, embeddingGradient, memory, unroll } from './model'
 
 const fmt=(x:number)=>Number(x.toPrecision(4))
 function Trace({values,label}:{values:number[];label:string}) {
@@ -64,6 +64,36 @@ function Gates() {
   </>
 }
 
+function Embedding() {
+  const [word,choose]=useState(0)
+  const [amount,set]=useState(3)
+  const {ids,upstream,gradient}=embeddingGradient(word+2,amount)
+  const names=['PAD','BOS','dog','EOS']
+  const vector=(v:number[])=>'['+v.join(', ')+']'
+  const rows=gradient.map((v,i)=>names[i]+' → '+vector(v))
+  useMaterial('Embedding IDs='+ids+'; dX='+JSON.stringify(upstream)+'; dE='+rows.join(', '))
+  return <>
+    <Switch choices={['dog · EOS · dog','dog · EOS · EOS']} index={word} set={choose}/>
+    <Slider label="dX[2,0]" min={-4} max={4} value={amount} set={set}/>
+    <div className="study-cells">{ids.map((id,t)=><div key={t}><small>{names[id]}</small>{vector(upstream[t])}</div>)}</div>
+    <output>dE · {rows.join(' · ')}</output>
+  </>
+}
+
+function Perplexity({en}:{en:boolean}) {
+  const [margin,set]=useState(4)
+  const [current,choose]=useState(0)
+  const {mean,ppl}=captionMetrics(margin,!!current)
+  const result='N = 5 · CE = '+fmt(mean)+' · PPL = '+fmt(ppl)
+  useMaterial('Four classes, next token score='+margin+', others 0. Labels='+(current?'current':'next')+'. '+result)
+  return <>
+    <Switch choices={en?['Next token','Current token']:['下一词','当前词']} index={current} set={choose}/>
+    <Slider label={en?'Logit gap':'分数差'} min={0} max={6} step={0.5} value={margin} set={set}/>
+    <Bars labels={en?['Uniform PPL','Selected PPL']:['均匀 PPL','所选 PPL']} values={[4,ppl]}/>
+    <output>{result}</output>
+  </>
+}
+
 export const labs:Experiment[]=[
   {section:1,name:['State trace','状态传递'],Figure:Recurrence,
     prompt:['Trace h from h₀ = 0.5. Set w to zero and change x₁. Can the last state still respond?',
@@ -74,4 +104,10 @@ export const labs:Experiment[]=[
   {section:5,name:['LSTM gates','记忆门控'],Figure:Gates,
     prompt:['Track c with a fixed candidate of −0.5. Close the output gate. Then vary f to isolate the direct memory path. Endpoints are idealized gates.',
       '曲线跟踪记忆 c，候选值固定为 −0.5。关闭输出门，再改变 f 检查直接记忆路径。端点代表理想化的门值。']},
+  {section:9,name:['Embedding','嵌入累加'],Figure:Embedding,
+    prompt:['Each position sends the gradient below its token. Change the last ID and watch which row collects the last contribution.',
+      '每个词元下方是该位置传回的梯度。切换末词，观察最后一项贡献落到哪一行。']},
+  {section:10,name:['Perplexity','困惑度'],Figure:Perplexity,
+    prompt:['Use the five targets from cell 3. Score the next token above the other three by the slider value. Only one position repeats the same token.',
+      '沿用第 3 格的五个目标。滑块控制下一词比其余三个词高多少分。只有一处当前词与下一词相同。']},
 ]

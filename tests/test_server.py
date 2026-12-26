@@ -387,10 +387,23 @@ class JournalTests(unittest.TestCase):
                                          key+"Known": [0, last]})
             self.assertEqual(self.put(state, revision)[0], 200)
             self.assertEqual(Journal(self.path).read(), {"revision": revision+1, "state": state})
-        invalid = self.request()[1]["state"]
-        invalid["entries"]["11"]["l11Answers"]["10"] = 1
-        self.assertEqual(self.put(invalid, 4)[0], 400)
-        self.assertEqual(Journal(self.path).read(), {"revision": 4, "state": state})
+        self.assertEqual(self.preview(state)[1]["state"], state)
+        for lesson, last in [(7, 9), (8, 10)]:
+            key = f"l{lesson}"
+            entry = entries[str(lesson)]
+            entry[key+"Section"] = last
+            entry[key+"Known"].append(last)
+            entry[key+"Answers"][str(last)] = 0
+        self.assertEqual(self.preview(state)[1]["state"], state)
+        self.assertEqual(self.put(state, 4)[0], 200)
+        for lesson, size in [(7, 10), (8, 11), (11, 10)]:
+            for field, invalid in [("Section", size), ("Known", [size]), ("Answers", {str(size): 1})]:
+                with self.subTest(lesson=lesson, field=field):
+                    bad = self.request()[1]["state"]
+                    bad["entries"][str(lesson)][f"l{lesson}{field}"] = invalid
+                    self.assertEqual(self.preview(bad)[0], 400)
+                    self.assertEqual(self.put(bad, 5)[0], 400)
+        self.assertEqual(Journal(self.path).read(), {"revision": 5, "state": state})
 
     def test_reject_unknown_lecture_but_recover_legacy_pointer_without_writing(self):
         original = {**study("saved"), "lesson": 9}

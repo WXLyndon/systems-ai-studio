@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMaterial } from '../StudyItem'
 import { Bars, Slider, Switch, type Experiment } from '../StudyChapter'
-import { attention, budget, headShape } from './model'
+import { attention, budget, crossAttention, headShape, positionPair } from './model'
 
 const fmt=(x:number)=>Number(x.toFixed(4))
 function Heatmap({en}:{en:boolean}) {
@@ -85,6 +85,45 @@ function Cache({en}:{en:boolean}) {
   </>
 }
 
+function Cross({en}:{en:boolean}) {
+  const [hide,setHide]=useState(0)
+  const [delta,set]=useState(6)
+  const rows=crossAttention(!!hide,delta)
+  const result=rows.map(({output},i)=>'O'+i+' = ['+output.map(fmt).join(', ')+']')
+  useMaterial('Cross attention: 2 queries, 3 regions. Last key hidden='+!!hide+', Δ V[2,0]='+delta+'; '+JSON.stringify(rows))
+  return <>
+    <Switch choices={en?['All regions','Hide region 2']:['全部区域','遮住区域 2']} index={hide} set={setHide}/>
+    <Slider label="Δ V[2,0]" min={-4} max={8} value={delta} set={set}/>
+    <p className="guide">Q₀ = K₀ = [1, 0] · Q₁ = K₁ = [0, 1] · K₂ = [1, 1]<br/>V = [[2, 0], [0, 8], [{4+delta}, 4]]</p>
+    {rows.map(({weights},i)=><div className="study-cells" key={i}>{weights.map((w,j)=>
+      <div key={j} style={{backgroundColor:'rgba(72,211,177,'+(0.04+0.35*w)+')'}}><small>Q{i} → K{j}</small>{fmt(w)}</div>)}</div>)}
+    <output>{result.join(' · ')}<br/>Δ O[:,0] = [{rows.map(r=>fmt(delta*r.weights[2])).join(', ')}]</output>
+  </>
+}
+
+function Positions({en}:{en:boolean}) {
+  const [t,set]=useState(1)
+  const [gap,move]=useState(2)
+  const {left,right,dot}=positionPair(t,gap)
+  const result='P('+t+') · P('+(t+gap)+') = '+fmt(dot)
+  useMaterial('Sinusoidal positions D=4, offset='+gap+', '+JSON.stringify({left,right})+'; '+result)
+  return <>
+    <Slider label="t" min={0} max={100} value={t} set={set}/>
+    <Slider label="Δ" min={0} max={20} value={gap} set={move}/>
+    <svg className="study-chart" viewBox="0 0 380 185" role="img" aria-label={en?'Two positional frequency pairs':'两个频率的位置向量'}>
+      {[0,2].map((j,i)=><g key={i} transform={'translate('+(95+190*i)+' 95)'}>
+        <text y="-70" textAnchor="middle" fill="#bac7db" fontSize="13">ω = {i?0.01:1}</text>
+        <circle r="60" fill="none" stroke="#475068"/>
+        <path d="M-65 0H65 M0 -65V65" stroke="#303642"/>
+        {[left,right].map((p,k)=><line key={k} x1="0" y1="0" x2={60*p[j+1]} y2={-60*p[j]}
+          stroke={k?'#ffab80':'#59d7b0'} strokeWidth={k?2:4} strokeLinecap="round"/>)}
+      </g>)}
+    </svg>
+    <output><span style={{color:'var(--mint)'}}>P({t}) = [{left.map(fmt).join(', ')}]</span><br/>
+      <span style={{color:'#ffab80'}}>P({t+gap}) = [{right.map(fmt).join(', ')}]</span><br/>{result}</output>
+  </>
+}
+
 export const labs:Experiment[]=[
   {section:4,Figure:Heatmap,name:['Mask test','掩码检验'],
     prompt:['Increase both components of K₂ by Δ and of V₂ by 2Δ. Compare rows 0 and 1 against Δ = 0. Toggle causal masking and inspect each row.',
@@ -98,4 +137,10 @@ export const labs:Experiment[]=[
   {section:9,Figure:Cache,name:['KV budget','缓存估算'],
     prompt:['Compare one materialized score matrix per head in a layer with the entire KV cache. These are separate estimates, not peak memory.',
       '比较单层所有头的完整分数矩阵与整套 KV 缓存。这两项分别估算，实际峰值还受实现影响。']},
+  {section:2,Figure:Cross,name:['Cross-attention','交叉注意力'],
+    prompt:['Two words query three image regions. Divide dot products by √2. Change one value and check which weights and outputs move. Then hide its key before Softmax.',
+      '两个词查询三个图像区域，点积除以 √2。改变一个值，观察权重和输出各自如何变化，再在 Softmax 前遮住对应的键。']},
+  {section:11,Figure:Positions,name:['Sinusoids','正弦位置编码'],
+    prompt:['Hold Δ fixed and move t. Compare the two vectors and their dot product. The plots use cosine horizontally and sine vertically.',
+      '固定间隔 Δ 平移 t，比较两个向量及其点积。图中横轴为余弦，纵轴为正弦。']},
 ]

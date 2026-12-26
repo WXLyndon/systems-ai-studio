@@ -31,6 +31,9 @@ export const questions: Question[] = [
   {ask:["Only the last token changes in a deterministic causal decoder. Which outputs can change?","确定性因果解码器只改末词，哪些位置的输出可能变化？"],
     options:["All · 全部","Last · 末位","None · 无"], correct:1,
     why:["No earlier row can use the new key or value.","之前的行无法使用新键值。"]},
+  {ask:["For four sinusoidal channels, move positions (1, 3) to (6, 8). What happens to the pure positional dot product?","四维正弦位置编码中，把位置 (1, 3) 换为 (6, 8)，纯位置向量点积如何变化？"],
+    options:["Unchanged","Doubles","Becomes zero"],correct:0,
+    why:["Both offsets are 2. Each pair contributes cos(2ωᵢ).","两组间隔都是 2，每对分量都贡献 cos(2ωᵢ)。"]},
 ]
 
 export const cards: Card[] = [
@@ -54,4 +57,6 @@ export const cards: Card[] = [
     back:["Reuse earlier keys and values across decoding steps. Memory grows with context.","跨步复用先前的键和值。所需内存随上下文增加。"]},
   {front:["How can you detect a leaking mask?","如何检查掩码泄漏？"],
     back:["Perturb a future token with dropout disabled and compare the earlier prefix. Add an unmasked control.","关闭 dropout，扰动未来词元并比较前缀。加入无掩码对照组。"]},
+  {front:["Do sinusoidal embeddings force attention to depend only on distance?","加上正弦位置向量后，注意力一定只依赖距离吗？"],
+    back:["No. The pure positional dot product depends on the offset, but token terms and projections also enter attention.","纯位置向量的点积只依赖间隔，但注意力还包含词元相关项和投影。"]},
 ]

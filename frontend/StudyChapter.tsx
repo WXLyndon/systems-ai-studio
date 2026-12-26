@@ -3,7 +3,7 @@ import { BookOpen, Code2, RotateCcw } from 'lucide-react'
 import type { Pair } from '../content/cs231n/lessons'
 import type { ChapterSection } from '../content/cs231n/chapter'
 import type { LessonView } from './Reader'
-import { CodeCell, CodeDownloads, Guide, makeNotebook, Title } from './Chapter'
+import { CodeCell, CodeDownloads, Guide, makeNotebook, navigationColumns, Title } from './Chapter'
 import { Review, Test } from './ChapterPractice'
 import { useStudyItem } from './StudyItem'
 import { compact, Parallel, Resource } from './lessonUI'
@@ -72,7 +72,7 @@ function Labs({labs,language}:{labs:Experiment[];language:LessonView['language']
   const lab=labs[mode]
   useStudyItem('lab',mode,lab.name,lab.prompt)
   return <>
-    <div className="lab-modes" data-count={labs.length}>{labs.map(({name},i)=>
+    <div className="lab-modes" style={navigationColumns(labs.length,6,3)}>{labs.map(({name},i)=>
       <button key={i} aria-pressed={mode===i} onClick={()=>setMode(i)}>{compact(name,language)}</button>)}</div>
     <ExperimentBoard key={mode} lab={lab} language={language}/>
   </>
@@ -85,8 +85,8 @@ function Assignment({chapter,language}:{chapter:Chapter;language:LessonView['lan
   useStudyItem('assignment',0,assignment,[...tasks.flat(),...next])
   return <>
     <Title text={assignment} language={language}/>
-    <Parallel language={language} text={['Start with the independent CPU notebook. Run the three cells in order in one Colab session. Compare your predictions with the checks below.',
-      '先用本站独立练习。将 Notebook 上传到 Colab，在同一个 CPU 会话里依次运行三格，把你的预测与下面的检查点对照。']}/>
+    <Parallel language={language} text={['Start with the independent CPU notebook. Run all cells in order in one Colab session. Compare your predictions with the checks below.',
+      '先用本站独立练习。将 Notebook 上传到 Colab，在同一个 CPU 会话里依次运行全部代码格，把你的预测与下面的检查点对照。']}/>
     <CodeDownloads book={book} en={en}/>
     <div className="resources">
       <Resource href="https://colab.research.google.com/"><Code2/>{en?'Open Colab':'打开 Colab'}</Resource>
