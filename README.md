@@ -108,6 +108,15 @@ npm start
 
 第 6 格的选做实验固定分数和种子 231。温度 1、k = 3、p = 0.8 时，贪心、温度采样、Top-k 和 Top-p 的八次独立抽样依次得到 `aaaaaaaa`、`aabfaced`、`aabcabcc`、`aabeabcc`。网页展示过滤后的分布。Notebook 另用训练好的模型逐步生成，观察前缀如何影响后续预测。
 
+第 6 步「CS336 · 准入自检」下方可展开选做的「CS336 衔接实验」。在新 CPU 会话中依次运行独立的四格 NumPy Notebook，或执行 `python3 content/cs231n/l11/bridge.py`。四组实验对应 [CS336 Assignment 1 的组件接口](https://github.com/stanford-cs336/assignment1-basics/blob/main/tests/adapters.py)，不改变 Tiny 的结构、参数量和六步进度。
+
+| 实验 | 可复算的检查 |
+| --- | --- |
+| 字节级 BPE | 用两个独立的 banana 片段做成本估算。合并一次 n 与 a，V 从 256 到 257，T 从 12 到 8。共享权重后两张词表的合计参数从 16448 减为 8224，输出投影计算量保持不变。 |
+| RMSNorm | 对四个分量同时加 2，检查 LayerNorm 输出不变，再解释 RMSNorm 的变化。 |
+| RoPE | 固定 m − n = 2，频率取 1 时，两位置一起平移，示例点积保持约 0.9093。 |
+| SwiGLU | 调节门投影和上投影。取隐藏宽度 43，对照 4128 个权重与原 GELU 层的 4096 个。 |
+
 在此前的 PyTorch 2.9.1 CPU 实验中，训练损失从约 2.318 降到 0.0021，反转标记后约为 4.524。这个对照说明模型记住了固定顺序。训练状态只统计 FP32 参数、梯度和两份 Adam 矩估计。计算量只统计稠密前向矩阵乘，每次乘加计两次运算。
 
 ### CS336 准备度自检
@@ -239,7 +248,9 @@ npm start
 ### L11 · 分布式训练
 
 1. 第 01–04 节从全局批次和有效词元权重出发，估算模型算力利用率与通信等待。第 05–07 节比较状态分片、张量并行和流水线。第 08–09 节区分节省显存的激活重算与故障后的训练恢复。读 [PyTorch DDP](https://docs.pytorch.org/docs/2.11/generated/torch.nn.parallel.DistributedDataParallel.html) 时重点核对同步时机。
-2. 第 10 节是本站独立练习。运行三格 Notebook 或 `python3 content/cs231n/l11/distributed.py`。检查不等长输入的梯度、显存与环形通信估算，比较恢复或丢弃动量后的一步更新。只需要 CPU 和 NumPy。通信数值来自理想模型，实际集群的带宽、重叠和步时需要实测。
+2. 第 10 节是本站独立练习。运行五格 Notebook 或 `python3 content/cs231n/l11/distributed.py`。检查不等长输入的梯度、显存与环形通信估算，比较恢复或丢弃动量后的一步更新。只需要 CPU 和 NumPy。通信数值来自理想模型，实际集群的带宽、重叠和步时需要实测。
+3. 第 11 节配合第 4 格。对照 [GPU 内存层次与性能限制](https://docs.nvidia.com/deeplearning/performance/dl-performance-gpu-background/index.html)，在峰值 128 TFLOP/s、带宽 1000 GB/s 的理想模型中将矩阵边长从 192 调到 384，再到 768，观察访存受限、平衡和计算受限。
+4. 第 12 节配合第 5 格。先预测 FP16 和 BF16 对 10⁻⁸、1.001、10⁵ 的舍入，再解释为何放大损失要早于反传。对照 [PyTorch AMP](https://docs.pytorch.org/docs/2.11/amp.html) 查看设备与算子的实际策略。
 
 ## 本地开发
 
@@ -253,9 +264,10 @@ npm start
 
 - `npm test` 检查 L1–L8 和 L11 的公式、三个专项、交互计算、双语内容、资料入口与助教协议，并用临时数据库和随机回环端口测试读写、版本冲突和无效输入。
 - `npm run build` 执行 `tsc --noEmit` 和 Vite 生产构建。两条命令都无需安装课程用的 NumPy 或 PyTorch。
-- 在已有 Playwright 环境中，将空白页面传给 [`checkChapterNavigation(page)`](tests/navigation.browser.mjs)。它使用实际的 L6、L8 和在内存中扩至 12 节的 L11，检查三种阅读区宽度下的概念、自测和复习导航。
+- 在已有 Playwright 环境中，将空白页面传给 [`checkChapterNavigation(page)`](tests/navigation.browser.mjs)。它使用 L6、L8 和 L11 的实际题库，检查三种阅读区宽度下的概念、自测和复习导航。
 - 将全新页面和本地构建地址传给 [`checkVisionWorkshop(page,url)`](tests/vision.browser.mjs)。用例拦截学习记录请求，从旧版 L6 八题、专项五步均已完成的状态继续，检查两个实验、窄屏布局、Notebook 下载、补答和刷新续读。
 - 同样用全新页面运行 [`checkSequenceLabs(page,url)`](tests/sequence.browser.mjs)。检查 L7、L8 的旧成绩补答、代码格归属和窄屏实验，以及 Tiny Transformer 的掩码、变长权重和采样策略。两份练习 Notebook 用各自的参考代码填入 TODO 后，从头运行全部单元格。
+- 用全新页面运行 [`checkBridge(page,url)`](tests/bridge.browser.mjs)。从 L11 旧版十题满分和 Tiny 六步完成状态出发，核对新实验、下载、窄屏、补答与刷新后的独立进度。
 - [浏览器回归用例](tests/tutor.browser.mjs)包括 `checkTutorPanel`、`checkTutorSelection`、`checkTutorCompatibility`、`checkTutorAvailability`、`checkAntigravity`、`checkTutorUpgrade`、`checkTutorUsage`、`checkTutorContext`、`checkTutorPrompts`、`checkTutorDraftRecovery`、`checkTutorSwitchAndQuota`、`checkTutorInvalidPreferences`、`checkTutorModelRecovery`、`checkTutorModePreferences`、`checkTutorTabPreferences` 和 `checkTutorTurnRecovery`。在已有 Playwright 环境中，为每个函数传入全新页面和本地构建地址，等待执行完毕后关闭页面。用例拦截 API，验证停止与存档同时发生、断线回读、会话冲突禁发、多标签页偏好、草稿保留、切换模型、撤销授权、版本不兼容、订阅确认失败、迟到的模型列表、已保存模型的核验次数、损坏偏好、快捷提问与默认模式、额度刷新与倒计时、上下文计数、历史轮数与场景化提问。
 - 在已有系统 C 编译器的 Mac 上，运行 `python3 -B tests/agy_sandbox.py` 单独验证系统权限。该检查不调用真实模型。已登录 Google AI Pro 的 Mac 可另行运行 `python3 -B tests/agy_smoke.py`，使用临时缓存和联网空会话验证首次复验、文件锁占用、同版本免重写与无效更新回退。
 - 课程代码另行核对。以 M7 为例，使用具备 NumPy 和 PyTorch 的解释器运行 `python3 -W error content/cs231n/l2/foundations.py`，再从页面下载 Notebook，独立执行各格及上面的调参示例。
@@ -300,8 +312,8 @@ L7、L8、L11 的阶段验收详情见 [Milestone 5 验收记录](MILESTONE5_PRO
 
 | 检查项 | L7 | L8 | L11 |
 | --- | --- | --- | --- |
-| 双语小节 / 自测题 / 复习卡 | 10 / 10 / 10 | 11 / 11 / 11 | 10 / 10 / 10 |
-| 交互实验 | 状态、敏感度、LSTM 门控、嵌入累加、困惑度 | 掩码、多头、图像块、KV 缓存、交叉注意力、正弦位置编码 | 批次、词元权重、通信、分片、流水线、重算 |
+| 双语小节 / 自测题 / 复习卡 | 10 / 10 / 10 | 11 / 11 / 11 | 12 / 12 / 12 |
+| 交互实验 | 状态、敏感度、LSTM 门控、嵌入累加、困惑度 | 掩码、多头、图像块、KV 缓存、交叉注意力、正弦位置编码 | 批次、词元权重、通信、分片、流水线、重算、算术强度、混合精度 |
 | 可复算的核心结果 | 共享梯度约 0.67815465 | 因果前缀变化 0，双向约 11.44376 | 全局词元均值 4，每进程发送 600 MB，恢复后权重 0.32 |
 | 自学练习 | A2 Q5（选做） | A3 Q1 | 独立 CPU 模拟 |
 

@@ -37,3 +37,8 @@
 @container (max-width:440px) {
   .tiny-weights { font-size:11px }
 }
+
+.bridge>.pair { margin:16px 0 }
+.bridge-pieces { display:flex; flex-wrap:wrap; gap:6px }
+.bridge-pieces b { padding:7px 10px; font:15px var(--mono); background:#16382f; color:var(--mint); border-radius:6px }
+.bridge .study-chart { max-width:350px }

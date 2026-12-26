@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMaterial } from '../StudyItem'
 import { Bars, Slider, Switch, type Experiment } from '../StudyChapter'
-import { batch, pipeline, replay, ring, stateMB, tokenMeans } from './model'
+import { batch, lowPrecision, pipeline, replay, ring, roofline, stateMB, tokenMeans } from './model'
 
 function Batch({en}:{en:boolean}) {
   const [d,setD]=useState(4)
@@ -106,6 +106,42 @@ function Replay({en}:{en:boolean}) {
   </>
 }
 
+function Roofline({en}:{en:boolean}) {
+  const [n,setN]=useState(192)
+  const [bw,setBW]=useState(1000)
+  const {intensity,ridge,peak,limit,compute,transfer}=roofline(n,bw)
+  const bound=intensity===ridge?(en?'Balanced':'平衡点'):intensity<ridge?(en?'Bandwidth bound':'访存受限'):(en?'Compute bound':'计算受限')
+  const result=bound+' · '+limit+' TFLOP/s\nt ≥ '+Number(Math.max(compute,transfer).toPrecision(4))+' μs'
+  useMaterial('Roofline, C = AB, 2 B/element, n='+n+', peak='+peak+' TFLOP/s, '+bw+' GB/s, I='+intensity+' FLOP/B. '+result)
+  return <>
+    <Slider label={en?'Matrix n':'矩阵边长 n'} min={96} max={1536} step={96} value={n} set={setN}/>
+    <Slider label="HBM GB/s" min={250} max={2000} step={250} value={bw} set={setBW}/>
+    <p className="guide">{en?'Peak':'峰值'} {peak} TFLOP/s · I = {intensity} FLOP/B · {en?'Ridge':'拐点'} {Number(ridge.toFixed(2))} FLOP/B</p>
+    <Bars labels={en?['Compute','HBM']:['计算','HBM 搬运']} values={[compute,transfer]} unit=" μs"/>
+    <output style={{whiteSpace:'pre-line'}}>{result}</output>
+  </>
+}
+
+function Precision({en}:{en:boolean}) {
+  const [power,setPower]=useState(-8)
+  const [factor,setFactor]=useState(0)
+  const [scale,setScale]=useState(16)
+  const x=Math.fround([1,1.001][factor]*10**power)
+  const shown=(n:number)=>Number(n.toPrecision(7))
+  const half=lowPrecision(x,'FP16'), bf=lowPrecision(x,'BF16')
+  const scaled=lowPrecision(x*2**scale,'FP16')
+  const result='FP16(g × 2^'+scale+') = '+shown(scaled)+' → '+shown(scaled/2**scale)
+  useMaterial('Gradient g='+x+' in FP32, FP16='+half+', BF16='+bf+'. '+result)
+  return <>
+    <Switch choices={['1 × 10ⁿ','1.001 × 10ⁿ']} index={factor} set={setFactor}/>
+    <Slider label={en?'Exponent n':'指数 n'} min={-10} max={6} value={power} set={setPower}/>
+    <div className="study-cells precision-values">{[x,half,bf].map((v,i)=><div key={i}><small>{['FP32','FP16','BF16'][i]}</small>{shown(v)}</div>)}</div>
+    <Slider label="log₂ S" min={0} max={20} value={scale} set={setScale}/>
+    <output>{result}<br/>{!Number.isFinite(scaled)?(en?'Overflow · skip update':'溢出 · 跳过更新'):
+      scaled===0?(en?'Underflow · try a larger S':'下溢为零 · 尝试增大 S'):(en?'Unscaled in FP32':'在 FP32 中还原')}</output>
+  </>
+}
+
 export const labs:Experiment[]=[
   {section:1,Figure:Batch,name:['Batch','全局批次'],
     prompt:['Halve the microbatch and keep the global batch fixed by adjusting accumulation. What changes per forward pass?',
@@ -125,4 +161,10 @@ export const labs:Experiment[]=[
   {section:8,Figure:Replay,name:['Replay','激活重算'],
     prompt:['With 16 equal-size inputs, sweep segment length k. Which choice minimizes the number of live inputs at peak?',
       '16 份输入等大。依次改变每段层数 k，哪种选择能让峰值时同时存活的输入最少？']},
+  {section:11,Figure:Roofline,name:['Roofline','算术强度'],
+    prompt:['For square matrices with two-byte elements, try n = 192, 384 and 768. Compare the two time floors. Then double the bandwidth.',
+      '每个元素占两字节。把方阵边长依次设为 192、384、768，比较计算和搬运各需多长时间，再把带宽翻倍。']},
+  {section:12,Figure:Precision,name:['Precision','混合精度'],
+    prompt:['Compare a gradient of 10⁻⁸ before and after scaling. Try 1.001 at n = 0 and 10⁵. Can increasing S hurt?',
+      '对照缩放前后的 10⁻⁸ 梯度。再试 n = 0 时的 1.001 和 n = 5 时的十万。增大 S 什么时候会适得其反？']},
 ]

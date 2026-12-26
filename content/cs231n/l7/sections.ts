@@ -99,7 +99,7 @@ export const sections: ChapterSection[] = [
       {math:"\\frac{\\partial L}{\\partial E_i}=\\sum_{t:s_t=i}\\frac{\\partial L}{\\partial X_t}",
         text:["The transpose of O collects all matching positions, including repeats across samples. A plain lookup contributes zero to unused rows. An indexed assignment can overwrite a repeated contribution.","O 的转置把同一编号的所有位置汇集到一起，包括跨样本的重复项。单看查表这条路径，未读取的行梯度为零。直接按索引赋值可能覆盖重复项。"]},
     ],
-    tip:["In section 8, cell 4, replace indexed addition with assignment. Which column of the dog gradient fails first?","把第 08 节第 4 格的索引累加改成赋值，dog 的梯度哪一列先出错？"],
+    tip:["In cell 4 of section 8, try grad[ids] += upstream on a fresh zero array. What happens to grad[dog]? Why can buffered indexing lose a contribution?","第 08 节第 4 格中，另取全零数组，试用 grad[ids] += upstream。grad[dog] 变成什么？为什么索引读出的临时副本会让重复行漏加？"],
   },
   {
     label:["Perplexity","困惑度"], heading:["From token loss to perplexity","从词元损失到困惑度"],

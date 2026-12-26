@@ -58,3 +58,30 @@ print("continuous, restored, missing velocity", continuous, restored, incomplete
 np.testing.assert_allclose(restored, continuous)
 np.testing.assert_allclose(continuous, [0.32, 4.8, 2])
 np.testing.assert_allclose(incomplete[0] - restored[0], 0.18)
+
+# %% Roofline · 单卡的吞吐上界
+def roofline(n, gb_s, peak_tf=128):
+    work, traffic = 2 * n**3, 3 * n**2 * 2  # FLOP, HBM bytes
+    compute_s = work / (peak_tf * 1e12)
+    transfer_s = traffic / (gb_s * 1e9)
+    return work / traffic, work / max(compute_s, transfer_s) / 1e12
+
+for n in (192, 384, 768):
+    print("n, FLOP/B, TFLOP/s ceiling", n, *roofline(n, 1000))
+np.testing.assert_allclose([roofline(n, 1000) for n in (192, 384, 768)],
+                           [[64, 64], [128, 128], [256, 128]])
+np.testing.assert_allclose(roofline(192, 500), [64, 32])
+
+# %% Precision · 量化与梯度缩放
+# Emulate BF16 rounding of positive, normal FP32 values in this short example.
+values = np.array([1e-8, 1.001, 1e5], dtype=np.float32)
+bits = values.view(np.uint32)
+bf = ((bits + 0x7fff + ((bits >> 16) & 1)) & 0xffff0000).view(np.float32)
+with np.errstate(over="ignore", under="ignore"):
+    half = values.astype(np.float16)
+    scale = 2.**16
+    recovered = (values[:1] * scale).astype(np.float16).astype(np.float32) / scale
+print("FP16, BF16, unscaled gradient", half, bf, recovered)
+assert half[0] == 0 and np.isinf(half[2]) and half[1] > 1
+assert bf[0] > 0 and np.isfinite(bf[2]) and bf[1] == 1
+np.testing.assert_allclose(recovered, values[:1], rtol=.001)

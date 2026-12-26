@@ -388,7 +388,7 @@ class JournalTests(unittest.TestCase):
             self.assertEqual(self.put(state, revision)[0], 200)
             self.assertEqual(Journal(self.path).read(), {"revision": revision+1, "state": state})
         self.assertEqual(self.preview(state)[1]["state"], state)
-        for lesson, last in [(7, 9), (8, 10)]:
+        for lesson, last in [(7, 9), (8, 10), (11, 11)]:
             key = f"l{lesson}"
             entry = entries[str(lesson)]
             entry[key+"Section"] = last
@@ -396,7 +396,7 @@ class JournalTests(unittest.TestCase):
             entry[key+"Answers"][str(last)] = 0
         self.assertEqual(self.preview(state)[1]["state"], state)
         self.assertEqual(self.put(state, 4)[0], 200)
-        for lesson, size in [(7, 10), (8, 11), (11, 10)]:
+        for lesson, size in [(7, 10), (8, 11), (11, 12)]:
             for field, invalid in [("Section", size), ("Known", [size]), ("Answers", {str(size): 1})]:
                 with self.subTest(lesson=lesson, field=field):
                     bad = self.request()[1]["state"]

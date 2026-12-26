@@ -41,3 +41,24 @@ export function replay(layers:number,segment:number) {
   const starts=layers/segment,extra=segment-1
   return {starts,extra,peak:starts+extra}
 }
+
+// C = AB with one read per input and one write per output, two bytes per element.
+export function roofline(n:number,bandwidth:number) {
+  const peak=128 // TFLOP/s, illustrative decimal units
+  const work=2*n**3, bytes=6*n**2
+  const compute=work/(peak*1e6), transfer=bytes/(bandwidth*1e3) // μs
+  const intensity=work/bytes, ridge=peak*1000/bandwidth
+  return {peak,work,bytes,compute,transfer,intensity,ridge,limit:Math.min(peak,intensity*bandwidth/1000)}
+}
+
+// Round a finite scalar to nearest, ties to even, retaining subnormals.
+export function lowPrecision(x:number,format:'FP16'|'BF16') {
+  if(x===0) return x
+  const [bits,maxExp]=format==='FP16'?[10,15]:[7,127]
+  const exp=Math.max(1-maxExp,Math.floor(Math.log2(Math.abs(x))))
+  const unit=2**(exp-bits)
+  const q=Math.abs(x)/unit
+  const lo=Math.floor(q)
+  const rounded=(q-lo===.5 ? lo+lo%2 : Math.round(q))*unit
+  return Math.sign(x)*(rounded>=2**(maxExp+1)?Infinity:rounded)
+}

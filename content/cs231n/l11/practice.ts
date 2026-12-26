@@ -31,6 +31,12 @@ export const questions: Question[] = [
   {ask:["With μ = 0.9, saved velocity 2 and next gradient 3, what velocity should a correct resume produce?","动量系数 0.9，快照中速度为 2，下一梯度为 3。正确恢复后的速度是多少？"],
     options:["3","4.8","5"], correct:1,
     why:["Keep 0.9 × 2 from history and add 3. Resetting velocity would give 3.","保留历史的 0.9 × 2，再加 3。若重置速度只得到 3。"]},
+  {ask:["At 64 FLOP/B with 1000 GB/s bandwidth and 128 TFLOP/s peak, what is the throughput ceiling?","算术强度 64 FLOP/B，带宽 1000 GB/s，峰值 128 TFLOP/s。吞吐上界是多少？"],
+    options:["128 TFLOP/s","192 TFLOP/s","64 TFLOP/s"], correct:2,
+    why:["64 × 10¹² FLOP/s from bandwidth is below the compute peak.","带宽只支持每秒 64 × 10¹² 次运算，低于计算峰值。"]},
+  {ask:["A tiny gradient vanishes in FP16. With loss scaling, when should you unscale gradients?","微小梯度在 FP16 中归零。使用损失缩放时，应该在什么时候还原梯度？"],
+    options:["Before clipping / 裁剪前","After clipping / 裁剪后","After updating / 更新后"], correct:0,
+    why:["Finish accumulation with a consistent scale. Restore once so clipping sees the true norm.","用同一缩放倍数完成累积，统一还原后再裁剪，才能按真实范数判断。"]},
 ]
 
 export const cards: Card[] = [
@@ -54,4 +60,8 @@ export const cards: Card[] = [
     back:["All parts describe the same step, are durable and verified, and the completion record is visible.","全部分片对应同一步，已持久化并核对，且完成标记可见。"]},
   {front:["How can you test resume correctness on CPU?","如何在 CPU 上检验恢复是否正确？"],
     back:["Run identical data continuously and with a restart. Compare the next weights and optimizer state. Drop momentum as a negative control.","固定数据，对照连续训练和中途恢复后的下一步权重及优化器状态。丢弃动量做反例。"]},
+  {front:["How does tile reuse affect the Roofline bound?","分块复用如何影响 Roofline 上界？"],
+    back:["Reusing data on chip saves HBM traffic for the same work. FLOP/B increases. The compute peak still caps throughput.","片上复用能以更少的 HBM 流量完成同样的计算，提高算术强度。吞吐仍受计算峰值约束。"]},
+  {front:["Why can BF16 represent 100000 approximately yet round 1.001 to one?","BF16 为什么能近似表示十万，却把 1.001 舍入到 1？"],
+    back:["Eight exponent bits give range. Seven fraction bits leave a gap of 1/128 immediately above one.","8 位指数提供大范围，7 位小数让 1 与下一个更大的可表示数相隔 1/128。"]},
 ]

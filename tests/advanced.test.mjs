@@ -25,7 +25,7 @@ for (const lesson of lessons.filter(l=>l.id>=7 && mainKey(l.id))) {
         if (math) katex.renderToString(math,{strict:'error',trust:false,throwOnError:true})
       }
     }
-    assert.deepEqual(sections.filter(s=>s.codeCells).map(s=>s.blocks.length),[key==='l11'?3:5])
+    assert.deepEqual(sections.filter(s=>s.codeCells).map(s=>s.blocks.length),[5])
     for(const q of questions) {
       pair(q.ask);pair(q.why)
       assert.equal(new Set(q.options).size,3)

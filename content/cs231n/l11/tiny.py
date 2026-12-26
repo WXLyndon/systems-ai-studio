@@ -355,7 +355,17 @@ def draws(seed=231):
 
 def pick(probs, u):
     # Inverse CDF in vocabulary order after filtering.
-    return int((probs.cumsum(0) <= u).sum())
+    if not 0 <= u < 1:
+        raise ValueError("Expected a draw in [0, 1)")
+    ids = torch.where(probs > 0)[0]
+    if not len(ids):
+        raise ValueError("No candidates")
+    cdf = probs[ids].cumsum(0)
+    # Leave any rounding gap to the last retained token, even with trailing zeros.
+    return int(ids[(cdf[:-1] <= u).sum()])
+
+edge = torch.tensor([0., .25, 0., .75 - 2**-52, 0.], dtype=torch.float64)
+assert [pick(edge, u) for u in (0., .25, 1 - 2**-53)] == [1, 3, 3]
 
 fixed = torch.tensor([2., 1., 1.5, 0., 0.5, -1., -0.5, -1.5])
 for mode in ("greedy", "temperature", "top-k", "top-p"):

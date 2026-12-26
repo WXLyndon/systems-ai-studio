@@ -17,7 +17,7 @@
     "l6": {"lesson": 6, "size": 10},
     "l7": {"lesson": 7, "size": 10},
     "l8": {"lesson": 8, "size": 11},
-    "l11": {"lesson": 11, "size": 10},
+    "l11": {"lesson": 11, "size": 12},
     "foundations": {"lesson": 2, "size": 8, "workshop": true},
     "torch": {"lesson": 6, "size": 7, "workshop": true},
     "capstone": {"lesson": 11, "size": 6, "workshop": true}

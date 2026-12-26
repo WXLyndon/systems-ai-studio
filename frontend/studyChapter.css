@@ -28,3 +28,9 @@
 .study-cells { display:flex; gap:6px; margin:15px 0; flex-wrap:wrap }
 .study-cells>div { flex:1 0 5em; background:#10151e; padding:10px 3px; border-radius:7px; text-align:center; color:var(--mint); font:13px var(--mono) }
 .study-cells small { display:block; color:var(--muted); margin-bottom:6px }
+
+@container (max-width:440px) {
+  .precision-values { flex-direction:column }
+  .precision-values>div { display:flex; justify-content:space-between; align-items:center; flex-basis:auto; padding:9px 12px }
+  .precision-values small { margin:0 }
+}

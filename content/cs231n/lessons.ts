@@ -141,7 +141,7 @@ export const lessons: Lesson[] = [
   },
   {
     id: 11, title: ['Distributed Training', '大规模分布式训练'], video: '9MvD-XsowsE',
-    keywords: ["DDP MFU throughput latency AllReduce data tensor pipeline parallelism gradient accumulation activation checkpointing ZeRO memory Adam FSDP padding sampling temperature top-k top-p","利用率 吞吐 显存 数据并行 张量并行 流水线 气泡 梯度累积 通信 归约 变长 采样 温度 激活检查点 断点恢复 分片"],
+    keywords: ["DDP MFU throughput latency AllReduce data tensor pipeline parallelism gradient accumulation activation checkpointing ZeRO memory Adam FSDP padding sampling temperature top-k top-p GPU HBM SRAM Roofline AMP BF16 FP16 BPE RMSNorm RoPE SwiGLU CS336","混合精度 算术强度 访存 带宽 梯度缩放 字节对编码 分词 旋转位置编码 利用率 吞吐 显存 数据并行 张量并行 流水线 气泡 梯度累积 通信 归约 变长 采样 温度 激活检查点 断点恢复 分片"],
     topic: ['Global batch size', '全局批大小'],
     lead: ['In synchronous data parallelism, each replica processes different samples. Gradients are combined before the replicas apply the same optimizer update.',
       '在同步数据并行中，每个副本处理不同的样本。梯度汇总后，各副本执行相同的优化器更新。'],
