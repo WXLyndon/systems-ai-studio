@@ -34,8 +34,8 @@ export const steps:ChapterSection[] = [
       '每轮训练后进入推理模式并暂停梯度记录。用全部 18 个验证样本评估，对照验证前后的 BN 批次数计数器。'],
     blocks:[{math:String.raw`L_{\rm val}=\frac{8L_1+8L_2+2L_3}{18}`,text:['Each batch returns its mean loss. A small final batch should contribute in proportion to its size. Sum correct predictions and divide by the number of examples. Validation accuracy on these simple stripes only tests this pipeline.',
       '各批输出的是平均损失。最后的小批应按其实际大小贡献。正确数先累加，再除以总样本数。简单条纹上的验证准确率只用于检查这套流程。']}],
-    tip:['In cell 4, call update in train mode with each image and its label exactly once per epoch. BN and Adam should each advance by eight. Switch to eval after the loop and verify that num_batches_tracked stays fixed during validation.',
-      '第 4 格每轮在训练模式下调用 update，每张图与对应标签恰好传入一次。BN 计数器和 Adam 步数都应增加 8。循环结束后切换到推理模式，确认验证期间 num_batches_tracked 保持不变。'],
+    tip:['In cell 4, call model.train() before the loop or inside update before the forward pass. Pass each image and label pair once per epoch. BN and Adam should each advance by eight. Verify that num_batches_tracked stays fixed during validation.',
+      '第 4 格可以在批次循环前调用 model.train()，也可以在 update 内、前向计算前调用。每轮每对图像和标签恰好传入一次，BN 计数器和 Adam 步数都应增加 8。确认验证期间 num_batches_tracked 保持不变。'],
   },
   {
     label:['Restore','恢复'], heading:['Reproduce the next optimizer step','验证能否接着训练'],
@@ -53,8 +53,8 @@ export const steps:ChapterSection[] = [
     blocks:[
       {text:['Deep-copy the winning state including BN buffers. A live state_dict can keep changing. Stripes often reach perfect accuracy while CE still falls. Predict how minimizing CE would change the stopping point.',
         '深拷贝最佳状态，包含 BN 缓冲区。直接保留 state_dict 可能随训练改变。条纹数据常在准确率满分后交叉熵继续下降。若改为最小化交叉熵，停止时机会怎样变？']},
-      {text:['After scheduler.step(), save the latest weights, Adam moments, scheduler and selection counters. Recreate the scheduler before loading optimizer state. Restore the best weights separately for evaluation.',
-        '在 scheduler.step() 后保存最新权重、Adam 矩、调度器和选择计数。载入优化器前先创建调度器。单独恢复最佳权重做验证。']},
+      {text:['After scheduler.step(), save the latest weights, Adam moments, scheduler and selection counters. Recreate the scheduler before loading optimizer state. Restore the best weights separately for evaluation. If you add metadata such as a dataset name, check that it also survives replay unchanged.',
+        '在 scheduler.step() 后保存最新权重、Adam 矩、调度器和选择计数。载入优化器前先创建调度器。单独恢复最佳权重做验证。如果还保存了数据集名称等元数据，重放后也要确认这些信息保持不变。']},
     ],
     tip:['Cell 6 marks trial weights and BN buffers with the epoch number. For validation accuracies of 70%, 60%, 80%, 80%, 75%, predict the saved epoch and patience counter at each step. Then omit scheduler recovery in a copy and locate the first replay mismatch.',
       '第 6 格给模拟模型的权重和 BN 缓冲区标上轮次。验证准确率依次为 70%、60%、80%、80%、75% 时，预测各步保存的轮次和未提升计数。另存一份，漏掉调度器恢复，找出重放时最先出现的差异。'],
@@ -66,8 +66,8 @@ export const steps:ChapterSection[] = [
     blocks:[
       {text:['Transposing changes strides. A flat view may fail. reshape may copy. Match inputs and class indices to the model device (CPU, MPS or CUDA). Use long indices for this CE. A meta tensor simulates the wrong device without hardware.',
         '转置改变步幅，展平 view 可能失败，reshape 可能复制。输入与类别索引都要和模型在同一设备（CPU、MPS 或 CUDA），本例类别索引用 long。用 meta 张量在 CPU 上模拟设备不一致。']},
-      {text:['detach cuts the path to the backbone. A new head can have gradients yet be absent from an old optimizer. Compare parameter identities and actual updates. With identical gradients, compare uniform AdamW decay to exempting biases and BN vectors. This policy avoids shrinking the learned BN scale toward zero. Test it on validation data.',
-        'detach 切断到骨干的路径。新头即使有梯度也可能不在旧优化器里。核对参数对象和实际更新。用相同梯度比较 AdamW 统一衰减与分组衰减。本例对偏置和 BN 向量免除衰减，避免把 BN 缩放系数拉向零。是否有益要在验证集上检验。']},
+      {text:['detach cuts the path to the backbone. A new head can have gradients yet be absent from an old optimizer. Check that each model parameter appears exactly once across the AdamW groups and receives one update. With identical gradients, compare uniform decay to exempting biases and BN vectors. This policy avoids shrinking the learned BN scale toward zero. Test it on validation data.',
+        'detach 切断到骨干的路径。新头即使有梯度也可能不在旧优化器里。核对每个模型参数在所有 AdamW 参数组中恰好出现一次，并且只更新一次。用相同梯度比较统一衰减与分组衰减。本例对偏置和 BN 向量免除衰减，避免把 BN 缩放系数拉向零。是否有益要在验证集上检验。']},
       {text:['Cast a large and a tiny value to FP16. Scaling before rounding can preserve a small gradient. Unscale before clipping and updating. Scaling cannot repair forward overflow.',
         '把大数和小数转成 FP16。舍入前放大可保留小梯度，裁剪和更新前需还原。梯度缩放无法修复前向溢出。']},
     ],

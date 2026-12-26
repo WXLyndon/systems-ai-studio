@@ -22,6 +22,41 @@ def run(code, scope=None):
 
 
 class NotebookChecks(unittest.TestCase):
+    def test_workshop_accepts_train_inside_update_and_learner_sample_counts(self):
+        reference = cells("l6/workshop.py")[:4]
+        expected = run(reference)
+        clear = "        optimizer.zero_grad(set_to_none=True)"
+        train = "    model.train()\n"
+        loop = "    for xb, yb in train:\n        update(xb, yb)"
+        self.assertEqual(reference[2].count(clear), 1)
+        self.assertEqual(reference[3].count(train), 1)
+        self.assertEqual(reference[3].count(loop), 1)
+        for variant in ("train inside update", "epoch_samples counter"):
+            with self.subTest(variant=variant):
+                code = reference.copy()
+                if variant == "train inside update":
+                    code[2] = code[2].replace(clear, "        model.train()\n" + clear)
+                    code[3] = code[3].replace(train, "")
+                else:
+                    code[3] = code[3].replace(loop, """    epoch_loss = epoch_samples = 0
+    for xb, yb in train:
+        epoch_loss += update(xb, yb) * len(yb)
+        epoch_samples += len(yb)
+    assert epoch_samples == len(train.dataset) and epoch_loss > 0""")
+                actual = run(code)
+                for name in ("model", "optimizer"):
+                    torch.testing.assert_close(actual[name].state_dict(), expected[name].state_dict(), rtol=0, atol=0)
+
+    def test_workshop_training_guard_is_removed_after_a_failed_forward(self):
+        code = cells("l6/workshop.py")
+        scope = run(code[:3])
+        model = scope["model"]
+        model.eval()
+        with self.assertRaisesRegex(AssertionError, "train mode"):
+            scope["update"](scope["images"], scope["labels"])
+        with torch.no_grad():
+            self.assertTrue(torch.isfinite(model(scope["images"])).all())
+
     def test_workshop_accepts_eval_immediately_after_the_training_loop(self):
         code = cells("l6/workshop.py")[:4]
         expected = run(code)
@@ -35,7 +70,8 @@ class NotebookChecks(unittest.TestCase):
     def test_workshop_rejects_incorrect_solutions(self):
         reference = cells("l6/workshop.py")
         for number, old, new, reason in [
-            (3, "    optimizer.zero_grad(set_to_none=True)", "", "gradient clearing"),
+            (3, "        optimizer.zero_grad(set_to_none=True)", "", "gradient clearing"),
+            (3, "loss = criterion(model(x), y)", "loss = criterion(model.eval()(x), y)", "train mode"),
             (3, "loss = criterion(model(x), y)", "loss = criterion(model(images), labels)", "batch arguments"),
             (3, "loss = criterion(model(x), y)", "loss = criterion(model(images), y)", "batch arguments"),
             (3, "loss = criterion(model(x), y)", "loss = criterion(model(x), labels)", "batch arguments"),
@@ -55,6 +91,8 @@ class NotebookChecks(unittest.TestCase):
             (6, "best_weights = deepcopy(model.state_dict())",
              "best_weights = deepcopy(model.state_dict())\n        best_weights['1.running_mean'].zero_()", "winning state"),
             (7, "grouped = torch.optim.AdamW(", "grouped = torch.optim.Adam(", "Use AdamW"),
+            (7, "[p for p in probe.parameters() if p.ndim > 1]", "[probe[0].weight]", "coverage"),
+            (7, '"weight_decay": 0.0}', '"weight_decay": 0.01}', "decay"),
         ]:
             with self.subTest(cell=number, removed=old, replacement=new):
                 code = reference[:number]
@@ -76,12 +114,51 @@ class NotebookChecks(unittest.TestCase):
                 for key, values in saved["state"].items():
                     self.assertEqual(replayed[key]["step"].item(), values["step"].item() + 1)
 
+    def test_workshop_snapshot_checks_tensors_and_nested_metadata(self):
+        code = cells("l6/workshop.py")[:6]
+        field = "scheduler=scheduler.state_dict(), epoch=epoch"
+        self.assertEqual(code[-1].count(field), 1)
+        code[-1] = code[-1].replace(field, field + ', dataset="stripes", meta={"tags": [("cpu", 1), None]}')
+        scope = run(code)
+        for changed in ("string", "nested", "missing key", "extra item", "tensor"):
+            with self.subTest(changed=changed):
+                snapshot = deepcopy(scope["last"])
+                if changed == "string":
+                    snapshot["dataset"] = "other"
+                elif changed == "nested":
+                    snapshot["meta"]["tags"][0] = ("cuda", 1)
+                elif changed == "missing key":
+                    del snapshot["meta"]
+                elif changed == "extra item":
+                    snapshot["meta"]["tags"].append(None)
+                else:
+                    snapshot["optimizer"]["state"][0]["step"].add_(1)
+                with self.assertRaisesRegex(AssertionError, "Replay changed the checkpoint"):
+                    scope["check_snapshot"](snapshot, scope["buffer"])
+
+    def test_adamw_rejects_duplicate_parameters_before_stepping(self):
+        code = cells("l6/workshop.py")
+        end = "\n# END"
+        self.assertEqual(code[-1].count(end), 1)
+        scope = run(code[:6])
+        # Append after construction so the check is independent of PyTorch's duplicate warning.
+        for group, param in [(0, "probe[0].weight"), (0, "probe[-1].weight"), (1, "probe[1].bias"),
+                             (1, "probe[0].weight")]:
+            with self.subTest(param=param):
+                duplicate = f'\ngrouped.param_groups[{group}]["params"].append({param})'
+                trial = code[-1].replace(end, duplicate + end)
+                with self.assertRaisesRegex(AssertionError, "exactly once"):
+                    run([trial], scope)
+                self.assertFalse(scope["grouped"].state)
+
     def test_adamw_comparison_preserves_custom_options(self):
         code = cells("l6/workshop.py")
         end = "\n])\n# END"
         self.assertEqual(code[-1].count(end), 1)
         code[-1] = code[-1].replace(end, "\n][::-1], lr=1e-4, eps=1e-7, betas=(0.8, 0.95))\n# END")
         scope = run(code)
+        for param in scope["probe"].parameters():
+            self.assertEqual(scope["grouped"].state[param]["step"].item(), 1)
         for group in scope["uniform_opt"].param_groups:
             self.assertEqual(group["eps"], 1e-7)
             self.assertEqual(group["betas"], (0.8, 0.95))

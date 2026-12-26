@@ -49,22 +49,19 @@ assert sum(p.numel() for p in model.parameters()) == 106
 
 # %% Overfit one fixed batch
 optimizer = torch.optim.Adam(model.parameters(), lr=0.03)
-epoch_samples = None  # Only record examples during the full epochs in cell 4.
 
-def sample_pairs(x, y):
-    # Exact comparisons are practical for our 64 tiny, unaugmented images.
-    return zip(x.flatten(1).tolist(), y.tolist())
+def check_train_mode(net, inputs):
+    assert net.training, "Switch to train mode before the training forward pass"
 
 def update(x, y):
-    assert model.training, "Switch back to train mode before each epoch"
-    if epoch_samples is not None:
-        epoch_samples.extend(sample_pairs(x, y))
-    # Task: Clear gradients, compute CE loss, backpropagate and step. / 清梯度、计算交叉熵 loss、反传并更新。
-    optimizer.zero_grad(set_to_none=True)
-    loss = criterion(model(x), y)
-    loss.backward()
-    optimizer.step()
-    # END
+    # Check at forward time. The hook is removed even if the exercise raises.
+    with model.register_forward_pre_hook(check_train_mode):
+        # Task: Clear gradients, compute CE loss, backpropagate and step. / 清梯度、计算交叉熵 loss、反传并更新。
+        optimizer.zero_grad(set_to_none=True)
+        loss = criterion(model(x), y)
+        loss.backward()
+        optimizer.step()
+        # END
     assert torch.isfinite(loss) and model[0].weight.grad is not None
     return loss.item()
 
@@ -104,21 +101,35 @@ def evaluate(net, batches):
     # END
     return loss_sum / total, correct / total
 
-expected_samples = sorted(sample_pairs(*train.dataset.tensors))
-for epoch in range(1, 7):
-    epoch_samples = []
-    tracked_before = model[1].num_batches_tracked.item()
-    steps_before = int(optimizer.state.get(model[0].weight, {}).get("step", 0))
-    # Task: Train one epoch with update. / 切回训练模式并遍历训练集。
+def train_batches(update):
+    # Task: Train one epoch with update. / 用 update 遍历训练集，确保前向时处于训练模式。
     model.train()
     for xb, yb in train:
         update(xb, yb)
     # END
+
+def check_epoch():
+    # Exact comparisons are practical for our 64 tiny, unaugmented images.
+    def sample_pairs(x, y):
+        return zip(x.flatten(1).tolist(), y.tolist())
+
+    seen = []
+    def record_update(x, y):
+        seen.extend(sample_pairs(x, y))
+        return update(x, y)
+
+    expected = sorted(sample_pairs(*train.dataset.tensors))
+    tracked_before = model[1].num_batches_tracked.item()
+    steps_before = int(optimizer.state.get(model[0].weight, {}).get("step", 0))
+    train_batches(record_update)
     tracked = model[1].num_batches_tracked.clone()
     assert tracked.item() - tracked_before == len(train), "Expected one training BN pass per batch"
     assert optimizer.state[model[0].weight]["step"].item() - steps_before == len(train), "Expected one Adam step per batch"
-    assert sorted(epoch_samples) == expected_samples, "Pass each training sample with its label to update exactly once"
-    epoch_samples = None
+    assert sorted(seen) == expected, "Pass each training sample with its label to update exactly once"
+    return tracked
+
+for epoch in range(1, 7):
+    tracked = check_epoch()
     val_loss, accuracy = evaluate(model, valid)
     assert not model.training
     assert torch.equal(tracked, model[1].num_batches_tracked)
@@ -134,10 +145,25 @@ with torch.no_grad():
 # %% Restore and compare
 # Only load the checkpoint this notebook created.
 def check_snapshot(snapshot, buffer):
+    def compare(actual, saved, path):
+        message = f"Replay changed the checkpoint at {path}"
+        assert type(actual) is type(saved), message
+        if isinstance(saved, dict):
+            assert actual.keys() == saved.keys(), message
+            for key in saved:
+                compare(actual[key], saved[key], f"{path}[{key!r}]")
+        elif isinstance(saved, (list, tuple)):
+            assert len(actual) == len(saved), message
+            for i, value in enumerate(saved):
+                compare(actual[i], value, f"{path}[{i}]")
+        elif torch.is_tensor(saved):
+            torch.testing.assert_close(actual, saved, rtol=0, atol=0, msg=message)
+        else:
+            assert actual == saved, message
+
     buffer.seek(0)
     original = torch.load(buffer, map_location="cpu", weights_only=True)
-    torch.testing.assert_close(snapshot, original, rtol=0, atol=0,
-                               msg="Replay changed the checkpoint. Restore Adam from a deep copy.")
+    compare(snapshot, original, "snapshot")
 
 buffer = io.BytesIO()
 torch.save({"model": model.state_dict(), "optimizer": optimizer.state_dict(),
@@ -294,15 +320,19 @@ assert id(probe[-1].weight) not in owned
 before = probe[-1].weight.detach().clone()
 old_opt.step()
 assert torch.equal(probe[-1].weight, before)
-# Task: Build grouped = AdamW for probe with one shared positive learning rate. Decay matrices and kernels at 0.01, vectors at zero. / 为 probe 构建共用正学习率的 grouped 参数组，矩阵和卷积核衰减 0.01，向量不衰减。
+# Task: Build grouped = AdamW with each probe parameter exactly once and one shared positive learning rate. Decay matrices and kernels at 0.01, vectors at zero. / 为 probe 构建 grouped，每个参数恰好加入一次，共用正学习率。矩阵和卷积核衰减 0.01，向量不衰减。
 grouped = torch.optim.AdamW([
     {"params": [p for p in probe.parameters() if p.ndim > 1], "weight_decay": 0.01},
     {"params": [p for p in probe.parameters() if p.ndim == 1], "weight_decay": 0.0},
 ])
 # END
 assert isinstance(grouped, torch.optim.AdamW), "Use AdamW for the decay comparison"
-rates = {id(p): g["weight_decay"] for g in grouped.param_groups for p in g["params"]}
-assert rates == {id(p): (0.01 if p.ndim > 1 else 0.) for p in probe.parameters()}
+rates = {}
+for group in grouped.param_groups:
+    for p in group["params"]:
+        assert id(p) not in rates, "Include each probe parameter exactly once"
+        rates[id(p)] = group["weight_decay"]
+assert rates == {id(p): (0.01 if p.ndim > 1 else 0.) for p in probe.parameters()}, "Check parameter coverage and decay"
 grouped.zero_grad(set_to_none=True)
 criterion(probe(images), labels).backward()
 assert probe[0].weight.grad is not None
