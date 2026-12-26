@@ -98,8 +98,8 @@ export const lessons: Lesson[] = [
   },
   {
     id: 6, title: ['CNN Architectures', '卷积架构与残差连接'], video: 'aVJy4O5TOk8',
-    keywords: ['AlexNet VGG Inception ResNet BatchNorm LayerNorm dropout transfer learning PyTorch DataLoader training loop checkpoint',
-      '残差连接 批归一化 层归一化 迁移学习 过拟合 专项实践 训练循环 数据加载 检查点'],
+    keywords: ['AlexNet VGG Inception ResNet BatchNorm LayerNorm normalization backward dropout transfer learning PyTorch DataLoader training loop checkpoint early stopping scheduler AdamW FP16',
+      '残差连接 批归一化 层归一化 归一化反传 随机失活 迁移学习 过拟合 专项实践 训练循环 数据加载 检查点 模型选择 早停 调度器 排障'],
     topic: ['Residual connections', '残差连接'],
     lead: ['An identity shortcut carries the input directly to the output. The residual branch learns a correction to the input.',
       '恒等捷径把输入直接传到输出。残差分支只需要学习给输入增加多少修正量。'],

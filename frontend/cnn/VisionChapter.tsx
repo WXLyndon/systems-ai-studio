@@ -1,4 +1,8 @@
-import { BookOpen, Code2, FileText } from 'lucide-react'
+import { useState } from 'react'
+import { BookOpen, Code2, Download, FileText } from 'lucide-react'
+import { starter } from '../capstone/model'
+import { Switch } from '../StudyChapter'
+import { download } from '../Notes'
 import { sections as l5 } from '../../content/cs231n/l5/sections'
 import { sections as l6 } from '../../content/cs231n/l6/sections'
 import { Workshop, notes } from '../Workshop'
@@ -11,16 +15,20 @@ import training from '../../content/cs231n/l6/workshop.py?raw'
 import type { Pair } from '../../content/cs231n/lessons'
 import type { LessonView } from '../Reader'
 import { Parallel, Resource } from '../lessonUI'
-import { CodeCell, CodeDownloads, Guide, makeNotebook, Title } from '../Chapter'
+import { CodeCell, CodeDownloads, NotebookButton, Guide, makeNotebook, Title } from '../Chapter'
 import { Review, Test } from '../ChapterPractice'
 import { Lab, labs } from './Labs'
 
-const codeSections = {5:[6,4,7],6:[2,6,7]}
+const codeSections = {5:[6,4,7],6:[2,6,7,8,9]}
 const books = {
   5:makeNotebook('CS231n-L5-Convolution.ipynb','cs231n_l5.py',conv,i=>notes(l5[codeSections[5][i]])),
-  6:makeNotebook('CS231n-L6-Architecture.ipynb','cs231n_l6.py',arch,i=>notes(l6[codeSections[6][i]])),
+  6:makeNotebook('CS231n-L6-Architecture.ipynb','cs231n_l6.py',arch,i=>notes(l6[codeSections[6][i]],true)),
 }
-const workshop = makeNotebook('CS231n-PyTorch-Workshop.ipynb','cs231n_pytorch.py',training,i=>notes(steps[i]))
+const workshop = makeNotebook('CS231n-PyTorch-Workshop.ipynb','cs231n_pytorch.py',training,i=>notes(steps[i],true))
+const exercise = makeNotebook('CS231n-PyTorch-Exercise.ipynb','pytorch_exercise.py',starter(training),i=>{
+  const intro=i===0?'Replace each TODO and its exception before running the cell.\n\n运行每格前替换其中的 TODO 和对应的异常。\n\n':''
+  return intro+notes(steps[i],true)
+})
 
 function assignmentLinks(en:boolean) {
   return <div className="resources">
@@ -46,8 +54,8 @@ const tasks:Record<5|6,{name:string;task:Pair;hint:Pair}[]> = {
   ],
   6:[
     {name:'Q1 · BatchNormalization.ipynb',
-      task:['Check per-feature means and variances with simple affine parameters, then test learned scale and shift. Compare training and test branches after updating running statistics.',
-        '先用简单的仿射参数检查每个特征的均值和方差，再测试缩放与平移。更新运行统计量后，对比训练与测试两个分支。'],
+      task:['Check per-feature means and variances, then test learned scale and shift. Compare training and test branches after updating running statistics. Check dx, dγ and dβ separately with central differences as in cell 4.',
+        '检查每个特征的均值和方差，再测试缩放与平移。更新运行统计量后，对比训练与测试两个分支。参照第 4 格用中心差分分别检查 dx、dγ 和 dβ。'],
       hint:['Read the assignment’s definition of momentum. Its coefficient may weight the old estimate, whereas PyTorch uses momentum for the new estimate.',
         '先读题目中 momentum 的定义。作业中的系数可能表示旧统计量的权重，PyTorch 的 momentum 则是新统计量的权重。']},
     {name:'Q2 · Dropout.ipynb',
@@ -71,8 +79,8 @@ function Assignment({id,language}:{id:5|6;language:LessonView['language']}) {
     <Parallel language={language} text={id===5?
       ['Run the three independent example cells in order on CPU before starting Q3. Check the first output 3, the shared weight gradient 10 and the 1,562 parameters. Use your own Stanford copy for the assignment.',
         '先在 CPU 上顺序运行本站独立示例的三格，再做 Q3。核对首个输出 3、共享权重梯度 10、参数量 1,562。正式作业使用自己的 Stanford 副本。']:
-      ['Run the three independent example cells on CPU. Verify the BN buffers, zero-residual shortcut and frozen backbone before beginning the assignment. Practice training a full model in the PyTorch workshop.',
-        '在 CPU 上顺序运行本站独立示例的三格，核对 BN 缓冲区、零残差捷径和冻结的骨干，再做正式作业。完整训练循环放在 PyTorch 专项。']}/>
+      ['Run the five example cells on CPU. Check BN buffers, the shortcut, frozen backbone, normalization gradients and dropout before beginning the assignment. Practice training a full model in the PyTorch workshop.',
+        '在 CPU 上顺序运行本站独立示例的五格，核对 BN 缓冲区、零残差捷径、冻结的骨干、归一化梯度和 Dropout，再做正式作业。完整训练循环放在 PyTorch 专项。']}/>
     <CodeDownloads book={books[id]} en={en}/>
     {assignmentLinks(en)}
     {tasks[id].map(t=><section key={t.name} className="l4-board">
@@ -82,16 +90,28 @@ function Assignment({id,language}:{id:5|6;language:LessonView['language']}) {
   </>
 }
 
+function TorchCell({index,en}:{index:number;en:boolean}) {
+  const [mode,setMode]=useState(0)
+  return <>
+    <Switch choices={en?['Exercise · TODO','Reference']:['练习 · TODO','参考实现']} index={mode} set={setMode}/>
+    <CodeCell key={mode} id={index} en={en} book={mode?workshop:exercise} exercise={!mode}/>
+  </>
+}
+
 export function TorchWorkshop(props:LessonView) {
   const {language}=props
   const en=language==='en'
   return <div className="cnn"><Workshop {...props} steps={steps} checks={checks}
     finish={['Ready for A2 Q4.','可以开始 A2 Q4 的 CIFAR-10 实践。']}
-    activity={i=><CodeCell book={workshop} id={i} en={en}/>}>
+    activity={i=><TorchCell index={i} en={en}/>}>
     <Title language={language} text={['PyTorch · Train a stripe classifier','PyTorch 专项 · 训练条纹分类器']}/>
-    <Parallel language={language} text={['Run the five cells in order in your own notebook. Answer each check here and confirm the run yourself. Progress is separate from L6 assignments. No code or results are uploaded to the studio.',
-      '在自己的 Notebook 中顺序运行五格。每步答对检查题，再手动确认运行结果。专项进度与 L6 作业分开记录，平台不接收运行代码或结果。']}/>
-    <CodeDownloads en={en} book={workshop}/>
+    <Parallel language={language} text={['Replace all 10 TODOs and their exceptions in the exercise. Run the seven cells in order. Check the reference separately. Answer each question here and confirm the run yourself. Progress is separate from L6 assignments. No code or results are uploaded to the studio.',
+      '在练习版中替换 10 处 TODO 和对应的异常，顺序运行七格。参考版可单独运行对照。每步答对检查题，再手动确认运行结果。专项进度与 L6 作业分开记录，平台不接收运行代码或结果。']}/>
+    <div className="code-controls">
+      <NotebookButton book={exercise} en={en} label={en?'Exercise Notebook':'练习版 Notebook'}/>
+      <NotebookButton book={workshop} en={en} label={en?'Reference Notebook':'参考版 Notebook'}/>
+      <button className="secondary" onClick={()=>download(workshop.script,workshop.python)}><Download/>{en?'Reference .py':'参考代码 .py'}</button>
+    </div>
     {assignmentLinks(en)}
   </Workshop></div>
 }
@@ -101,8 +121,10 @@ export default function VisionChapter(props:LessonView) {
   const id=lesson.id===5?5:6
   const en=language==='en'
   const sections=id===5?l5:l6
-  const [first,second,third]=labs[id]
-  const illustrations=id===5?[undefined,first,undefined,first,second,third]:[undefined,first,second,second,second,third]
+  const [first,second,third,backward,dropout]=labs[id]
+  const illustrations=id===5
+    ? [undefined,first,undefined,first,second,third]
+    : [undefined,first,second,second,second,third,undefined,undefined,backward,dropout]
   return <div className="l4 cnn">
     {tab==='concepts' && <Guide {...props} sections={sections} illustration={idx=>{
       const Demo=illustrations[idx]

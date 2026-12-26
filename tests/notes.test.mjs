@@ -52,15 +52,15 @@ test('restore reports grading and assignment switches even without changed answe
 test('restore compares confirmed workshop steps even when lecture totals or counts match',()=>{
   const raw={entries:{
     2:{l2Known:[1],foundationsKnown:[0,1,2,3,4,5,6,7]},
-    6:{torchKnown:[4,1]},
+    6:{torchKnown:[6,4,1]},
     11:{capstoneAnswers:{0:1}},
   }}
   const current=readStudy(raw)
-  const backup=readStudy({entries:{2:{l2Known:[1]},6:{torchKnown:[1,3]},11:{capstoneKnown:[0]}}})
+  const backup=readStudy({entries:{2:{l2Known:[1]},6:{torchKnown:[1,3,5]},11:{capstoneKnown:[0]}}})
   const changes=workshopChanges(current,backup)
   assert.deepEqual(changes.map(({lesson,before,after,size,removed})=>[lesson,before,after,size,removed]),[
     [2,8,0,8,[1,2,3,4,5,6,7,8]],
-    [6,2,2,5,[5]],
+    [6,3,3,7,[5,7]],
     [11,0,1,6,[]],
   ])
   const empty=readStudy({entries:{}})

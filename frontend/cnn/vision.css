@@ -35,16 +35,28 @@
 .skip-svg text:not([fill]) { fill:var(--text) }
 .cnn .answers button { overflow-wrap:anywhere }
 .cnn .answers .correct:hover { color:var(--mint); border-color:var(--mint) }
+.norm-gradients { display:flex; flex-wrap:wrap; justify-content:center; gap:16px }
+.norm-gradients .cnn-grid { flex:1 1 238px; max-width:300px }
+.norm-gradients .cnn-tiles>* { aspect-ratio:1.4 }
+.dropout-values { width:100%; table-layout:fixed; text-align:center; font:13px/2.3 var(--mono) }
+.dropout-values th { width:3ch; font-weight:500 }
+.dropout-values td { background:#10141b; color:var(--muted); border-radius:4px }
+.dropout-values .kept { background:#16302a; color:var(--mint) }
 @container (max-width:570px) {
   .cnn-matrices { flex-wrap:wrap }
   .convolution .cnn-grid:first-child { flex:1 1 100%; max-width:100% }
   .convolution .cnn-grid:first-child .cnn-tiles { max-width:208px; margin-inline:auto }
   .cnn-matrices .cnn-grid { flex:1 1 40%; max-width:148px }
   .cnn-matrices .cnn-grid:nth-child(3):last-child { max-width:142px }
-  .cnn-tiles { font-size:12px }
+  .cnn-tiles,.dropout-values { font-size:12px }
   .cnn-tiles>* { border-radius:4px }
   .cnn-fields { font-size:11px; gap:6px }
   .cnn-bar { gap:6px }
   .cnn .code-cell .row { padding:10px; font-size:12px; flex-wrap:wrap }
   .cnn-readout { font-size:12px }
+}
+
+.cnn .lab-modes { grid-template-columns:repeat(var(--nav-columns),minmax(0,1fr)) }
+@container (max-width:650px) {
+  .cnn .lab-modes { grid-template-columns:repeat(var(--compact-columns),minmax(0,1fr)) }
 }

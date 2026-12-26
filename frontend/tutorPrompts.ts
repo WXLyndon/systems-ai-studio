@@ -2,12 +2,12 @@ import type { Tab } from './journal'
 import type { Mode } from './tutorChat'
 
 type Scene = {tab:Tab; lesson:number; workshop:boolean; math:boolean; code:boolean
-  correct?:boolean; revealed?:boolean; tiny?:'exercise'|'reference'
+  correct?:boolean; revealed?:boolean; notebook?:'exercise'|'reference'
 }
 export type Prompt = {needs:'concept'|'code'; label:string; question:string; mode:Mode}
 
 // State selects a template locally. Never interpolate answers, card backs or pasted text.
-export function quickPrompts({tab,lesson,workshop,math,code,correct,revealed,tiny}:Scene, en:boolean):Prompt[] {
+export function quickPrompts({tab,lesson,workshop,math,code,correct,revealed,notebook}:Scene, en:boolean):Prompt[] {
   const prompts:Prompt[]=[]
   function add(mode:Mode, label:string, english:string, question:string, translation:string) {
     prompts.push({mode,needs:mode==='debug'?'code':'concept',label:en?english:label,question:en?translation:question})
@@ -15,12 +15,13 @@ export function quickPrompts({tab,lesson,workshop,math,code,correct,revealed,tin
   if (tab==='lecture') add('socratic','带着问题看','Watch with a question',
     '看这讲之前，我该带着什么问题？先问我一个能暴露前置知识盲点的问题。',
     'Give me one question to keep in mind as I watch. Start by checking a prerequisite I might have missed.')
-  if (tiny==='exercise') add('hint','拆解当前 TODO','Plan this TODO',
-    '只针对当前 Tiny Transformer 练习的第一处 TODO，先让我说出输入输出形状，再提示一个最小测试。不要写实现。',
-    'For the first TODO in this Tiny Transformer cell, ask for input and output shapes, then suggest one minimal test. Do not implement it.')
-  else if (tiny==='reference') add('debug','核对参考实现','Check the reference',
-    '从当前 Tiny Transformer 参考实现里选一步，让我解释它的张量形状和作用，再给一个能发现错误的边界用例。',
-    'Pick one step in this Tiny Transformer reference. Ask me to explain its shapes and purpose, then give a boundary test that could catch a mistake.')
+  const project=lesson===6?'PyTorch':'Tiny Transformer'
+  if (notebook==='exercise') add('hint','拆解当前 TODO','Plan this TODO',
+    `只针对当前 ${project} 练习的第一处 TODO，先让我说出预期的张量形状或状态变化，再提示一个最小测试。不要写实现。`,
+    `For the first TODO in this ${project} cell, ask about expected shapes or state changes, then suggest one minimal test. Do not implement it.`)
+  else if (notebook==='reference') add('debug','核对参考实现','Check the reference',
+    `从当前 ${project} 参考实现里选一步，让我解释它的张量形状或状态变化，再给一个能发现错误的边界用例。`,
+    `Pick one step in this ${project} reference. Ask me to explain its shapes or state changes, then give a boundary test that could catch a mistake.`)
   else if (tab==='assignment') add('hint','只提示下一步','One hint',
     '请只提示下一步该检查什么，留给我自己实现。先不要给完整代码或答案。',
     'Give me one hint about what to check next. Let me implement it without showing the solution or complete code.')

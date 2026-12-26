@@ -316,17 +316,24 @@ class JournalTests(unittest.TestCase):
         state["entries"]["6"].update(l6Section=2, l6Answers={"0": 0}, l6Known=[3],
                                      torchOpen=True, torchSection=4, torchAnswers={"4": 0}, torchKnown=[4])
         self.assertEqual(self.put(state, 1), (200, {"revision": 2}))
+        self.assertEqual(self.preview(state)[1]["state"], state)
+        state["entries"]["6"].update(l6Section=9, l6Answers={"0": 0, "8": 1, "9": 2}, l6Known=[3, 8, 9],
+                                     torchSection=6, torchAnswers={"4": 0, "5": 0, "6": 1}, torchKnown=[4, 5, 6])
+        self.assertEqual(self.preview(state)[1]["state"], state)
+        self.assertEqual(self.put(state, 2), (200, {"revision": 3}))
         for lesson, field, value in [
             ("5", "l5Section", 8), ("5", "l5Answers", {"8": 1}), ("5", "l5Known", [1, 1]),
-            ("6", "l6Section", True), ("6", "l6Answers", {"0": 3}), ("6", "l6Known", [8]),
-            ("6", "torchOpen", 1), ("6", "torchSection", 5), ("6", "torchKnown", [-1]),
-            ("6", "torchAnswers", {"0": False}),
+            ("6", "l6Section", True), ("6", "l6Answers", {"0": 3}),
+            ("6", "l6Section", 10), ("6", "l6Answers", {"10": 1}), ("6", "l6Known", [10]),
+            ("6", "torchOpen", 1), ("6", "torchKnown", [-1]), ("6", "torchAnswers", {"0": False}),
+            ("6", "torchSection", 7), ("6", "torchAnswers", {"7": 0}), ("6", "torchKnown", [7]),
         ]:
-            with self.subTest(field=field):
+            with self.subTest(field=field, value=value):
                 bad = self.request()[1]["state"]
                 bad["entries"][lesson][field] = value
-                self.assertEqual(self.put(bad, 2)[0], 400)
-        self.assertEqual(Journal(self.path).read(), {"revision": 2, "state": state})
+                self.assertEqual(self.preview(bad)[0], 400)
+                self.assertEqual(self.put(bad, 3)[0], 400)
+        self.assertEqual(Journal(self.path).read(), {"revision": 3, "state": state})
 
     def test_workshop_backups_round_trip_old_and_new_flags(self):
         data = study()

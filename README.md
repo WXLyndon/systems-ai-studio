@@ -5,7 +5,7 @@
 | 学习内容 | 从哪里进入 | 进度怎么看 |
 | --- | --- | --- |
 | 9 讲主线 · L1–L8、L11 | 左侧目录，按讲学习 | 顶栏只统计主线视频，右侧逐讲记录六项任务 |
-| 3 个专项 · 基础补遗、PyTorch、Tiny Transformer | 目录搜索名称，或打开 L2、L6、L11 的「编程作业」 | 各自记录确认进度，分别为 8 节、5 步、6 步 |
+| 3 个专项 · 基础补遗、PyTorch、Tiny Transformer | 目录搜索名称，或打开 L2、L6、L11 的「编程作业」 | 各自记录确认进度，分别为 8 节、7 步、6 步 |
 | 2 讲选修 · L12、L13 | 「选修拓展」中的导读、实验、练习和单题自测 | 独立记录讲次任务，视频不计入顶栏 |
 
 [启动和停止](#启动和停止) · [课程与作业](#课程与作业) · [三个专项](#三个专项) · [笔记与备份](#笔记预览搜索与备份) · [AI 助教](#ai-助教) · [逐讲参考](#逐讲参考) · [开发](#本地开发) · [验收](#主线验收清单)
@@ -75,13 +75,17 @@ npm start
 
 ### L6 · PyTorch 专项实践
 
-第 5 周做完 A2 Q1、Q2 后，用合成条纹图像练习训练流程。可先看 [Stanford PyTorch Review](https://colab.research.google.com/github/cs231n/cs231n.github.io/blob/master/pytorch.ipynb)。在同一个 CPU 会话中顺序运行 `CS231n-PyTorch-Workshop.ipynb` 的五格，或运行 `python3 content/cs231n/l6/workshop.py`。
+第 5 周做完 A2 Q1、Q2 后，用合成条纹图像练习训练流程。可先看 [Stanford PyTorch Review](https://colab.research.google.com/github/cs231n/cs231n.github.io/blob/master/pytorch.ipynb)。下载 `CS231n-PyTorch-Exercise.ipynb`，逐格替换 10 处 TODO 和对应的 `raise NotImplementedError`，在同一个 CPU 会话中依次运行七格。用新会话运行参考版 `CS231n-PyTorch-Workshop.ipynb` 或执行 `python3 content/cs231n/l6/workshop.py` 对照结果。
 
 1. 用 DataLoader 构建训练批次与独立验证集，检查最后一批为 (2, 1, 8, 8)。
 2. 核对 106 个参数、(8, 2) 的原始分数和整数标签。
 3. 让一个固定批次过拟合，再重新初始化模型和优化器。
 4. 训练六轮，按样本数聚合验证损失，确认验证没有更新 BN 缓冲区。
 5. 在内存中恢复模型和 Adam，在固定批次上核对推理输出和下一次更新。
+6. 比较每轮训练和验证的交叉熵与准确率。验证准确率严格提升时深拷贝最佳权重，连续两轮未提升就早停。用最佳权重复验，用最新检查点恢复 Adam 和 StepLR，重放一次固定批次更新。
+7. 排查转置后的 `view`、类别索引类型、设备不一致、误用 `detach` 和换头后优化器漏参。用相同梯度对比 AdamW 统一与分组衰减，检查 FP16 溢出、下溢及缩放的影响。
+
+这组条纹很容易分对。观察准确率不变时交叉熵是否还在下降。第 6 周再用 CIFAR-10 做多分类混淆矩阵和错例分析。
 
 ### L11 · Tiny Transformer 综合实践
 
@@ -211,9 +215,10 @@ npm start
 
 ### L6 · 卷积架构与残差连接
 
-1. 对照 [2025 视频](https://www.youtube.com/watch?v=aVJy4O5TOk8)、[2026 课件](https://cs231n.stanford.edu/slides/2026/lecture_6.pdf)、[视频配套课件](https://cs231n.stanford.edu/slides/2025/lecture_6.pdf)与 [ResNet 论文](https://arxiv.org/abs/1512.03385)。八节覆盖架构演进、瓶颈、BatchNorm、训练与推理、LayerNorm、残差、投影、迁移学习。
+1. 对照 [2025 视频](https://www.youtube.com/watch?v=aVJy4O5TOk8)、[2026 课件](https://cs231n.stanford.edu/slides/2026/lecture_6.pdf)、[视频配套课件](https://cs231n.stanford.edu/slides/2025/lecture_6.pdf)与 [ResNet 论文](https://arxiv.org/abs/1512.03385)。前八节覆盖架构演进、瓶颈、BatchNorm、训练与推理、LayerNorm、残差、投影、迁移学习。第 09–10 节练习归一化反传与 Dropout。
 2. 在「交互实验」中比较 64 → 16 → 64 与普通卷积的权重数。用默认输入更新一次 BN，应得运行均值 0.4、运行方差约 1.5667。改变第二个样本，比较 BN 训练模式、LN 和 BN 推理模式对第一个样本的影响。再检查斜率为 −1 时两条梯度路径如何抵消。
-3. 运行三格 Notebook 或 `python3 content/cs231n/l6/architecture.py`，核对归一化轴、两种捷径和冻结的参数与缓冲区。先做 [A2 Q1、Q2](https://cs231n.github.io/assignments2026/assignment2/)，完成 PyTorch 专项再做 Q4。
+3. 在「归一化反传」给第一个输出传入梯度 1。训练态 BN 在输入值 [1, 3, 5, 7] 处的梯度依次约为 [0.134, −0.179, −0.045, 0.089]。切到 LN，观察哪些位置发生变化。在「随机失活」对照 Y 和 dX，先调丢弃率，再重新采样或切到 eval。
+4. 顺序运行五格 Notebook 或 `python3 content/cs231n/l6/architecture.py`。前三格核对归一化轴、两种捷径和冻结的参数与缓冲区。第 4 格用 NumPy、中心差分与 PyTorch 核对 BN/LN 的 dx、dγ、dβ，第 5 格检查固定掩码反传和重复抽样均值。先做 [A2 Q1、Q2](https://cs231n.github.io/assignments2026/assignment2/)，完成 PyTorch 专项再做 Q4。
 
 ### L7 · 循环神经网络
 
@@ -242,7 +247,8 @@ npm start
 
 - `npm test` 检查 L1–L8 和 L11 的公式、三个专项、交互计算、双语内容、资料入口与助教协议，并用临时数据库和随机回环端口测试读写、版本冲突和无效输入。
 - `npm run build` 执行 `tsc --noEmit` 和 Vite 生产构建。两条命令都无需安装课程用的 NumPy 或 PyTorch。
-- 在已有 Playwright 环境中，将空白页面传给 [`checkChapterNavigation(page)`](tests/navigation.browser.mjs)。它在内存中把 L6、L8、L11 扩至 10、11、12 节，检查三种阅读区宽度下的概念、自测和复习导航。
+- 在已有 Playwright 环境中，将空白页面传给 [`checkChapterNavigation(page)`](tests/navigation.browser.mjs)。它使用实际的 L6 和在内存中扩至 11、12 节的 L8、L11，检查三种阅读区宽度下的概念、自测和复习导航。
+- 将全新页面和本地构建地址传给 [`checkVisionWorkshop(page,url)`](tests/vision.browser.mjs)。用例拦截学习记录请求，从旧版 L6 八题、专项五步均已完成的状态继续，检查两个实验、窄屏布局、Notebook 下载、补答和刷新续读。
 - [浏览器回归用例](tests/tutor.browser.mjs)包括 `checkTutorPanel`、`checkTutorSelection`、`checkTutorCompatibility`、`checkTutorAvailability`、`checkAntigravity`、`checkTutorUpgrade`、`checkTutorUsage`、`checkTutorContext`、`checkTutorPrompts`、`checkTutorDraftRecovery`、`checkTutorSwitchAndQuota`、`checkTutorInvalidPreferences`、`checkTutorModelRecovery`、`checkTutorModePreferences`、`checkTutorTabPreferences` 和 `checkTutorTurnRecovery`。在已有 Playwright 环境中，为每个函数传入全新页面和本地构建地址，等待执行完毕后关闭页面。用例拦截 API，验证停止与存档同时发生、断线回读、会话冲突禁发、多标签页偏好、草稿保留、切换模型、撤销授权、版本不兼容、订阅确认失败、迟到的模型列表、已保存模型的核验次数、损坏偏好、快捷提问与默认模式、额度刷新与倒计时、上下文计数、历史轮数与场景化提问。
 - 在已有系统 C 编译器的 Mac 上，运行 `python3 -B tests/agy_sandbox.py` 单独验证系统权限。该检查不调用真实模型。已登录 Google AI Pro 的 Mac 可另行运行 `python3 -B tests/agy_smoke.py`，使用临时缓存和联网空会话验证首次复验、文件锁占用、同版本免重写与无效更新回退。
 - 课程代码另行核对。以 M7 为例，使用具备 NumPy 和 PyTorch 的解释器运行 `python3 -W error content/cs231n/l2/foundations.py`，再从页面下载 Notebook，独立执行各格及上面的调参示例。
@@ -281,8 +287,8 @@ L7、L8、L11 的阶段验收详情见 [Milestone 5 验收记录](MILESTONE5_PRO
 
 | 检查项 | L5 | L6 |
 | --- | --- | --- |
-| 双语小节 / 自测题 / 复习卡 | 8 / 8 / 8 | 8 / 8 / 8 |
-| 交互实验 | 滑动卷积、池化梯度、感受野 | 瓶颈成本、BN/LN、残差路径 |
+| 双语小节 / 自测题 / 复习卡 | 8 / 8 / 8 | 10 / 10 / 10 |
+| 交互实验 | 滑动卷积、池化梯度、感受野 | 瓶颈成本、BN/LN、残差路径、归一化反传、随机失活 |
 | A2 自学安排 | Q3 | Q1、Q2、PyTorch 专项、Q4 |
 
 | 检查项 | L7 | L8 | L11 |
@@ -294,9 +300,9 @@ L7、L8、L11 的阶段验收详情见 [Milestone 5 验收记录](MILESTONE5_PRO
 
 - 每讲六个页签都能使用，视频在新标签页打开，两个年份的课件、课程笔记与对应作业入口可定位。搜索可用中英文主题词，例如 Softmax、预热、自动求导。
 - 逐节检查英文、中文、中英对照、左右对照。切换语言保留当前小节。公式能渲染，长公式和代码在自己的区域内滚动。桌面及窄屏上检查按钮与图表。
-- 用已知输入和极端值验证交互图。核对网页代码、下载的 Python 和 Notebook 代码一致，逐讲在独立 CPU 会话顺序运行三个单元格。
+- 用已知输入和极端值验证交互图。核对网页代码、下载的 Python 和 Notebook 代码一致，逐讲在独立 CPU 会话顺序运行全部单元格。
 - 用临时数据库验证新用户从 L2 开始。旧版单题在选择开始新版后计入第 1 题。检查错题重答、全对通过、卡片掌握与取消、摘录笔记、刷新续读及各讲记录互不影响。
-- 验证 L2 八节、L6 五步与 L11 六步专项的续读、确认、撤销及四种语言摘录。预览旧备份和完成数相同但步骤不同的备份，确认能定位将丢失的完成标记。检查取消导入不写库，恢复后刷新核对主讲及专项的进度。
+- 验证 L2 八节、L6 七步与 L11 六步专项的续读、确认、撤销及四种语言摘录。预览旧备份和完成数相同但步骤不同的备份，确认能定位将丢失的完成标记。检查取消导入不写库，恢复后刷新核对主讲及专项的进度。
 - 模拟章节或助教脚本加载失败，检查独立重试和草稿导出。加载成功后再切换小节、页签、面板，确认已加载的公式和内容不会重复显示占位符。
 - 用模拟助教核对预览与请求。打开预览后拖动白点、按方向键、切换和重置实验，再收起预览后调参。按钮与快捷键发送都应取到最新参数。切换笔记、摘录、专注、缩窄到 1119px 或收起助教时检查生成状态，点击「停止」或换讲时检查取消请求。
 - 运行 `npm test` 和 `npm run build`。浏览器操作、外部资源与 Notebook 执行另行检查。

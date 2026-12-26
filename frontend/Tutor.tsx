@@ -142,7 +142,7 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
     code:hasCode || codeIncluded,
     correct:answer===undefined?undefined:answer===(questions[qIndex]?.correct??lesson.quiz.correct),
     revealed:item?.kind==='card'?item.revealed:card,
-    tiny:practice?.key==='capstone' && hasCode ? (material.has('exercise')?'exercise':'reference') : undefined},en) : []
+    notebook:(practice?.key==='capstone' || practice?.key==='torch') && hasCode ? (material.has('exercise')?'exercise':'reference') : undefined},en) : []
   const missingMaterial=editor.needs==='code' ? !codeIncluded : editor.needs==='concept' && !enabled.concept
   const {context,parts} = composeContext(sources,included,snapshot)
   const attached=parts.filter(p=>p.included)

@@ -364,13 +364,16 @@ test('quota labels preserve threshold meaning and never assume a new allowance',
   assert.match(untilReset(0,false),/请刷新/)
 })
 
-test('quiz, flashcard and tiny exercise prompts reflect only the visible activity',()=>{
+test('quiz, flashcard and notebook prompts reflect only the visible activity',()=>{
   const quiz=correct=>quickPrompts({tab:'quiz',correct},false)[0].label
   assert.deepEqual([undefined,false,true].map(quiz),['先分析题意','定位错因','变式挑战'])
-  const tiny=state=>quickPrompts({lesson:11,tab:'assignment',workshop:true,tiny:state,code:true},true)[0]
-  assert.match(tiny('exercise').question,/TODO/)
-  assert.equal(tiny('exercise').mode,'hint')
-  assert.equal(tiny('reference').mode,'debug')
-  assert.equal(tiny('reference').needs,'code')
+  for(const [lesson,name] of [[6,'PyTorch'],[11,'Tiny Transformer']]) for(const en of [true,false]) {
+    const prompt=notebook=>quickPrompts({lesson,tab:'assignment',workshop:true,notebook,code:true},en)[0]
+    assert.match(prompt('exercise').question,/TODO/)
+    assert.equal(prompt('exercise').mode,'hint')
+    assert.equal(prompt('reference').mode,'debug')
+    assert.equal(prompt('reference').needs,'code')
+    for(const mode of ['exercise','reference']) assert.ok(prompt(mode).question.includes(name))
+  }
   assert.match(quickPrompts({tab:'review',revealed:true},false)[0].label,/复述/)
 })

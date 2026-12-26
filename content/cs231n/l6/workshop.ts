@@ -3,8 +3,8 @@ import type { ChapterSection, Question } from '../chapter'
 export const steps:ChapterSection[] = [
   {
     label:['Data','数据'], heading:['Build two independent splits','先分数据，再组成批次'],
-    intro:['Train on noisy vertical and horizontal stripes. Everything runs on CPU. Start a fresh Colab notebook from the download and execute all five cells in order. Only PyTorch and the Python standard library are used.',
-      '训练一个识别带噪声横条与竖条的分类器。下载 Notebook 后上传 Colab，使用 CPU 顺序运行五格。只用 PyTorch 和 Python 标准库。'],
+    intro:['Train on noisy vertical and horizontal stripes. Run all seven cells in order in one fresh CPU session. Only PyTorch and the Python standard library are required.',
+      '训练一个识别带噪声横条与竖条的分类器。在同一个新的 CPU 会话中顺序运行七格。只用 PyTorch 和 Python 标准库。'],
     blocks:[{text:['A Dataset supplies an image and a class index. DataLoader stacks these into NCHW inputs and a length-N vector of integer targets. Use different random seeds for training and validation. Keep the final small validation batch.',
       'Dataset 每次提供一张图和一个类别编号。DataLoader 把图组成 NCHW，把标签组成长度为 N 的整数向量。训练和验证使用不同的随机种子。保留验证集最后的小批次。']}],
     tip:['Run cell 1. Print one 8 × 8 image and its label. Read the stripe orientation before checking the class. Label 0 is vertical.',
@@ -12,8 +12,8 @@ export const steps:ChapterSection[] = [
   },
   {
     label:['Model','模型'], heading:['Predict the output shape and loss input','先推形状，再接损失函数'],
-    intro:['Trace Conv → BatchNorm → ReLU → global pooling → Flatten → Linear. One image becomes a pair of logits. The target is a class index in {0,1}.',
-      '逐层追踪卷积、BatchNorm、ReLU、全局池化、展平和线性层。一张图变成两个 logits，标签是 0 或 1。'],
+    intro:['Use nn.Sequential with a 3 × 3 convolution (1 → 8 channels, padding 1), BatchNorm2d, ReLU, adaptive average pooling to 1 × 1, Flatten and Linear. Each image yields two logits for a target in {0,1}.',
+      '用 nn.Sequential 串联 3 × 3 卷积（1 → 8 通道，填充 1）、BatchNorm2d、ReLU、自适应平均池化到 1 × 1、展平和线性层。一张图变成两个 logits，标签是 0 或 1。'],
     blocks:[{math:String.raw`8\cdot1\cdot3^2+2\cdot8+(8\cdot2+2)=106`,text:['The convolution has no bias. BN learns a scale and an offset per channel. The final head maps eight features to two scores. CrossEntropyLoss already applies log-softmax internally for class indices.',
       '卷积没有偏置。BN 每通道学习缩放和平移。分类头将八个特征映射为两个分数。对类别索引标签，CrossEntropyLoss 内部已包含 log-softmax。']}],
     tip:['Run cell 2. Expect logits (8, 2). Change the width to 12 in all three affected layers, predict the new count and update the assertion. Restore width 8 for the remaining steps.',
@@ -43,8 +43,36 @@ export const steps:ChapterSection[] = [
       '把检查点保存在内存中，恢复到新建的模型和优化器。先核对推理分数，再让两边在相同批次上各训练一步。'],
     blocks:[{text:['The model state contains parameters and BN buffers. Adam also tracks moments and a step counter. For exact replay with shuffling, dropout or a scheduler, also preserve random generator, sampler and scheduler states. This example fixes the next batch and has no stochastic layer.',
       '模型状态含参数和 BN 缓冲区。Adam 还记录矩估计与步数。若使用洗牌、Dropout 或调度器，精确重放还要保存随机数、采样器和调度器状态。此例固定下一批且无随机层。']}],
-    tip:['Run cell 5. Remove the optimizer restore in a scratch copy. Explain why matching logits no longer guarantees matching updates. Then apply these checks to A2 Q4 on CIFAR-10.',
-      '运行第 5 格。在实验副本中略去优化器恢复，解释为什么预测一致却不能保证更新一致。再把检查方法用到 A2 Q4 的 CIFAR-10 训练。'],
+    tip:['Run cell 5. Remove the optimizer restore in a scratch copy. Explain why matching logits no longer guarantees matching updates. Which epoch would you keep for inference?',
+      '运行第 5 格。在实验副本中略去优化器恢复，解释为什么预测一致却不能保证更新一致。推理时你会选哪一轮的模型？'],
+  },
+  {
+    label:['Selection','模型选择'],heading:['Keep the best model and the latest training state','分开保存最佳模型与最新训练状态'],
+    intro:['Start fresh. After each epoch measure training and validation CE and accuracy in eval mode. Choose the first maximum validation accuracy. Stop after two rounds without improvement.',
+      '重新训练。每轮后在推理模式下记录训练集与验证集的交叉熵和准确率。选验证准确率首次达到最高的模型，连续两轮没有提升就停止。'],
+    blocks:[
+      {text:['Deep-copy the winning state including BN buffers. A live state_dict can keep changing. Stripes often reach perfect accuracy while CE still falls. Predict how minimizing CE would change the stopping point.',
+        '深拷贝最佳状态，包含 BN 缓冲区。直接保留 state_dict 可能随训练改变。条纹数据常在准确率满分后交叉熵继续下降。若改为最小化交叉熵，停止时机会怎样变？']},
+      {text:['After scheduler.step(), save the latest weights, Adam moments, scheduler and selection counters. Recreate the scheduler before loading optimizer state. Restore the best weights separately for evaluation.',
+        '在 scheduler.step() 后保存最新权重、Adam 矩、调度器和选择计数。载入优化器前先创建调度器。单独恢复最佳权重做验证。']},
+    ],
+    tip:['Run cell 6. Compare the next update and learning rate on fixed data. Omit scheduler recovery in a copy and locate the first mismatch.',
+      '运行第 6 格，在固定数据上比较下一步更新和学习率。另存一份，漏掉调度器恢复，找出最先出现的差异。'],
+  },
+  {
+    label:['Debug','排障'],heading:['Find the first broken training invariant','定位训练中第一个异常'],
+    intro:['Predict each failure before running cell 7. Separate layout, device and dtype issues from gradient and optimizer issues.',
+      '先预测每个故障，再运行第 7 格。先看布局、设备和类型，再查梯度与优化器。'],
+    blocks:[
+      {text:['Transposing changes strides. A flat view may fail. reshape may copy. Match inputs and class indices to the model device (CPU, MPS or CUDA). Use long indices for this CE. A meta tensor simulates the wrong device without hardware.',
+        '转置改变步幅，展平 view 可能失败，reshape 可能复制。输入与类别索引都要和模型在同一设备（CPU、MPS 或 CUDA），本例类别索引用 long。用 meta 张量在 CPU 上模拟设备不一致。']},
+      {text:['detach cuts the path to the backbone. A new head can have gradients yet be absent from an old optimizer. Compare parameter identities and actual updates. With identical gradients, compare uniform AdamW decay to exempting biases and BN vectors. This policy avoids shrinking the learned BN scale toward zero. Test it on validation data.',
+        'detach 切断到骨干的路径。新头即使有梯度也可能不在旧优化器里。核对参数对象和实际更新。用相同梯度比较 AdamW 统一衰减与分组衰减。本例对偏置和 BN 向量免除衰减，避免把 BN 缩放系数拉向零。是否有益要在验证集上检验。']},
+      {text:['Cast a large and a tiny value to FP16. Scaling before rounding can preserve a small gradient. Unscale before clipping and updating. Scaling cannot repair forward overflow.',
+        '把大数和小数转成 FP16。舍入前放大可保留小梯度，裁剪和更新前需还原。梯度缩放无法修复前向溢出。']},
+    ],
+    tip:['Explain each expected exception and verify that both the backbone gradient and new head update return. Transfer these checks to A2 Q4.',
+      '逐一解释预期异常，核对骨干梯度和新头更新都已恢复，再迁移到 A2 Q4。'],
   },
 ]
 
@@ -54,4 +82,6 @@ export const checks:Question[] = [
   {ask:['Which call actually changes the parameters?','哪一步真正更新参数？'],options:['zero_grad()','backward()','step()'],correct:2,why:['Backward fills gradients. The optimizer applies the update.','反向传播计算梯度，优化器执行更新。']},
   {ask:['The three mean losses are 1, 1 and 4. What is their sample mean?','三批平均损失为 1、1、4，全部样本的平均损失是多少？'],options:['2','4/3','1'],correct:1,why:['(8 + 8 + 2 × 4) / 18 = 4/3.','按样本数加权得 (8 + 8 + 2 × 4) / 18 = 4/3。']},
   {ask:['Which state holds Adam moments?','Adam 的矩估计保存在哪里？'],options:['optimizer.state_dict()','model.state_dict()','model.training'],correct:0,why:['Matching network weights leaves Adam history unspecified.','只恢复模型参数无法找回 Adam 的历史统计量。']},
+  {ask:['Validation accuracy is 90%, 95%, 95%, 95%. With patience two and strict improvement, which epochs are best and last?','验证准确率依次为 90%、95%、95%、95%，严格提升且耐心值为二。最佳和最后轮次分别是？'],options:['2 / 4','3 / 4','4 / 4'],correct:0,why:['The two ties count as misses after epoch two.','第 2 轮后两次平局都算未提升。']},
+  {ask:['A replacement head has gradients but its weights never change. What should you inspect first?','换头后新层有梯度，权重却一直不变。先检查什么？'],options:['Batch size','Optimizer parameter IDs','Input stride'],correct:1,why:['The optimizer may still hold the old head.','优化器可能仍持有旧头的参数。']},
 ]

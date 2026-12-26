@@ -14,12 +14,12 @@
     "l3": {"lesson": 3, "size": 10},
     "l4": {"lesson": 4, "size": 8},
     "l5": {"lesson": 5, "size": 8},
-    "l6": {"lesson": 6, "size": 8},
+    "l6": {"lesson": 6, "size": 10},
     "l7": {"lesson": 7, "size": 8},
     "l8": {"lesson": 8, "size": 10},
     "l11": {"lesson": 11, "size": 10},
     "foundations": {"lesson": 2, "size": 8, "workshop": true},
-    "torch": {"lesson": 6, "size": 5, "workshop": true},
+    "torch": {"lesson": 6, "size": 7, "workshop": true},
     "capstone": {"lesson": 11, "size": 6, "workshop": true}
   }
 }

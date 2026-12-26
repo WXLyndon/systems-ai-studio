@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {createServer} from 'vite'
 import katex from 'katex'
 import {lessons} from '../content/cs231n/lessons.ts'
 import {slides,readings} from '../content/cs231n/resources.ts'
@@ -8,7 +10,9 @@ import {sections as l6} from '../content/cs231n/l6/sections.ts'
 import {questions as q5,cards as c5} from '../content/cs231n/l5/practice.ts'
 import {questions as q6,cards as c6} from '../content/cs231n/l6/practice.ts'
 import {steps,checks} from '../content/cs231n/l6/workshop.ts'
-import {convolve,kernels,pool,field,costs,normalization,initial,residual} from '../frontend/cnn/model.ts'
+import {convolve,kernels,pool,field,costs,normalization,initial,residual,normBackward,dropout} from '../frontend/cnn/model.ts'
+import {starter} from '../frontend/capstone/model.ts'
+import {readStudy,writeStudy,updateProgress} from '../frontend/progress.ts'
 
 test('each lecture has separate slides for both terms, including both parts of L1',()=>{
   for(const {id} of lessons) {
@@ -69,6 +73,47 @@ test('BN distinguishes batch and buffer estimators, LN isolates samples',()=>{
   }
 })
 
+test('one upstream gradient reaches only its normalization group and matches central differences',()=>{
+  const groups={BN:[[0,1,4,5],[2,3,6,7]],LN:[[0,1,2,3],[4,5,6,7]]}
+  for(const mode of ['BN','LN']) for(let source=0;source<8;source++) for(const dy of [-2,0,1]) {
+    const {input,dx,dgamma,dbeta}=normBackward(mode,source,dy)
+    const group=groups[mode].find(g=>g.includes(source))
+    const x=input.flat()
+    function loss(values,scale=1,bias=0) {
+      const mean=group.reduce((sum,i)=>sum+values[i],0)/4
+      const variance=group.reduce((sum,i)=>sum+(values[i]-mean)**2,0)/4
+      return dy*(scale*(values[source]-mean)/Math.sqrt(variance+1e-5)+bias)
+    }
+    function check(grad,f) {
+      const h=1e-5
+      assert.ok(Math.abs(grad-(f(h)-f(-h))/(2*h))<1e-8)
+    }
+    dx.flat().forEach((grad,i)=>{
+      check(grad,h=>loss(x.with(i,x[i]+h)))
+      if(!group.includes(i)) assert.equal(grad,0)
+    })
+    assert.ok(Math.abs(dx.flat().reduce((a,b)=>a+b))<1e-12)
+    check(dgamma,h=>loss(x,1+h))
+    check(dbeta,h=>loss(x,1,h))
+  }
+})
+
+test('inverted dropout shares a mask across passes, preserves expectations and bypasses eval',()=>{
+  const x=[1,2,3,4], dy=[1,-1,2,-2], draws=[.8,.1,.6,.2]
+  assert.deepEqual(dropout(x,dy,draws,.5,true),{scale:2,mask:[1,0,1,0],y:[2,0,6,0],dx:[2,0,4,0]})
+  const identity={scale:1,mask:[1,1,1,1],y:x,dx:dy}
+  assert.deepEqual(dropout(x,dy,draws,0,true),identity)
+  assert.deepEqual(dropout(x,dy,draws,.9,false),identity)
+  for(const p of [.1,.5,.9]) {
+    const draws=Array.from({length:10},(_,i)=>dropout([3],[-2],[i/10],p,true))
+    for(const [key,expected] of [['y',3],['dx',-2]]) {
+      assert.ok(Math.abs(draws.reduce((sum,d)=>sum+d[key][0],0)/10-expected)<1e-10)
+    }
+  }
+  assert.throws(()=>dropout(x,dy,draws,1,true),RangeError)
+  assert.throws(()=>dropout(x,dy,[],.5,true),RangeError)
+})
+
 test('both residual paths agree with finite differences away from the ReLU corner',()=>{
   for (const relu of [true,false]) for (const x of [-3,2]) for (const slope of [-2,-1,-.3,0,2]) {
     const v=residual(x,slope,relu)
@@ -81,8 +126,8 @@ test('both residual paths agree with finite differences away from the ReLU corne
 
 test('bilingual sections, KaTeX, cards and old answer indices remain usable',()=>{
   function pair(p) {assert.equal(p.length,2);assert.ok(p[0].trim() && /[\u4e00-\u9fff]/.test(p[1]))}
-  for (const [id,sections,questions,cards] of [[5,l5,q5,c5],[6,l6,q6,c6],[0,steps,checks,[]]]) {
-    assert.equal(sections.length,id?8:5)
+  for (const [id,sections,questions,cards,size] of [[5,l5,q5,c5,8],[6,l6,q6,c6,10],[0,steps,checks,[],7]]) {
+    assert.equal(sections.length,size)
     assert.equal(questions.length,sections.length)
     if(id){
       const quiz=lessons.find(l=>l.id===id).quiz
@@ -103,5 +148,49 @@ test('bilingual sections, KaTeX, cards and old answer indices remain usable',()=
       assert.ok(q.options[q.correct]);assert.equal(new Set(q.options).size,3)
     }
     for(const c of cards) {pair(c.front);pair(c.back)}
+  }
+})
+
+test('the seven workshop cells retain checks but replace all ten implementations in the exercise',()=>{
+  const source=readFileSync(new URL('../content/cs231n/l6/workshop.py',import.meta.url),'utf8')
+  const cells=s=>s.trim().split(/^# %% /m).slice(1)
+  const solved=cells(source), exercises=cells(starter(source))
+  assert.equal(solved.length,steps.length)
+  assert.equal(exercises.length,solved.length)
+  assert.deepEqual(exercises.map(s=>s.match(/# TODO:/g).length),[1,1,1,2,1,3,1])
+  for(const [i,cell] of exercises.entries()) {
+    assert.equal(cell.split('\n')[0],solved[i].split('\n')[0])
+    assert.doesNotMatch(cell,/# END|# Task:/)
+    const checks=s=>s.split('\n').filter(line=>/^ *(assert |torch.testing.assert_close)/.test(line))
+    assert.ok(checks(cell).length>0)
+    assert.deepEqual(checks(cell),checks(solved[i]))
+    const tasks=solved[i].matchAll(/^ *# Task: .+\n([\s\S]*?)^ *# END/gm)
+    for(const [,answer] of tasks) assert.ok(!cell.includes(answer))
+    assert.equal(cell.match(/raise NotImplementedError/g).length,cell.match(/# TODO:/g).length)
+  }
+})
+
+test('a completed eight-question L6 backup needs only the new answers and retains workshop progress',async()=>{
+  const vite=await createServer({configFile:false,envDir:false,server:{middlewareMode:true,ws:false,watch:null},
+    optimizeDeps:{noDiscovery:true}})
+  try {
+    const {completed}=await vite.ssrLoadModule('/frontend/journal.ts')
+    const lesson=lessons.find(l=>l.id===6)
+    const old={l6Section:7,l6Answers:{0:2,1:0,2:1,3:2,4:0,5:2,6:1,7:0},l6Known:[0,1,2,3,4,5,6,7],
+      torchSection:4,torchAnswers:{0:1,1:0,2:2,3:1,4:0},torchKnown:[0,1,2,3,4],note:'shared'}
+    const raw={lesson:6,language:'zh',tab:'quiz',entries:{6:old}}
+    const study=readStudy(raw)
+    assert.deepEqual(writeStudy(study),raw)
+    for(const i of old.torchKnown) assert.equal(checks[i].correct,old.torchAnswers[i])
+    const passed=()=>completed(study.entries[6],lesson)[4]
+    assert.equal(passed(),false)
+    for(const i of [8,9]) {
+      const entry=study.entries[6]
+      study.entries[6]=updateProgress(entry,'l6',{answers:{...entry.chapters.l6.answers,[i]:q6[i].correct}})
+      assert.equal(passed(),i===9)
+    }
+    assert.deepEqual(writeStudy(study).entries[6],{...old,l6Answers:{...old.l6Answers,8:1,9:2}})
+  } finally {
+    await vite.close()
   }
 })

@@ -19,22 +19,26 @@ def stripes(n, seed):
             images[i, 0, offset:offset+2, :] += 1
     return TensorDataset(images, labels)
 
+# Task: Set train to a shuffled DataLoader for stripes(64, 1), batch size 8. / 用 stripes(64, 1) 建立 train，打乱，每批八张。
 train = DataLoader(stripes(64, 1), batch_size=8, shuffle=True)
+# END
 valid = DataLoader(stripes(18, 2), batch_size=8)
 images, labels = next(iter(train))
 print(images.shape, labels.shape, labels.dtype)
+assert len(train.dataset) == 64 and isinstance(train.sampler, torch.utils.data.RandomSampler)
 assert images.shape == (8, 1, 8, 8)
 assert labels.dtype == torch.long and labels.shape == (8,)
 assert [len(y) for _, y in valid] == [8, 8, 2]
 
 # %% Model and loss
 def classifier():
+    # Task: Build the 106-parameter CNN described above. / 按讲解实现 106 参数的模型。
     return nn.Sequential(
         nn.Conv2d(1, 8, 3, padding=1, bias=False),
         nn.BatchNorm2d(8), nn.ReLU(), nn.AdaptiveAvgPool2d(1),
         nn.Flatten(1), nn.Linear(8, 2),
     )
-
+    # END
 model = classifier()
 criterion = nn.CrossEntropyLoss()
 logits = model(images)
@@ -46,11 +50,13 @@ assert sum(p.numel() for p in model.parameters()) == 106
 optimizer = torch.optim.Adam(model.parameters(), lr=0.03)
 
 def update(x, y):
+    # Task: Clear gradients, compute CE loss, backpropagate and step. / 清梯度、计算交叉熵 loss、反传并更新。
     optimizer.zero_grad(set_to_none=True)
     loss = criterion(model(x), y)
     loss.backward()
-    assert torch.isfinite(loss) and model[0].weight.grad is not None
     optimizer.step()
+    # END
+    assert torch.isfinite(loss) and model[0].weight.grad is not None
     return loss.item()
 
 model.train()
@@ -64,6 +70,7 @@ optimizer = torch.optim.Adam(model.parameters(), lr=0.03)
 # %% Train and validate
 @torch.no_grad()
 def evaluate(net, batches):
+    # Task: In eval mode accumulate loss_sum, correct and total by sample. / 切换推理模式，按样本累加 loss_sum、correct 和 total。
     net.eval()
     correct, total, loss_sum = 0, 0, 0.
     for x, y in batches:
@@ -71,17 +78,27 @@ def evaluate(net, batches):
         loss_sum += criterion(scores, y).item() * len(y)
         correct += (scores.argmax(1) == y).sum().item()
         total += len(y)
+    # END
     return loss_sum / total, correct / total
 
 for epoch in range(1, 7):
+    # Task: Train one epoch with update. / 切回训练模式并遍历训练集。
     model.train()
     for xb, yb in train:
         update(xb, yb)
+    # END
     tracked = model[1].num_batches_tracked.clone()
     val_loss, accuracy = evaluate(model, valid)
+    assert not model.training
     assert torch.equal(tracked, model[1].num_batches_tracked)
     print(epoch, round(val_loss, 4), round(accuracy, 3))
 assert accuracy >= 0.9
+# Check the short final batch against one full pass over this tiny dataset.
+with torch.no_grad():
+    xv, yv = valid.dataset.tensors
+    scores = model(xv)
+    torch.testing.assert_close(val_loss, criterion(scores, yv).item(), rtol=1e-5, atol=1e-7)
+    assert accuracy == (scores.argmax(1) == yv).sum().item() / len(yv)
 
 # %% Restore and compare
 # Only load the checkpoint this notebook created.
@@ -93,7 +110,9 @@ state = torch.load(buffer, map_location="cpu", weights_only=True)
 restored = classifier()
 restored.load_state_dict(state["model"])
 restored_opt = torch.optim.Adam(restored.parameters(), lr=0.03)
+# Task: Restore the Adam state. / 恢复 Adam 状态。
 restored_opt.load_state_dict(state["optimizer"])
+# END
 model.eval()
 restored.eval()
 with torch.no_grad():
@@ -107,3 +126,135 @@ for net, opt in [(model, optimizer), (restored, restored_opt)]:
 for a, b in zip(model.parameters(), restored.parameters()):
     torch.testing.assert_close(a, b)
 print("Restored epoch", state["epoch"], "and verified the same next step")
+
+# %% Select for inference, resume from the latest epoch
+from copy import deepcopy
+
+def fresh():
+    net = classifier()
+    opt = torch.optim.Adam(net.parameters(), lr=0.03)
+    schedule = torch.optim.lr_scheduler.StepLR(opt, step_size=2, gamma=0.5)
+    return net, opt, schedule
+
+def train_epoch(net, opt, batches):
+    net.train()
+    for x, y in batches:
+        opt.zero_grad(set_to_none=True)
+        criterion(net(x), y).backward()
+        opt.step()
+
+torch.manual_seed(231)
+model, optimizer, scheduler = fresh()
+history = []
+best_acc, patience, stale = -1., 2, 0
+for epoch in range(1, 13):
+    train_epoch(model, optimizer, train)
+    train_metrics = evaluate(model, train)
+    valid_metrics = evaluate(model, valid)
+    history.append((*train_metrics, *valid_metrics))
+    print(epoch, "train / valid (CE, acc)", train_metrics, valid_metrics)
+    scheduler.step()
+    # Task: On strict improvement update best_acc, best_epoch and best_weights (deep copy). Reset or increment stale. / 严格提升才更新最佳准确率、轮次与权重深拷贝。同步重置或递增 stale。
+    if valid_metrics[1] > best_acc:
+        best_acc, best_epoch, stale = valid_metrics[1], epoch, 0
+        best_weights = deepcopy(model.state_dict())
+    else:
+        stale += 1
+    # END
+    if stale >= patience:
+        break
+
+# Serialize the latest state separately, including the selection history.
+buffer = io.BytesIO()
+# Task: Save model, optimizer, scheduler, epoch, stale, best_epoch, best_weights and best_acc to buffer under those keys. / 用这些键把续训状态保存到 buffer，前三项取 state_dict()。
+torch.save(dict(model=model.state_dict(), optimizer=optimizer.state_dict(),
+                scheduler=scheduler.state_dict(), epoch=epoch, stale=stale,
+                best_epoch=best_epoch, best_weights=best_weights, best_acc=best_acc), buffer)
+# END
+buffer.seek(0)
+last = torch.load(buffer, map_location="cpu", weights_only=True)
+selected = classifier()
+selected.load_state_dict(last["best_weights"])
+assert last["best_epoch"] == best_epoch == 1 + max(range(len(history)), key=lambda i: history[i][3])
+assert last["best_acc"] == history[best_epoch-1][3]
+assert last["epoch"] == epoch == best_epoch + patience and last["stale"] == patience
+torch.testing.assert_close(evaluate(selected, valid), history[best_epoch-1][2:])
+print("Best / stopped", best_epoch, epoch)
+
+resume, opt, schedule = fresh()
+resume.load_state_dict(last["model"])
+opt.load_state_dict(last["optimizer"])
+# Task: Restore the LR schedule at the same epoch. / 恢复学习率调度进度。
+schedule.load_state_dict(last["scheduler"])
+# END
+assert schedule.state_dict() == scheduler.state_dict()
+# Continue deliberately past the stop for a replay test on fixed batches.
+for net, optim, sched in [(model, optimizer, scheduler), (resume, opt, schedule)]:
+    train_epoch(net, optim, [(images, labels)])
+    sched.step()
+assert opt.param_groups[0]["lr"] == optimizer.param_groups[0]["lr"]
+torch.testing.assert_close(resume.state_dict(), model.state_dict())
+torch.testing.assert_close(opt.state_dict(), optimizer.state_dict())
+print("Replay OK, next LR", schedule.get_last_lr())
+
+# %% Diagnostic bench · reproduce a failure before fixing it
+def expect_error(action):
+    try:
+        action()
+    except RuntimeError as error:
+        print("Expected:", str(error).splitlines()[0])
+    else:
+        raise AssertionError("The negative control unexpectedly passed")
+
+t = torch.arange(6).reshape(2, 3).T
+expect_error(lambda: t.view(-1))
+torch.testing.assert_close(t.reshape(-1), t.contiguous().view(-1))
+expect_error(lambda: criterion(logits, labels.float()))
+device = next(selected.parameters()).device
+# A device guard also works on a CPU-only machine.
+def checked_forward(x):
+    if x.device != device:
+        raise RuntimeError(f"input {x.device}, model {device}")
+    return selected(x)
+
+expect_error(lambda: checked_forward(torch.empty_like(images, device="meta")))
+scores = checked_forward(images.to(device))
+assert torch.isfinite(criterion(scores, labels.to(device=device, dtype=torch.long)))
+
+probe = classifier()
+old_opt = torch.optim.AdamW(probe.parameters())
+probe[-1] = nn.Linear(8, 2)
+features = probe[:-1](images)
+criterion(probe[-1](features.detach()), labels).backward()
+assert probe[0].weight.grad is None and probe[-1].weight.grad is not None
+owned = {id(p) for group in old_opt.param_groups for p in group["params"]}
+assert id(probe[-1].weight) not in owned
+before = probe[-1].weight.detach().clone()
+old_opt.step()
+assert torch.equal(probe[-1].weight, before)
+# Task: Build grouped = AdamW for probe. Decay matrices and kernels at 0.01, vectors at zero. / 为 probe 构建 grouped 优化器，矩阵和卷积核衰减 0.01，向量不衰减。
+grouped = torch.optim.AdamW([
+    {"params": [p for p in probe.parameters() if p.ndim > 1], "weight_decay": 0.01},
+    {"params": [p for p in probe.parameters() if p.ndim == 1], "weight_decay": 0.0},
+])
+# END
+rates = {id(p): g["weight_decay"] for g in grouped.param_groups for p in g["params"]}
+assert rates == {id(p): (0.01 if p.ndim > 1 else 0.) for p in probe.parameters()}
+grouped.zero_grad(set_to_none=True)
+criterion(probe(images), labels).backward()
+assert probe[0].weight.grad is not None
+# Copy the same weights and gradients to isolate AdamW's decay policy.
+uniform = deepcopy(probe)
+for a, b in zip(uniform.parameters(), probe.parameters()):
+    a.grad = b.grad.clone()
+torch.optim.AdamW(uniform.parameters(), lr=grouped.defaults["lr"], weight_decay=0.01).step()
+grouped.step()
+assert not torch.equal(probe[-1].weight, before)
+torch.testing.assert_close(probe[0].weight, uniform[0].weight)
+gap = (probe[1].weight - uniform[1].weight).detach()
+assert (gap > 0).all()  # BN scales started at one.
+print("BN scale difference (grouped - uniform)", gap)
+tiny = torch.tensor(1e-8)
+assert torch.isinf(torch.tensor(1e5).half()) and tiny.half() == 0
+assert (tiny * 1024).half().float() / 1024 > 0
+print("Device, labels, gradient path, optimizer and FP16 checks passed")

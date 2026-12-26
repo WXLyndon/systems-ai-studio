@@ -3,7 +3,8 @@ import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react'
 import { useMaterial, useStudyItem } from '../StudyItem'
 import type { Language } from '../journal'
 import { Parallel } from '../lessonUI'
-import { convolve, costs, field, initial, kernels, normalization, pool, residual } from './model'
+import { navigationColumns } from '../Chapter'
+import { normBackward, dropout, convolve, costs, field, initial, kernels, normalization, pool, residual } from './model'
 import './vision.css'
 
 type Props = {language:Language}
@@ -16,7 +17,7 @@ function Choices({options,value,pick}:{options:string[];value:number;pick:(i:num
 }
 
 function Grid({label,values,mark,select}:{label:string;values:Matrix;mark?:(i:number,j:number)=>boolean;select?:(i:number,j:number)=>void}) {
-  const max = Math.max(1,...values.flat().map(Math.abs))
+  const max = Math.max(...values.flat().map(Math.abs)) || 1
   return <div className="cnn-grid">
     <div>{label}</div>
     <div className="cnn-tiles" style={{gridTemplateColumns:`repeat(${values[0].length},1fr)`}}>
@@ -195,9 +196,63 @@ function SkipLab({language}:Props) {
   </section>
 }
 
+function BackwardLab({language}:Props) {
+  const en=language==='en'
+  const [mode,pick]=useState(0)
+  const [source,select]=useState(0)
+  const [dy,set]=useState(1)
+  const kind=mode===0?'BN':'LN'
+  const {input,dx,dgamma,dbeta}=normBackward(kind,source,dy)
+  useMaterial(`${kind} backward NCHW (2,2,1,2), γ=1, X=${JSON.stringify(input)}, dy[${source}]=${dy}, other entries zero. dx=${JSON.stringify(dx)}`)
+  return <section className="l4-board cnn-demo">
+    <h3>{en?'Where does one gradient go?':'一个梯度会传到哪里？'} · NCHW (2,2,1,2)</h3>
+    <Choices options={['BN','LN']} value={mode} pick={pick}/>
+    <Parallel language={language} text={['Click an input to send dy to its output alone. Each row is a sample, each pair of columns a channel. BN groups a channel across both rows. LN groups one whole row. Here γ = 1 and ε = 10⁻⁵.',
+      '点击输入位置，给对应输出单独传入 dy。每行一个样本，每两列一个通道。BN 跨行统计同一通道，LN 统计整行。这里 γ = 1，ε = 10⁻⁵。']}/>
+    <Range label="dy" value={dy} min={-2} max={2} step={0.5} set={set}/>
+    <div className="norm-gradients">
+      <Grid label="X" values={input} mark={(i,j)=>4*i+j===source} select={(i,j)=>select(4*i+j)}/>
+      <Grid label="dX" values={dx}/>
+    </div>
+    <div className="cnn-readout" aria-live="polite"><b>Σ dX = {fmt(dx.flat().reduce((a,b)=>a+b,0))}</b>
+      <span>Σ dγ = {fmt(dgamma)} · Σ dβ = {fmt(dbeta)}</span></div>
+    <Parallel language={language} text={['Which other entries move through the shared mean and variance? Switch from BN across samples to LN within one sample.',
+      '还有哪些位置通过共享均值和方差收到梯度？从跨样本的 BN 切换到样本内的 LN，观察非零区域。']}/>
+  </section>
+}
+
+function DropoutLab({language}:Props) {
+  const en=language==='en'
+  const [mode,pick]=useState(0)
+  const [p,set]=useState(0.5)
+  const [draws,resample]=useState([0.8,0.1,0.6,0.2])
+  const x=[1,2,3,4], dy=[1,-1,2,-2]
+  const {mask,scale,dx,y}=dropout(x,dy,draws,p,mode===0)
+  const rows={X:x,M:mask,Y:y,dY:dy,dX:dx}
+  useMaterial(`Inverted dropout ${mode?'eval':'train'}, p=${p}, scale=${fmt(scale)}, ${JSON.stringify(rows)}`)
+  return <section className="l4-board cnn-demo">
+    <h3>{en?'Trace one mask through both passes':'追踪同一掩码的前向与反传'}</h3>
+    <Choices options={['train','eval']} value={mode} pick={pick}/>
+    <Range label={en?'Drop rate p':'丢弃率 p'} value={p} min={0} max={0.9} step={0.1} set={set}/>
+    <div className="cnn-readout">
+      <b>{en?'Kept values':'保留项'} × {fmt(scale)}</b>
+      <button className="secondary" disabled={mode===1} onClick={()=>resample(draws.map(()=>Math.random()))}>
+        <RotateCcw/>{en?'Resample':'重新采样'}</button>
+    </div>
+    <table className="dropout-values" aria-label={en?'Dropout values and gradients':'随机失活输出与梯度'}>
+      <tbody>{Object.entries(rows).map(([name,values])=><tr key={name}>
+        <th scope="row">{name}</th>
+        {values.map((v,i)=><td key={i} className={mask[i]?'kept':''}>{fmt(v)}</td>)}
+      </tr>)}</tbody>
+    </table>
+    <Parallel language={language} text={['Read down one column. In train mode the same mask M gates Y and dX. The slider reuses the same random draws until you resample. In eval mode both paths pass through unchanged.',
+      '竖着读一列。训练时 Y 和 dX 共用掩码 M。拖动滑块时固定随机数，点击重新采样才换一组。切到 eval，两条路径都原样通过。']}/>
+  </section>
+}
+
 export const labs = {
   5:[WindowLab,PoolLab,FieldLab],
-  6:[CostLab,NormLab,SkipLab],
+  6:[CostLab,NormLab,SkipLab,BackwardLab,DropoutLab],
 }
 
 export function Lab({id,language}:{id:5|6;language:Language}) {
@@ -205,11 +260,11 @@ export function Lab({id,language}:{id:5|6;language:Language}) {
   const en=language==='en'
   const names=id===5
     ? [['Convolution','卷积'],['Pooling','池化'],['Field','感受野']] as const
-    : [['Cost','架构成本'],['BN / LN','BN / LN'],['Residual','残差路径']] as const
+    : [['Cost','架构成本'],['BN / LN','BN / LN'],['Residual','残差路径'],['Backward','归一化反传'],['Dropout','随机失活']] as const
   useStudyItem('lab',i,names[i])
   const Experiment=labs[id][i]
   return <>
-    <div className="lab-modes">{names.map((n,j)=><button key={j} aria-pressed={i===j} onClick={()=>pick(j)}>{n[en?0:1]}</button>)}</div>
+    <div className="lab-modes" style={navigationColumns(names.length,5,3)}>{names.map((n,j)=><button key={j} aria-pressed={i===j} onClick={()=>pick(j)}>{n[en?0:1]}</button>)}</div>
     <Experiment language={language}/>
   </>
 }

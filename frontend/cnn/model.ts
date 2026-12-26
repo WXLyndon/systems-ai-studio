@@ -66,9 +66,13 @@ export function stats(values:number[]) {
 
 export type Stats = ReturnType<typeof stats>
 export const initial:Stats = {mean:0,variance:1}
-export function normalization(shift:number, mode:'BN'|'LN'|'eval', running:Stats) {
+function normInput(shift:number) {
   // In NCHW order. Row = sample, first two entries = channel 0.
-  const input = [[1,3,4,6],[5,7,8,10].map(x=>x+shift)]
+  return [[1,3,4,6],[5,7,8,10].map(x=>x+shift)]
+}
+
+export function normalization(shift:number, mode:'BN'|'LN'|'eval', running:Stats) {
+  const input = normInput(shift)
   const batch = stats([1,3,5+shift,7+shift])
   const used = mode==='LN'?stats(input[0]):mode==='BN'?batch:running
   const normalized = (input[0][0]-used.mean)/Math.sqrt(used.variance+1e-5)
@@ -82,4 +86,30 @@ export function residual(x:number, slope:number, relu:boolean) {
   const gate = relu && sum<=0 ? 0 : 1
   const branchGrad = gate ? slope : 0
   return {branch,sum,output:relu?Math.max(0,sum):sum,skipGrad:gate,branchGrad,grad:gate+branchGrad}
+}
+
+// One upstream entry, unit affine scale. Each NCHW row holds two pairs of spatial values.
+export function normBackward(mode:'BN'|'LN',source:number,dy:number) {
+  const input=normInput(0)
+  const group=(i:number)=>mode==='BN'?Math.floor(i%4/2):Math.floor(i/4)
+  const active=(i:number)=>group(i)===group(source)
+  const x=input.flat()
+  const members=x.filter((_,i)=>active(i))
+  const {mean,variance}=stats(members)
+  const r=1/Math.sqrt(variance+1e-5)
+  const z=(i:number)=>(x[i]-mean)*r
+  const dx=input.map((row,n)=>row.map((_,j)=>{
+    const i=n*4+j
+    return active(i)?dy*r*(Number(i===source)-(1+z(i)*z(source))/members.length):0
+  }))
+  return {input,dx,dgamma:dy*z(source),dbeta:dy}
+}
+
+export function dropout(x:number[],dy:number[],draws:number[],p:number,training:boolean) {
+  if (!(p>=0 && p<1) || dy.length!==x.length || draws.length!==x.length)
+    throw new RangeError('Expected 0 ≤ p < 1 and one upstream gradient and draw per input')
+  const mask=x.map((_,i)=>Number(!training || draws[i]>=p))
+  const scale=training?1/(1-p):1
+  const apply=(value:number,i:number)=>mask[i]?value*scale:0
+  return {mask,scale,y:x.map(apply),dx:dy.map(apply)}
 }

@@ -17,6 +17,8 @@ export const questions:Question[] = [
     why:['Pooling halves spatial size but keeps 16 channels. The projection also changes width.','池化只会减半空间尺寸，通道仍为 16。投影还能改变通道数。']},
   {ask:['Frozen backbone weights, drifting BN buffers. What should follow model.train() to keep the backbone fixed?','已冻结骨干参数，但 BN 缓冲区仍在变化。model.train() 之后还需要哪一步？'],options:['backbone.eval()','optimizer.zero_grad()','loss.detach()'],correct:0,
     why:['Changing the backbone mode prevents BN updates. Parameter gradients and buffer updates are separate.','切换骨干模式可以阻止 BN 更新。参数梯度与缓冲区更新互相独立。']},
+  {ask:['Only one output has nonzero dy. Which inputs can receive dx in training BN on N × D?','对 N × D 的训练态 BN，只有一个输出的 dy 非零，哪些输入可能收到梯度？'],options:['Same row','Same feature across samples','All features'],correct:1,why:['Mean and variance link the samples in that feature.','同一特征的均值与方差连接不同样本。']},
+  {ask:['A unit survives inverted dropout with drop rate 0.25 and dy = 3. What is dx?','丢弃率 0.25 的反向缩放式 Dropout 保留了一个单元，dy = 3。dx 是多少？'],options:['3','0','4'],correct:2,why:['Reuse the mask and divide by 0.75.','复用掩码并除以保留率 0.75。']},
 ]
 
 export const cards:Card[] = [
@@ -28,4 +30,6 @@ export const cards:Card[] = [
   {front:['Can a residual gradient vanish?','残差块的梯度能消失吗？'],back:['Yes. The branch can cancel the shortcut or a subsequent gate can close.','可以。分支可能与捷径抵消，后续激活也可能截断梯度。']},
   {front:['What happens when a projection block has zero residual?','投影块的残差为零时，输出是什么？'],back:['The pre-activation output is P(x), with the projected shape.','激活前输出为 P(x)，形状取决于投影。']},
   {front:['What must you check after unfreezing a stage?','解冻一个阶段后要检查什么？'],back:['Gradients, module modes, optimizer membership and learning rate.','检查梯度、模块模式、优化器参数组和学习率。']},
+  {front:['Which reductions change between BN and LN on N × D?','N × D 的 BN 与 LN 反传有哪些归约轴不同？'],back:['For dx, average g and g·z across N for BN and D for LN. Sum dy·z and dy across N for both affine gradients.','求 dx 时，BN 沿 N、LN 沿 D 平均 g 和 g·z。两者的仿射梯度都沿 N 累加 dy·z 和 dy。']},
+  {front:['Why freeze a dropout mask during gradient checks?','检查 Dropout 梯度时为什么要固定掩码？'],back:['Both perturbations and backward must use the same sampled function. A dropped input gets zero gradient.','两次扰动和反传必须使用同一个抽样函数。被丢弃的输入梯度为零。']},
 ]

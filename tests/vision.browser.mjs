@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
+import {starter} from '../frontend/capstone/model.ts'
+
+// Use a fresh local Playwright page. All writes go to this in-memory pre-expansion record.
+export async function checkVisionWorkshop(page,url) {
+  let revision=0
+  let state={lesson:6,tab:'concepts',language:'stack',entries:{6:{
+    l6Section:7,l6Answers:{0:2,1:0,2:1,3:2,4:0,5:2,6:1,7:0},l6Known:[0,1,2,3,4,5,6,7],
+    torchSection:4,torchAnswers:{0:1,1:0,2:2,3:1,4:0},torchKnown:[0,1,2,3,4],
+  }}}
+  await page.route('**/api/**',route=>{
+    const req=route.request()
+    if(new URL(req.url()).pathname!=='/api/journal') return route.abort()
+    if(req.method()==='PUT') {
+      state=req.postDataJSON().state
+      return route.fulfill({json:{revision:++revision}})
+    }
+    return route.fulfill({headers:{'X-Studio-Instance':'test'},json:{state,revision}})
+  })
+  const button=name=>page.getByRole('button',{name,exact:true})
+  const tab=name=>page.locator('.tabs').getByRole('button',{name,exact:true}).click()
+  const code=page.locator('.cnn .code-cell code')
+  async function narrow() {
+    await page.setViewportSize({width:320,height:740})
+    await page.locator('aside.outline').waitFor({state:'hidden'})
+    await page.locator('aside.journal').waitFor({state:'hidden'})
+    const overflow=await page.locator('main .scroll,.lab-modes button,.cnn-tiles>*,.dropout-values td,.torch-steps button')
+      .evaluateAll(nodes=>nodes.filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>el.className))
+    assert.deepEqual(overflow,[])
+    await page.setViewportSize({width:1440,height:900})
+    await page.locator('aside.outline').waitFor()
+  }
+  const python=file=>readFile(new URL('../content/cs231n/l6/'+file,import.meta.url),'utf8')
+  async function notebook(label,name,source) {
+    const [file]=await Promise.all([page.waitForEvent('download'),button(label).click()])
+    assert.equal(file.suggestedFilename(),name)
+    const {cells}=JSON.parse(await readFile(await file.path(),'utf8'))
+    const blocks=source.trim().split(/^# %% /m).slice(1)
+    assert.equal(cells.length,blocks.length*2)
+    return blocks.map((part,i)=>{
+      const [title,...lines]=part.split('\n')
+      assert.ok(cells[2*i].source.includes(title))
+      assert.equal(cells[2*i+1].source,lines.join('\n').trim())
+      return cells[2*i+1].source
+    })
+  }
+  await page.setViewportSize({width:1440,height:900})
+  await page.goto(url)
+  const sections=page.locator('.cnn .l4-index button')
+  await sections.nth(7).waitFor()
+  assert.equal(await sections.nth(7).getAttribute('aria-current'),'step')
+  const arch=await notebook('下载完整 Notebook','CS231n-L6-Architecture.ipynb',await python('architecture.py'))
+  assert.equal(arch.length,5)
+  for(const [i,index] of [2,6,7,8,9].entries()) {
+    await sections.nth(index).click()
+    assert.equal((await code.textContent()).trim(),arch[i])
+  }
+  await tab('交互实验')
+  const modes=page.locator('.cnn .lab-modes button')
+  await modes.nth(3).click()
+  const dx=page.locator('.cnn-grid').last().locator('.cnn-tiles span')
+  assert.deepEqual(await dx.allTextContents(),['0.134','-0.179','0','0','-0.045','0.089','0','0'])
+  await button('LN').click()
+  await page.locator('.cnn-tiles button').last().click()
+  assert.deepEqual((await dx.allTextContents()).map(Number).map(Boolean),[false,false,false,false,true,true,true,true])
+  await page.getByRole('slider').press('Home')
+  assert.equal((await dx.allTextContents()).at(-1),'-0.299')
+  await narrow()
+  await modes.nth(4).click()
+  const values=()=>page.locator('.dropout-values tr').last().locator('td').allTextContents()
+  assert.deepEqual(await values(),['2','0','4','0'])
+  await narrow()
+  await button('eval').click()
+  assert.ok(await button('重新采样').isDisabled())
+  assert.deepEqual(await values(),['1','-1','2','-2'])
+  await button('train').click()
+  await page.getByRole('slider').press('End')
+  assert.deepEqual(await values(),['0','0','0','0'])
+  await button('重新采样').click()
+  await page.getByRole('slider').press('Home')
+  assert.deepEqual(await values(),['1','-1','2','-2'])
+
+  await tab('自测')
+  await page.getByText('8 / 10 答对').waitFor()
+  const answer=text=>page.locator('.cnn .answers button').filter({hasText:text}).click()
+  await answer('Same feature across samples')
+  await button('下一道待练题').click()
+  await answer('4')
+  await page.getByText('10 / 10 · 已通过').waitFor()
+  await tab('复习')
+  for(const i of [9,10]) {
+    assert.equal(await button('卡片 '+i).getAttribute('aria-current'),'step')
+    await button('查看答案').click()
+    await button('已掌握').click()
+  }
+
+  await page.locator('.catalog .workshop-link').filter({hasText:'PyTorch'}).click()
+  await page.locator('.torch-steps .score').filter({hasText:'5 / 7'}).waitFor()
+  const source=await python('workshop.py')
+  const exercise=await notebook('练习版 Notebook','CS231n-PyTorch-Exercise.ipynb',starter(source))
+  const solved=await notebook('参考版 Notebook','CS231n-PyTorch-Workshop.ipynb',source)
+  assert.equal(exercise.length,7)
+  for(const [i,cell] of exercise.entries()) {
+    await page.locator('.torch-steps button').nth(i).click()
+    assert.equal((await code.textContent()).trim(),cell)
+    await button('参考实现').click()
+    assert.equal((await code.textContent()).trim(),solved[i])
+    if(i>=5) {
+      const confirm=button('我已运行并核对结果')
+      assert.ok(await confirm.isDisabled())
+      await answer(i===5?'2 / 4':'Optimizer parameter IDs')
+      await confirm.click()
+    }
+  }
+  const finished=page.locator('.workshop p.score').filter({hasText:'7/7 ·'})
+  await finished.waitFor()
+  await narrow()
+  await page.getByText('已保存到本地',{exact:true}).waitFor()
+  await page.reload()
+  await finished.waitFor()
+  const record=state.entries[6]
+  assert.deepEqual([record.l6Section,record.l6Known.length,record.torchSection,record.torchKnown.length],[9,10,6,7])
+  assert.deepEqual([record.l6Answers[8],record.l6Answers[9],record.torchAnswers[5],record.torchAnswers[6]],[1,2,0,1])
+}
