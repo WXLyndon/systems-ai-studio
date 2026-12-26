@@ -42,7 +42,12 @@ function rotate<T>(items:T[],offset:number) {
 
 // Take one item per lecture before taking a second from the same lecture.
 function interleave(rows:Exercise[][],seed:number) {
-  const lists=rotate(rows.filter(row=>row.length),seed).map(row=>rotate(row,seed+row[0].lesson))
+  const active=rows.filter(row=>row.length)
+  if(!active.length) return []
+  // Each lecture returns to the first slot once per cycle. Advance its first
+  // item by one then, even when the two rotation lengths share a divisor.
+  const cycle=Math.floor(seed/active.length)
+  const lists=rotate(active,seed).map((row,slot)=>rotate(row,cycle+slot+row[0].lesson))
   const out:Exercise[]=[]
   for(let i=0;lists.some(list=>i<list.length);i++)
     for(const list of lists) if(i<list.length) out.push(list[i])

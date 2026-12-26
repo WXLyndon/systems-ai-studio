@@ -109,6 +109,6 @@ export const sections: ChapterSection[] = [
         text:["Here 𝒱 is the set of valid positions. Perplexity is the reciprocal geometric mean probability of the correct tokens. A uniform four-way model gives 4. Confident errors can push it above the vocabulary size.","𝒱 表示有效位置。困惑度是真实词元概率的几何平均数的倒数。四类等概率时为 4。高置信度错判能让困惑度超过词表大小。"]},
       {text:["Pool negative log-likelihood sums and valid counts before exponentiating. Skip empty groups. With zero valid targets the metric is undefined. Changing the tokenizer changes the prediction unit, so compare on the same text, tokenization and scoring rules.","先汇总负对数似然总和与有效计数，再求平均并取指数。跳过空组，全部为空时指标无定义。分词方式会改变预测单位，比较时应固定文本、分词和计分规则。"]},
     ],
-    tip:["Try the wrong targets at margin 0 and again at 4. Explain the results before running cell 5.","把分数差先设为 0，再设为 4，分别试用错误标签。先解释结果，再运行第 5 格。"],
+    tip:["In cell 5, current-token labels give 2 errors out of 2 and 2 out of 3. At a score gap of 4, expect pooled PPL ≈ 25.88. Averaging the two sentence PPLs gives 36.39. Why does a zero gap hide this error?","第 5 格换用当前词标签，两句分别错了 2/2 和 2/3。分数差为 4 时，按词元汇总得到 PPL ≈ 25.88，直接平均两句 PPL 却得到 36.39。为什么分数差为 0 时看不出这个错误？"],
   },
 ]

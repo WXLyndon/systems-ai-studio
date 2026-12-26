@@ -14,8 +14,8 @@ export const diagnostics:Diagnostic[]=[
     title:['Same shape, different pixels','形状相同，像素错位'],
     problem:['A linear image classifier works in training but fails after export. Both paths flatten a 2 × 2 RGB image to 12 values. Training uses HWC, serving uses CHW. Design a single-pixel test before touching the weights.',
       '线性图像分类器训练正常，导出后预测却变了。两边都把 2 × 2 的 RGB 图像展平成 12 个数，训练用 HWC，推理用 CHW。先不动权重，怎样用一个像素定位问题？'],
-    check:['Light up only the top-right red channel. Its zero-based index is 3 in HWC and 1 in CHW. The shape passes but a different weight column contributes. Transpose to the training layout before flattening and compare the logits on identical normalized input.',
-      '只点亮右上角像素的红色通道。从零开始计数，HWC 的下标是 3，CHW 是 1。形状检查会通过，但参与计算的权重列变了。展平前先转回训练布局，用相同的归一化输入逐项核对 logits。'],
+    check:['Light up only the top-right red channel. Its zero-based index is 3 in HWC and 1 in CHW. This pairs the same pixel with different weights (rows of W in XW, columns in Wx). Transpose to the training layout before flattening and compare logits on identical normalized input.',
+      '只点亮右上角像素的红色通道。从零开始计数，HWC 的下标是 3，CHW 是 1。同一像素对应的权重变了，在 XW 写法中换了 W 的行，在 Wx 写法中换了 W 的列。展平前先转回训练布局，用相同的归一化输入逐项核对 logits。'],
     followUp:['Why might a solid gray test image hide this bug?','为什么纯灰色测试图可能漏掉这个错误？'],
   },
   {
@@ -50,8 +50,8 @@ export const diagnostics:Diagnostic[]=[
     title:['One batch, two updates','同一批数据，两种更新'],
     problem:['A single GPU and two data replicas start from identical weights and use the same global batch. Gradient averaging is correct, yet a CNN with BatchNorm takes a different first step. What would you compare before the optimizer runs?',
       '单卡和两个数据副本从同一组权重出发，使用相同的全局批次。梯度平均没错，含 BatchNorm 的 CNN 第一步更新却不同。优化器执行前先比较什么？'],
-    check:['Match data order, reduction and random layers. Compare the activations around BatchNorm. Each replica may normalize with different local statistics. Fix the same running statistics for a control, or synchronize batch statistics over the data group, then compare gradients again.',
-      '对齐数据顺序、损失归约和随机层，比较 BatchNorm 前后的激活。各副本可能使用不同的局部统计量。先固定同一组运行统计量做对照，或在数据并行组内同步批统计量，再比较梯度。'],
+    check:['Match data order, reduction and random layers. Compare activations around BatchNorm. In training, each replica uses local batch statistics even at momentum=0. For a control, set just the BN layers to eval() with identical running statistics and keep gradients enabled. Alternatively, synchronize training batch statistics across replicas. Compare gradients again.',
+      '对齐数据顺序、损失归约和随机层，比较 BatchNorm 前后的激活。训练时即便设 momentum=0，各副本仍用局部批统计量。做对照时让两边的 BN 层使用相同的运行统计量，只将这些层切到 eval()，保持梯度记录。也可以在训练时跨副本同步批统计量，再比较梯度。'],
     followUp:['Why does averaging gradients after backward fail to reconstruct the original forward pass?','为什么反传后平均梯度无法还原原来的前向过程？'],
   },
   {

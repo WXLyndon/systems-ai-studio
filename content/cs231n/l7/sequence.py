@@ -80,11 +80,26 @@ def perplexity(total_nll, count):
         raise ValueError("No valid targets")
     return np.exp(total_nll / count)
 
-counts = valid.sum(axis=1)
-row_nll = -logits[valid, targets[valid]] + np.logaddexp.reduce(logits[valid], axis=-1)
-ppl = perplexity(row_nll.sum(), counts.sum())
+def caption_ppl(labels):
+    # Use the same valid positions for the correct and the shifted-label control.
+    counts = valid.sum(axis=1)
+    chosen = np.take_along_axis(logits, labels[..., None], axis=-1)[..., 0]
+    nll = np.logaddexp.reduce(logits, axis=-1) - chosen
+    sums = np.where(valid, nll, 0.).sum(axis=1)
+    pooled = perplexity(sums.sum(), counts.sum())
+    # Deliberately wrong for a corpus: each sentence gets equal weight after exp.
+    sentence_mean = np.mean([perplexity(s, n) for s, n in zip(sums, counts) if n])
+    return pooled, sentence_mean
+
+ppl, tied = caption_ppl(targets)
+current, wrong_mean = caption_ppl(inputs)
 np.testing.assert_allclose(np.exp(uniform), 4)
-np.testing.assert_allclose(ppl, np.exp(aligned))
+np.testing.assert_allclose([ppl, tied], np.exp(aligned))
+# With current-token labels, errors affect 2/2 and 2/3 positions respectively.
+np.testing.assert_allclose(current, np.exp(unshifted))
+np.testing.assert_allclose(wrong_mean, np.exp([aligned + 4, aligned + 8/3]).mean())
+assert wrong_mean > current
 with np.testing.assert_raises(ValueError):
     perplexity(0, 0)
-print("PPL uniform, next, current", np.exp(uniform), ppl, np.exp(unshifted))
+print("PPL uniform, next, current", np.exp(uniform), ppl, current)
+print("Current labels: pooled vs incorrect mean of sentence PPLs", current, wrong_mean)

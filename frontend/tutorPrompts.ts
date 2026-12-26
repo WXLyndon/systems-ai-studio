@@ -1,7 +1,7 @@
 import type { Tab } from './journal'
 import type { Mode } from './tutorChat'
 
-type Scene = {tab:Tab; lesson:number; workshop:boolean; math:boolean; code:boolean
+type Scene = {tab:Tab|'notice'; lesson:number; workshop:boolean; math:boolean; code:boolean
   correct?:boolean; revealed?:boolean; notebook?:'exercise'|'reference'
 }
 export type Prompt = {needs:'concept'|'code'; label:string; question:string; mode:Mode}

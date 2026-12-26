@@ -335,6 +335,29 @@ class JournalTests(unittest.TestCase):
                 self.assertEqual(self.put(bad, 3)[0], 400)
         self.assertEqual(Journal(self.path).read(), {"revision": 3, "state": state})
 
+    def test_older_chapter_limits_reject_new_progress_without_changing_the_journal(self):
+        earlier = {"l6": 8, "torch": 5, "l7": 8, "l8": 10, "l11": 10}
+        original = study()
+        original["entries"]["6"] = {"l6Section": 7, "torchKnown": [4]}
+        journal = Journal(self.path)
+        revision = 0
+        for lesson, field, value in [
+            ("6", "l6Section", 8), ("6", "torchKnown", [5]), ("7", "l7Known", [8]),
+            ("8", "l8Answers", {"10": 1}), ("11", "l11Section", 11),
+        ]:
+            with self.subTest(field=field):
+                expanded = study()
+                expanded["entries"][lesson] = {field: value}
+                self.assertEqual(self.preview(expanded)[1]["state"], expanded)
+                self.assertEqual(self.put(expanded, revision)[0], 200)
+                revision += 1
+                with patch.dict(catalog.CHAPTER_LENGTHS, earlier):
+                    self.assertEqual(self.preview(original)[1]["state"], original)
+                    self.assertEqual(self.preview(expanded)[0], 400)
+                    with self.assertRaisesRegex(ValueError, "Invalid journal"):
+                        journal.read()
+                self.assertEqual(journal.read(), {"revision": revision, "state": expanded})
+
     def test_workshop_backups_round_trip_old_and_new_flags(self):
         data = study()
         data["entries"]["6"] = {"torchOpen": True, "torchSection": 3, "torchKnown": [0, 2]}

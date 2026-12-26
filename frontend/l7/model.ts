@@ -23,9 +23,11 @@ export function embeddingGradient(last:number,contribution:number) {
   return {ids,upstream,gradient}
 }
 
-// Four of five valid labels differ in the caption example.
+// Two labels change in each caption. The second has one extra, repeated dog.
 export function captionMetrics(margin:number,current:boolean) {
   const hit=Math.log1p(3*Math.exp(-margin))
-  const mean=hit+(current?4*margin/5:0)
-  return {mean,ppl:Math.exp(mean)}
+  const penalty=current?margin:0
+  const first=hit+penalty, second=hit+2*penalty/3
+  const mean=hit+4*penalty/5
+  return {mean,ppl:Math.exp(mean),sentenceMean:(Math.exp(first)+Math.exp(second))/2}
 }

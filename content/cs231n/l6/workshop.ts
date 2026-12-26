@@ -25,8 +25,8 @@ export const steps:ChapterSection[] = [
       '对同一批八个样本反复更新 40 次，排除数据顺序与增强的影响。这里的目标是让训练损失明显下降。'],
     blocks:[{text:['Clear old gradients, run the model, compute loss, backpropagate, then call step(). Compare a parameter before and after. If gradients exist but weights stay still, inspect optimizer ownership and learning rate. Reinitialize both model and optimizer after this diagnostic.',
       '清空历史梯度，前向计算，求损失，反向传播，再调用 step()。对比更新前后的权重。如果有梯度却没变化，检查优化器是否包含该参数及其学习率。诊断后重新初始化模型和优化器。']}],
-    tip:['Run cell 3. Compare the first and last losses. Try a learning rate of zero and explain the failing assertion. Restore 0.03, then rerun from cell 1.',
-      '运行第 3 格，对比首尾损失。试着将学习率设为零，解释断言为什么失败。恢复 0.03，再从第 1 格顺序重跑。'],
+    tip:['Cell 3 fills old gradients with ones before the first step. Compare with a clean copy. Then try a zero learning rate and explain why the loss stops falling. Restore 0.03 and rerun from cell 1.',
+      '第 3 格在首次更新前把旧梯度填成 1，与干净副本的梯度对照。再将学习率设为零，解释为什么损失不再下降。恢复 0.03，从第 1 格顺序重跑。'],
   },
   {
     label:['Validate','验证'], heading:['Weight validation loss by sample count','按样本数加权验证指标'],
@@ -34,8 +34,8 @@ export const steps:ChapterSection[] = [
       '每轮训练后进入推理模式并暂停梯度记录。用全部 18 个验证样本评估，对照验证前后的 BN 批次数计数器。'],
     blocks:[{math:String.raw`L_{\rm val}=\frac{8L_1+8L_2+2L_3}{18}`,text:['Each batch returns its mean loss. A small final batch should contribute in proportion to its size. Sum correct predictions and divide by the number of examples. Validation accuracy on these simple stripes only tests this pipeline.',
       '各批输出的是平均损失。最后的小批应按其实际大小贡献。正确数先累加，再除以总样本数。简单条纹上的验证准确率只用于检查这套流程。']}],
-    tip:['Run cell 4. Verify that num_batches_tracked stays fixed during validation. Train for another epoch and confirm that it increases again.',
-      '运行第 4 格。验证时 num_batches_tracked 应保持不变。再训练一轮，确认它重新增加。'],
+    tip:['In cell 4, the BN counter and Adam step should each advance by eight per epoch. Verify that num_batches_tracked stays fixed during validation.',
+      '第 4 格中，BN 计数器和 Adam 步数每轮都应增加 8。确认验证期间 num_batches_tracked 保持不变。'],
   },
   {
     label:['Restore','恢复'], heading:['Reproduce the next optimizer step','验证能否接着训练'],
@@ -56,8 +56,8 @@ export const steps:ChapterSection[] = [
       {text:['After scheduler.step(), save the latest weights, Adam moments, scheduler and selection counters. Recreate the scheduler before loading optimizer state. Restore the best weights separately for evaluation.',
         '在 scheduler.step() 后保存最新权重、Adam 矩、调度器和选择计数。载入优化器前先创建调度器。单独恢复最佳权重做验证。']},
     ],
-    tip:['Run cell 6. Compare the next update and learning rate on fixed data. Omit scheduler recovery in a copy and locate the first mismatch.',
-      '运行第 6 格，在固定数据上比较下一步更新和学习率。另存一份，漏掉调度器恢复，找出最先出现的差异。'],
+    tip:['In cell 6, predict the patience counter for validation accuracies of 70%, 60%, 80%, 80%, 75%. Then replay the update. Omit scheduler recovery in a copy and locate the first mismatch.',
+      '第 6 格先预测验证准确率为 70%、60%、80%、80%、75% 时各轮的未提升计数。再重放更新。另存一份，漏掉调度器恢复，找出最先出现的差异。'],
   },
   {
     label:['Debug','排障'],heading:['Find the first broken training invariant','定位训练中第一个异常'],
@@ -71,8 +71,8 @@ export const steps:ChapterSection[] = [
       {text:['Cast a large and a tiny value to FP16. Scaling before rounding can preserve a small gradient. Unscale before clipping and updating. Scaling cannot repair forward overflow.',
         '把大数和小数转成 FP16。舍入前放大可保留小梯度，裁剪和更新前需还原。梯度缩放无法修复前向溢出。']},
     ],
-    tip:['Explain each expected exception and verify that both the backbone gradient and new head update return. Transfer these checks to A2 Q4.',
-      '逐一解释预期异常，核对骨干梯度和新头更新都已恢复，再迁移到 A2 Q4。'],
+    tip:['Verify that the backbone gradient and new head update return. After checking that all groups share a positive learning rate, the comparison uses 0.001 on both sides. At 0.000001 the decay factor can round to 1 in FP32.',
+      '核对骨干梯度和新头更新都已恢复。先检查所有组共用同一个正学习率，再把两边的对照步都设为 0.001。若用 0.000001，FP32 可能把衰减因子舍入成 1。'],
   },
 ]
 

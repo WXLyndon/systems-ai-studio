@@ -608,6 +608,93 @@ export async function checkTutorContext(page,url) {
   assert.deepEqual(unexpected,[])
 }
 
+export async function checkTutorStudyMaterials(page,url) {
+  let state={lesson:6,tab:'quiz',language:'stack',entries:{
+    6:{answer:0,torchSection:5},11:{capstoneSection:5},
+  }}
+  let revision=0
+  const asks=[]
+  await page.route('**/api/**',route=>{
+    const req=route.request(), path=new URL(req.url()).pathname
+    if(path==='/api/journal') {
+      if(req.method()==='PUT') {
+        state=req.postDataJSON().state
+        return route.fulfill({json:{revision:++revision}})
+      }
+      return route.fulfill({headers:{'X-Studio-Instance':'materials'},json:{state,revision}})
+    }
+    if(path==='/api/tutor') return route.fulfill({json:emptyChat})
+    if(path==='/api/tutor/ask') {
+      asks.push(req.postDataJSON())
+      return route.fulfill({body:[{type:'start'},{type:'delta',text:'mock reply'},{type:'done'}].map(x=>JSON.stringify(x)+'\n').join('')})
+    }
+    return route.abort()
+  })
+  const button=name=>page.getByRole('button',{name,exact:true})
+  const preview=page.getByRole('button',{name:/上下文预览/})
+  const content=page.locator('.tutor-preview pre')
+  const prompts=page.locator('.quick-prompts')
+  const editor=page.getByLabel('向助教提问')
+  async function selectText(locator) {
+    await locator.evaluate(el=>{
+      const range=document.createRange()
+      range.selectNodeContents(el)
+      const selection=window.getSelection()
+      selection.removeAllRanges()
+      selection.addRange(range)
+    })
+    await content.filter({hasText:'[Selection]'}).waitFor()
+  }
+  await page.setViewportSize({width:1440,height:900})
+  await page.goto(url)
+  await button('开始新版自测').waitFor()
+  await button('AI 助教').click()
+  await preview.click()
+  await content.filter({hasText:'原单题结果已保留'}).waitFor()
+  assert.doesNotMatch(await content.textContent(),/F′\(x\)|Question 1|A\. 0.7|My answer/)
+  await button('快捷提问').click()
+  assert.doesNotMatch(await prompts.innerText(),/先分析题意|定位错因|变式挑战/)
+  assert.equal(revision,0)
+  await Promise.all([
+    page.waitForResponse(r=>r.url().endsWith('/api/journal') && r.request().method()==='PUT' && r.ok()),
+    button('开始新版自测').click(),
+  ])
+  await prompts.filter({hasText:'定位错因'}).waitFor()
+  await preview.click()
+  await content.filter({hasText:'A. 0.7'}).waitFor()
+  assert.doesNotMatch(await content.textContent(),/原单题结果已保留|My answer/)
+  assert.deepEqual(state.entries[6].l6Answers,{0:0})
+
+  for(const [workshop,solution] of [['PyTorch','best_weights = deepcopy'],['Tiny Transformer','params = (2 * V']]) {
+    await page.locator('.catalog .workshop-link').filter({hasText:workshop}).click()
+    await button('参考实现').click()
+    if(await preview.getAttribute('aria-expanded')!=='true') await preview.click()
+    await editor.fill('Explain the next check')
+    await selectText(page.locator('article pre code span').filter({hasText:solution}))
+    await button('练习 · TODO').click()
+    await content.filter({hasText:'raise NotImplementedError'}).waitFor()
+    assert.ok(!(await content.textContent()).includes(solution))
+    assert.doesNotMatch(await content.textContent(),/\[Selection\]/)
+    assert.equal(await editor.inputValue(),'Explain the next check')
+    if(workshop==='PyTorch') {
+      await button('发送').click()
+      await page.getByText('mock reply',{exact:true}).waitFor()
+      assert.match(asks[0].context,/raise NotImplementedError/)
+      assert.doesNotMatch(asks[0].context,/best_weights = deepcopy|\[Selection\]/)
+    }
+  }
+
+  await button('展开 · CS336 衔接实验').click()
+  const heading=page.locator('.bridge .study-lab strong').first()
+  await selectText(heading)
+  await page.locator('.bridge').getByText('RMSNorm',{exact:true}).click()
+  await content.filter({hasText:'RMSNorm'}).waitFor()
+  assert.doesNotMatch(await content.textContent(),/\[Selection\]/)
+  await selectText(heading)
+  await button('收起 · CS336 衔接实验').click()
+  assert.doesNotMatch(await content.textContent(),/\[Selection\]/)
+}
+
 export async function checkTutorPrompts(page,url) {
   const asks=[],unexpected=[]
   await page.route('**/api/**',route=>{

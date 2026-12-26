@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Bot, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Languages, Maximize, Minimize, NotebookPen, PanelLeft, Video } from 'lucide-react'
 import { groups, lessons } from '../content/cs231n/lessons'
@@ -11,7 +11,7 @@ import DailyReview from './DailyReview'
 import { Notes, download, revealMatch } from './Notes'
 import NotebookLibrary from './NotebookLibrary'
 import { LiveMaterial } from './liveMaterial'
-import { ItemContext, MaterialContext, type StudyItem } from './StudyItem'
+import { ClearSelectionContext, ItemContext, MaterialContext, type StudyItem } from './StudyItem'
 import { TutorDrafts } from './tutorDrafts'
 import { deferred, PanelBoundary } from './PanelBoundary'
 import './studio.css'
@@ -97,7 +97,7 @@ function App({start}: {start: Snapshot}) {
     document.querySelector('.catalog [aria-current]')?.scrollIntoView({block:'nearest'})
   }, [id, drawer, panes.left,chapter,tab])
 
-  useLayoutEffect(()=>{
+  const clearSelection=useCallback(()=>{
     setPassage('')
     // A reused text node can keep its DOM range when its question changes.
     // Clear only reader selections, leaving the notes and prompt cursors alone.
@@ -106,7 +106,8 @@ function App({start}: {start: Snapshot}) {
         scroll.current?.contains(selection.getRangeAt(0).commonAncestorContainer)) {
       selection.removeAllRanges()
     }
-  },[scope])
+  },[])
+  useLayoutEffect(clearSelection,[scope,clearSelection])
   useEffect(()=>{
     if (!tutorVisible) setPassage('')
   },[tutorVisible])
@@ -282,7 +283,9 @@ function App({start}: {start: Snapshot}) {
             {bilingual && <div className="subtitle">{lesson.title[1]}</div>}
             <PanelBoundary key={restored+'-'+id+'-'+tab} en={en}>
               <MaterialContext.Provider value={material}>
-                <ItemContext.Provider value={setItem}><Reader {...view}/></ItemContext.Provider>
+                <ClearSelectionContext.Provider value={clearSelection}>
+                  <ItemContext.Provider value={setItem}><Reader {...view}/></ItemContext.Provider>
+                </ClearSelectionContext.Provider>
               </MaterialContext.Provider>
             </PanelBoundary>
           </article>

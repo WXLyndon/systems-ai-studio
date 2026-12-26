@@ -217,7 +217,9 @@ def backward_chunks(net, inputs, targets, micro):
 branch = TinyLM()
 branch.load_state_dict(early[0])
 branch_opt = optimizer(branch)
-branch_opt.load_state_dict(early[1])
+# On CPU the optimizer can reuse loaded tensors. Keep the snapshot intact
+# so rerunning this cell always starts from the end of warmup.
+branch_opt.load_state_dict(copy.deepcopy(early[1]))
 branch.zero_grad(set_to_none=True)
 loss(branch, x, y).backward()
 large = [p.grad.clone() for p in branch.parameters()]
@@ -281,18 +283,22 @@ resumed = TinyLM()
 resumed_opt = optimizer(resumed)
 resumed.load_state_dict(saved["weights"])
 # Task: Restore optimizer moments, RNG and the next schedule index. / 恢复优化器、随机状态和下一步编号。
-resumed_opt.load_state_dict(saved["adam"])
+resumed_opt.load_state_dict(copy.deepcopy(saved["adam"]))
 torch.set_rng_state(saved["rng"])
 next_step = saved["step"] + 1
 # END
-assert next_step == 6
+assert saved["step"] == WARM and next_step == WARM + 1
+for p in resumed.parameters():
+    assert resumed_opt.state[p]["step"].item() == WARM
 torch.testing.assert_close(torch.get_rng_state(), saved["rng"])
 backward_chunks(resumed, x, y, 2)
 apply_step(resumed, resumed_opt, next_step)
 for a, b in zip(resumed.parameters(), branch.parameters()):
+    assert resumed_opt.state[a]["step"].item() == next_step
     torch.testing.assert_close(a, b, rtol=1e-5, atol=1e-7)
     for key in ("step", "exp_avg", "exp_avg_sq"):
         torch.testing.assert_close(resumed_opt.state[a][key], branch_opt.state[b][key])
+assert all(state["step"].item() == WARM for state in early[1]["state"].values())
 print("resume verified at step", next_step)
 
 # %% Generate and count · 生成与资源核算

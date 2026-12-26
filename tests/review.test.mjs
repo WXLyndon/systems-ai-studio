@@ -63,6 +63,35 @@ test('the local date rotates the deck, spreads lectures and keeps quotas and ori
   assert.deepEqual(writeStudy(s).entries,entries)
 })
 
+test('fixed pools cover every mistake and card even when lecture and item counts share a divisor',()=>{
+  for(const [count,allKnown] of [[4,false],[8,true],[9,false]]) {
+    const expected=new Set(), entries={}
+    let longest=0
+    for(const {id} of coreLessons.slice(0,count)) {
+      const key=mainKey(id), {cards}=chapterFor(id)
+      const answers=full(id), known=[]
+      longest=Math.max(longest,cards.length)
+      for(let i=0;i<cards.length;i++) {
+        if(!allKnown && i<4) {
+          answers[i]=(answers[i]+1)%3
+          expected.add('mistake/'+id+'/'+i)
+        }
+        const mastered=allKnown || i<cards.length-3
+        if(mastered) known.push(i)
+        expected.add((mastered?'known':'new')+'/'+id+'/'+i)
+      }
+      entries[id]={[key+'Answers']:answers,[key+'Known']:known}
+    }
+    const s=study(entries), seen=new Set()
+    for(let day=0;day<count*longest;day++) {
+      for(const item of dailyDeck(s,20317+day)) {
+        if(item.kind!=='case') seen.add(item.kind+'/'+item.lesson+'/'+item.index)
+      }
+    }
+    assert.deepEqual(seen,expected)
+  }
+})
+
 test('fallback fills missing categories without duplicates, unanswered questions or premature cases',()=>{
   const entries={3:{l3Answers:{0:full(3)[0]}},6:{lab:true},11:{favorite:true}}
   for(let day=0;day<15;day++){
@@ -81,6 +110,17 @@ test('fallback fills missing categories without duplicates, unanswered questions
     }
   }
   assert.equal(new Set(diagnostics.map(d=>d.title[0])).size,6)
+})
+
+test('diagnostics specify the weight convention and the BN mode for the control',()=>{
+  const check=ids=>diagnostics.find(d=>d.lessons.join(',')===ids).check
+  const [pixel,layout]=check('1,2')
+  assert.match(pixel,/rows of W in XW, columns in Wx/)
+  assert.match(layout,/XW.*行.*Wx.*列/)
+  for(const text of check('6,11')) {
+    assert.match(text,/momentum=0/)
+    assert.match(text,/eval\(\)/)
+  }
 })
 
 test('only current errors are retried, keeping single and chapter scores separate through export',()=>{

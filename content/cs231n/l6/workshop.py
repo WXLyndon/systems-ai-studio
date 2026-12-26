@@ -1,5 +1,6 @@
 # %% DataLoader and labels
 import io
+from copy import deepcopy
 import torch
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
@@ -60,7 +61,16 @@ def update(x, y):
     return loss.item()
 
 model.train()
-curve = [update(images, labels) for _ in range(40)]
+# Seed stale gradients. A clean copy gives the expected gradient without
+# advancing the training model's BatchNorm buffers.
+clean = deepcopy(model)
+expected = torch.autograd.grad(criterion(clean(images), labels), tuple(clean.parameters()))
+for p in model.parameters():
+    p.grad = torch.ones_like(p)
+curve = [update(images, labels)]
+for p, grad in zip(model.parameters(), expected):
+    torch.testing.assert_close(p.grad, grad, msg="Check gradient clearing before backward")
+curve.extend(update(images, labels) for _ in range(39))
 print("Fixed batch", curve[0], "->", curve[-1])
 assert curve[-1] < curve[0]
 # Start fresh for the full training run.
@@ -82,12 +92,17 @@ def evaluate(net, batches):
     return loss_sum / total, correct / total
 
 for epoch in range(1, 7):
+    tracked_before = model[1].num_batches_tracked.item()
+    steps_before = int(optimizer.state.get(model[0].weight, {}).get("step", 0))
     # Task: Train one epoch with update. / 切回训练模式并遍历训练集。
     model.train()
     for xb, yb in train:
         update(xb, yb)
     # END
     tracked = model[1].num_batches_tracked.clone()
+    assert model.training, "Switch back to train mode before each epoch"
+    assert tracked.item() - tracked_before == len(train), "Expected one training BN pass per batch"
+    assert optimizer.state[model[0].weight]["step"].item() - steps_before == len(train), "Expected one Adam step per batch"
     val_loss, accuracy = evaluate(model, valid)
     assert not model.training
     assert torch.equal(tracked, model[1].num_batches_tracked)
@@ -128,8 +143,6 @@ for a, b in zip(model.parameters(), restored.parameters()):
 print("Restored epoch", state["epoch"], "and verified the same next step")
 
 # %% Select for inference, resume from the latest epoch
-from copy import deepcopy
-
 def fresh():
     net = classifier()
     opt = torch.optim.Adam(net.parameters(), lr=0.03)
@@ -143,10 +156,34 @@ def train_epoch(net, opt, batches):
         criterion(net(x), y).backward()
         opt.step()
 
+def select_best(model, history, previous):
+    best_acc, best_epoch, best_weights, stale = previous
+    epoch = len(history)
+    train_metrics, valid_metrics = history[-1][:2], history[-1][2:]  # (CE, accuracy)
+    # Task: On strict validation accuracy improvement update best_acc, best_epoch and best_weights (deep copy). Reset or increment stale. / 验证准确率严格提升才更新最佳准确率、轮次与权重深拷贝。同步重置或递增 stale。
+    if valid_metrics[1] > best_acc:
+        best_acc, best_epoch, stale = valid_metrics[1], epoch, 0
+        best_weights = deepcopy(model.state_dict())
+    else:
+        stale += 1
+    # END
+    return best_acc, best_epoch, best_weights, stale
+
+initial_selection = (-1., 0, None, 0)
+patience = 2
+# Training keeps improving. Validation dips, recovers, ties and falls.
+trial, selection = [], initial_selection
+for train_acc, valid_acc, winner, misses in [
+        (.80, .70, 1, 0), (.85, .60, 1, 1), (.90, .80, 3, 0),
+        (.95, .80, 3, 1), (.99, .75, 3, 2)]:
+    trial.append((None, train_acc, None, valid_acc))
+    selection = select_best(model, trial, selection)
+    assert selection[:2] == (trial[winner-1][3], winner), "Check validation accuracy and ties"
+    assert selection[3] == misses, "Check the patience counter after an improvement"
+
 torch.manual_seed(231)
 model, optimizer, scheduler = fresh()
-history = []
-best_acc, patience, stale = -1., 2, 0
+history, selection = [], initial_selection
 for epoch in range(1, 13):
     train_epoch(model, optimizer, train)
     train_metrics = evaluate(model, train)
@@ -154,13 +191,8 @@ for epoch in range(1, 13):
     history.append((*train_metrics, *valid_metrics))
     print(epoch, "train / valid (CE, acc)", train_metrics, valid_metrics)
     scheduler.step()
-    # Task: On strict improvement update best_acc, best_epoch and best_weights (deep copy). Reset or increment stale. / 严格提升才更新最佳准确率、轮次与权重深拷贝。同步重置或递增 stale。
-    if valid_metrics[1] > best_acc:
-        best_acc, best_epoch, stale = valid_metrics[1], epoch, 0
-        best_weights = deepcopy(model.state_dict())
-    else:
-        stale += 1
-    # END
+    selection = select_best(model, history, selection)
+    best_acc, best_epoch, best_weights, stale = selection
     if stale >= patience:
         break
 
@@ -232,7 +264,7 @@ assert id(probe[-1].weight) not in owned
 before = probe[-1].weight.detach().clone()
 old_opt.step()
 assert torch.equal(probe[-1].weight, before)
-# Task: Build grouped = AdamW for probe with one shared learning rate. Decay matrices and kernels at 0.01, vectors at zero. / 为 probe 构建学习率相同的 grouped 参数组，矩阵和卷积核衰减 0.01，向量不衰减。
+# Task: Build grouped = AdamW for probe with one shared positive learning rate. Decay matrices and kernels at 0.01, vectors at zero. / 为 probe 构建共用正学习率的 grouped 参数组，矩阵和卷积核衰减 0.01，向量不衰减。
 grouped = torch.optim.AdamW([
     {"params": [p for p in probe.parameters() if p.ndim > 1], "weight_decay": 0.01},
     {"params": [p for p in probe.parameters() if p.ndim == 1], "weight_decay": 0.0},
@@ -248,13 +280,18 @@ uniform = deepcopy(probe)
 for a, b in zip(uniform.parameters(), probe.parameters()):
     a.grad = b.grad.clone()
 lr = grouped.param_groups[0]["lr"]
-assert all(g["lr"] == lr for g in grouped.param_groups), "Use the same learning rate to isolate decay"
-torch.optim.AdamW(uniform.parameters(), lr=lr, weight_decay=0.01).step()
+assert lr > 0 and all(g["lr"] == lr for g in grouped.param_groups), "Use one positive learning rate to isolate decay"
+# A small user LR can round 1 - lr * decay to 1 in FP32. Use a controlled
+# rate for this single comparison after validating the submitted groups.
+comparison_lr = 1e-3
+for group in grouped.param_groups:
+    group["lr"] = comparison_lr
+torch.optim.AdamW(uniform.parameters(), lr=comparison_lr, weight_decay=0.01).step()
 grouped.step()
 assert not torch.equal(probe[-1].weight, before)
 torch.testing.assert_close(probe[0].weight, uniform[0].weight)
 gap = (probe[1].weight - uniform[1].weight).detach()
-assert (gap > 0).all()  # BN scales started at one.
+torch.testing.assert_close(gap, torch.full_like(gap, comparison_lr * 0.01), atol=2e-7, rtol=0)  # BN scales started at one.
 print("BN scale difference (grouped - uniform)", gap)
 tiny = torch.tensor(1e-8)
 assert torch.isinf(torch.tensor(1e5).half()) and tiny.half() == 0

@@ -83,14 +83,16 @@ function Embedding() {
 function Perplexity({en}:{en:boolean}) {
   const [margin,set]=useState(4)
   const [current,choose]=useState(0)
-  const {mean,ppl}=captionMetrics(margin,!!current)
+  const {mean,ppl,sentenceMean}=captionMetrics(margin,!!current)
   const result='N = 5 · CE = '+fmt(mean)+' · PPL = '+fmt(ppl)
-  useMaterial('Four classes, next token score='+margin+', others 0. Labels='+(current?'current':'next')+'. '+result)
+  useMaterial('Four classes, next token score='+margin+', others 0. Labels='+(current?'current':'next')+'. '+result+
+    '. Valid counts 2 and 3. Incorrect mean of sentence PPLs = '+fmt(sentenceMean))
   return <>
     <Switch choices={en?['Next token','Current token']:['下一词','当前词']} index={current} set={choose}/>
     <Slider label={en?'Logit gap':'分数差'} min={0} max={6} step={0.5} value={margin} set={set}/>
     <Bars labels={en?['Uniform PPL','Selected PPL']:['均匀 PPL','所选 PPL']} values={[4,ppl]}/>
     <output>{result}</output>
+    <p className="guide">{en?'Incorrect aggregation · mean of sentence PPLs':'错误聚合 · 两句 PPL 的算术平均'} = {fmt(sentenceMean)}</p>
   </>
 }
 
@@ -108,6 +110,6 @@ export const labs:Experiment[]=[
     prompt:['Each position sends the gradient below its token. Change the last ID and watch which row collects the last contribution.',
       '每个词元下方是该位置传回的梯度。切换末词，观察最后一项贡献落到哪一行。']},
   {section:10,name:['Perplexity','困惑度'],Figure:Perplexity,
-    prompt:['Use the five targets from cell 3. Score the next token above the other three by the slider value. Only one position repeats the same token.',
-      '沿用第 3 格的五个目标。滑块控制下一词比其余三个词高多少分。只有一处当前词与下一词相同。']},
+    prompt:['The two captions have 2 and 3 valid targets. The slider raises the next-token score. Switch to current-token labels. Why do the two aggregation methods agree at a gap of zero but differ at four?',
+      '两句各有 2 和 3 个有效目标。滑块调高下一词的分数。切换到当前词标签，为什么分数差为 0 时两种算法一致，调到 4 后却不同？']},
 ]

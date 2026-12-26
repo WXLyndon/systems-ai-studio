@@ -2,10 +2,17 @@ import { createContext, useContext, useLayoutEffect, useState } from 'react'
 import type { LiveMaterial, MaterialKind } from './liveMaterial'
 import type { Pair } from '../content/cs231n/lessons'
 
-export type StudyItem = {kind:'quiz'|'card'|'lab'|'assignment'; index:number; label:Pair; text:string; revealed?:boolean}
+export type StudyItem = {kind:'quiz'|'card'|'lab'|'assignment'|'notice'; index:number; label:Pair; text:string; revealed?:boolean}
 export const ItemContext = createContext<(item?:StudyItem)=>void>(()=>{})
 
 export const MaterialContext = createContext<LiveMaterial|null>(null)
+export const ClearSelectionContext = createContext<()=>void>(()=>{})
+
+// Keyed code versions and bridge topics can disappear within the same study item.
+export function useClearSelectionOnUnmount() {
+  const clear=useContext(ClearSelectionContext)
+  useLayoutEffect(()=>clear,[clear])
+}
 
 // Only public lesson material belongs here. Each visible example owns one slot.
 export function useMaterial(text:string,kind:MaterialKind='example') {
@@ -21,8 +28,9 @@ export function useStudyItem(kind:StudyItem['kind'], index:number, content:Pair,
   const publish=useContext(ItemContext)
   const numbered = kind==='quiz'?['Question','题目']:['Card','复习卡']
   const named = kind==='lab' || kind==='assignment'
-  const en = named?content[0]:numbered[0]+' '+(index+1)
-  const zh = named?content[1]:numbered[1]+' '+(index+1)
+  const [en,zh] = named ? content : kind==='notice'
+    ? ['Previous single-question result','旧版单题结果']
+    : numbered.map(label=>label+' '+(index+1))
   const text = [en+' / '+zh,...(named?[]:content),...options].join('\n')
   useLayoutEffect(()=>{publish({kind,index,label:[en,zh],text,revealed})},[publish,kind,index,en,zh,text,revealed])
   useLayoutEffect(()=>()=>publish(),[publish])

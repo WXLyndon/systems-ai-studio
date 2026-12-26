@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Check, ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react'
 import type { LessonView } from './Reader'
+import type { Pair } from '../content/cs231n/lessons'
 import { useStudyItem } from './StudyItem'
 import { Parallel } from './lessonUI'
 import { chapterFor } from './chapters'
@@ -16,6 +17,11 @@ function NumberStrip({label,total,index,jump,checked}: {
       aria-current={index===i?'step':undefined} onClick={()=>jump(i)}>{i+1}</button>)}</div>
 }
 
+const legacyNotice:Pair=[
+  'Your previous single-question result is preserved. Starting the new test will use the full chapter score for this lesson. Your old response counts toward question 1.',
+  '原单题结果已保留。开始新版自测后，本讲将按整章成绩判定，旧答案会自动计入第 1 题。',
+]
+
 export function Test({entry,lesson,progress,patchProgress,language}:LessonView) {
   const {questions}=chapterFor(lesson.id)!
   const en = language==='en'
@@ -25,12 +31,12 @@ export function Test({entry,lesson,progress,patchProgress,language}:LessonView) 
   const [index,setIndex] = useState(first===-1?0:first)
   const q = questions[index]
   const {choices,lines}=quizOptions(mainKey(lesson.id)!,index,q.options)
-  useStudyItem('quiz',index,q.ask,lines)
+  const legacy=entry.answer!==undefined && !progress.answers
+  useStudyItem(legacy?'notice':'quiz',index,legacy?legacyNotice:q.ask,legacy?[]:lines)
   const score = questions.filter((_,i)=>correct(i)).length
   const answered = answers[index] !== undefined
-  if (entry.answer!==undefined && !progress.answers) return <div className="l4-board">
-    <Parallel language={language} text={['Your previous single-question result is preserved. Starting the new test will use the full chapter score for this lesson. Your old response counts toward question 1.',
-      '原单题结果已保留。开始新版自测后，本讲将按整章成绩判定，旧答案会自动计入第 1 题。']}/>
+  if (legacy) return <div className="l4-board">
+    <Parallel language={language} text={legacyNotice}/>
     <button className="secondary reveal" onClick={()=>patchProgress({answers:{0:entry.answer!}})}>{en?'Start new test':'开始新版自测'}</button>
   </div>
   const allCorrect = score===questions.length

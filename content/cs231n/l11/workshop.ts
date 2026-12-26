@@ -56,7 +56,7 @@ export const steps:ChapterSection[] = [
       {text:["Now keep just one prediction in each of the last two samples. Three microbatches contain 24, 24 and 2 targets. Their shares become 48%, 48% and 4%. Padding uses an ordinary input ID and a target sentinel of −100. Skip groups with no targets and reject an entirely empty batch.","再把最后两个样本各缩到一个有效预测。三个微批分别有 24、24、2 个有效目标，权重变为 48%、48%、4%。填充输入用词表内编号占位，目标用 −100。跳过没有目标的组，整批为空时报错。"]},
       {text:["Compare with individually cropped sequences. Changing the filler must leave the valid loss unchanged. Equal group weights and weights by sample count both overstate the last group in this example.","与逐条截短的序列核对。更换填充字符不应改变有效损失。在这个例子里，微批等权和按样本数加权都会高估末组贡献。"]},
     ],
-    tip:["Try removing optimizer restoration. Which check fails? Real shuffled data also needs a reproducible sample order and cursor.","试着省略优化器恢复，哪个检查会失败？使用打乱的数据时还需恢复样本顺序与读取位置。"],
+    tip:["Run cell 5 twice. Deep-copy AdamW state on load so each run advances from step 5 to 6. Try omitting optimizer restoration. Which check fails? Shuffled data also needs a reproducible sample order and cursor.","连跑两次第 5 格。加载时深拷贝 AdamW 状态，确保两次都从第 5 步走到第 6 步。试着省略优化器恢复，哪个检查会失败？打乱数据时还需恢复样本顺序与读取位置。"],
   },
   {
     label:["Decode","生成"], heading:["Generate eight characters and audit the cost","续写八个字符，核对计算成本"],

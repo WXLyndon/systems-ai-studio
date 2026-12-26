@@ -186,6 +186,12 @@ test('embedding scatter adds repeats and caption perplexity uses all five valid 
   assert.ok(Math.abs(ppl-1.0549469166662)<1e-10)
   assert.ok(Math.abs(captionMetrics(4,true).mean-mean-4*4/5)<1e-12)
   assert.ok(Math.abs(captionMetrics(4,true).ppl-25.88051708946)<1e-10)
+  assert.ok(Math.abs(captionMetrics(4,true).sentenceMean-36.39042877132)<1e-10)
+  for(const current of [true,false]) for(let gap=0;gap<=6;gap+=.5) {
+    const {ppl,sentenceMean}=captionMetrics(gap,current)
+    if(current && gap>0) assert.ok(sentenceMean>ppl)
+    else assert.ok(Math.abs(sentenceMean-ppl)<1e-12)
+  }
 })
 
 test('two queries read three regions, and a hidden value cannot change either output',()=>{

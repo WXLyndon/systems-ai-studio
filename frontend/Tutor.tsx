@@ -137,7 +137,7 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
   const codeIncluded=(enabled.concept && hasCode) || (enabled.code && !!code.trim())
   const qIndex=item?.kind==='quiz'?item.index:index
   const answer=questions.length ? answers?.[qIndex] : entry.answer
-  const prompts = quick ? quickPrompts({tab:view.tab,lesson:id,workshop:!!practice,
+  const prompts = quick ? quickPrompts({tab:item?.kind==='notice'?'notice':view.tab,lesson:id,workshop:!!practice,
     math:section ? section.blocks.some(b=>b.math) : !!lesson.formula,
     code:hasCode || codeIncluded,
     correct:answer===undefined?undefined:answer===(questions[qIndex]?.correct??lesson.quiz.correct),

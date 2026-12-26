@@ -3,7 +3,7 @@ import { topics } from '../../content/cs231n/l11/bridge'
 import python from '../../content/cs231n/l11/bridge.py?raw'
 import { CodeDownloads, makeNotebook, navigationColumns } from '../Chapter'
 import { Slider, Switch } from '../StudyChapter'
-import { useMaterial } from '../StudyItem'
+import { useClearSelectionOnUnmount, useMaterial } from '../StudyItem'
 import { notes } from '../Workshop'
 import type { Language } from '../journal'
 import { compact, Formula, Parallel } from '../lessonUI'
@@ -96,6 +96,7 @@ function Topic({language,index}:{language:Language;index:number}) {
   const item=topics[index], Figure=figures[index]
   const en=language==='en'
   const [version,reset]=useState(0)
+  useClearSelectionOnUnmount()
   useMaterial('CS336 · '+notes(item,true))
   return <section className="l4-board study-lab">
     <div className="row"><strong>{compact(item.heading,language)}</strong>

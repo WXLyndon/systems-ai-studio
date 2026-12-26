@@ -70,8 +70,12 @@ export async function checkSequenceLabs(page,url) {
       await modes.nth(4).click()
       await button('当前词').click()
       assert.match(await output.innerText(),/PPL = 25.88/)
+      const comparison=page.locator('.study-lab .guide').filter({hasText:'错误聚合'})
+      assert.match(await comparison.innerText(),/= 36.39$/)
+      await narrow()
       await slider('分数差').press('Home')
       assert.match(await output.innerText(),/PPL = 4$/)
+      assert.match(await comparison.innerText(),/= 4$/)
     } else {
       await modes.nth(4).click()
       assert.match(await output.innerText(),/2.4067/)
