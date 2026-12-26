@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { curves, patterns } from '../../content/cs231n/l3/curves'
 import { useMaterial } from '../StudyItem'
 import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react'
 import { descent, optimizers, regularized, schedule, totalSteps, trajectory, type Method, type State } from './model'
@@ -67,6 +68,7 @@ function Series({values,other,name,min,max,start,t}:{values:number[];other?:numb
     {other && <polyline points={points(other)} className="reference-line"/>}
     <path d={`M${x(j)} 12V172`} stroke="#a5afc5" strokeDasharray="3 4"/>
     <polyline points={points(values)} className="main-line"/>
+    {other && <circle cx={x(j)} cy={y(other[j])} r="8" stroke="#6edcc5" strokeWidth="2" fill="none"/>}
     {values.map((v,i)=><circle key={i} cx={x(i)} cy={y(v)} r={i===j?6:3} fill="#ff9a6a" stroke={i===j?'white':'none'} strokeWidth="2"/>)}
   </svg>
 }
@@ -165,5 +167,48 @@ export function Schedule({en}:{en:boolean}) {
     <Slider label={en?'Warmup steps':'预热步数'} min={1} max={12} value={warmup} change={setWarmup}/>
     <Slider label={en?'Peak rate':'峰值学习率'} min={.02} max={.2} value={peak} step={.01} change={setPeak}/>
     <Scrub en={en} t={t} min={1} change={setT}/>
+  </figure>
+}
+
+export function Diagnosis({en}:{en:boolean}) {
+  const [run,setRun]=useState(0)
+  const [step,setStep]=useState(0)
+  const [guess,setGuess]=useState<string>()
+  const {train,validation,pattern,next}=curves[run]
+  const best=validation.indexOf(Math.min(...validation))
+  const gap=(validation[step]-train[step]).toFixed(2)
+  const example=String.fromCharCode(65+run)
+  const lang=en?0:1
+  function select(i:number) {
+    setRun(i)
+    setStep(0)
+    setGuess(undefined)
+  }
+  useMaterial(`Synthetic three-class cross-entropy, no penalty. Run ${example}, step ${step}. Train=[${train}], validation=[${validation}], gap (val − train)=${gap}.${guess?` ${patterns[pattern][lang]}. ${next[lang]}`:''}`)
+  return <figure className="l4-board opt-board diagnosis">
+    <div className="row">
+      <strong>{en?'Read the curves':'训练曲线诊断'}</strong>
+      <Reset en={en} onClick={()=>select(0)}/>
+    </div>
+    <small>{en?'Four synthetic runs · three-class cross-entropy, no penalty. Gap = validation − train. Find the lowest validation point.':
+      '四组模拟数据 · 三分类交叉熵，两边均去掉正则项。差值 = 验证损失 − 训练损失。找出验证损失最低的点。'}</small>
+    <div className="l4-switch">{curves.map((_,i)=>
+      <button key={i} aria-pressed={run===i} onClick={()=>select(i)}>{en?'Run ':'组 '}{String.fromCharCode(65+i)}</button>)}</div>
+    <Series values={train} other={validation} name={en?'Train':'训练'} min={0}
+      max={Math.ceil(Math.max(...train,...validation)*2)/2} start={0} t={step}/>
+    <div className="row trace-label">
+      <span>{en?'Train':'训练'} {train[step].toFixed(2)}</span>
+      <span className="reference-key">{en?'Validation':'验证'} {validation[step].toFixed(2)}</span>
+      <span>{en?'Gap':'差值'} {gap}</span>
+    </div>
+    <Scrub en={en} t={step} max={train.length-1} change={setStep}/>
+    <small>{en?'Which pattern best fits the whole run?':'完整曲线最符合哪一种情况？'}</small>
+    <div className="l4-switch">{Object.entries(patterns).map(([key,label])=>
+      <button key={key} aria-pressed={guess===key} onClick={()=>setGuess(key)}>{label[lang]}</button>)}</div>
+    <div aria-live="polite">{guess && <div className="diagnosis-feedback">
+      <strong>{guess===pattern?(en?'Correct':'判断正确'):(en?'Look again':'再对照曲线')} · {patterns[pattern][lang]}</strong>
+      <div>{en?'First validation minimum at step ':'验证损失首次触底于第 '}{best}{en?'':' 步'} ({validation[best].toFixed(2)})</div>
+      {next[lang]}
+    </div>}</div>
   </figure>
 }

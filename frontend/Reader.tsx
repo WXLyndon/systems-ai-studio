@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { recall } from '../content/cs231n/electives'
 import { useStudyItem } from './StudyItem'
 import { labeledOptions } from './quizOptions'
 import { chapterFor, workshopPages } from './chapters'
@@ -8,7 +9,7 @@ import { readings, schedule, slides } from '../content/cs231n/resources'
 import { type Lesson } from '../content/cs231n/lessons'
 import { type Tab, type Entry, completed, type Language } from './journal'
 import { compact, Parallel, Formula, Resource } from './lessonUI'
-import { ExperimentPanel } from './Experiments'
+import { ElectiveNotes, ExperimentPanel } from './Experiments'
 
 export const tabs = [
   { id: 'lecture', label: '课程视频', en: 'Lecture', icon: Video, field: 'watched', task: '观看视频', action: '视频已看完' },
@@ -82,16 +83,17 @@ function Quiz({lesson, entry, language, patch}: LessonView) {
 
 function Recall({lesson,language}: LessonView) {
   const [open,setOpen] = useState(false)
-  useStudyItem('card',0,lesson.topic,[],open)
+  const {front,back}=recall[lesson.id]
+  useStudyItem('card',0,front,[],open)
   const en = language==='en'
   return <>
     <h2>{en?'Recall without notes':'合上笔记，试着复述'}</h2>
-    <Parallel language={language} text={[
-      `Explain “${lesson.topic[0]}” in your own words. Write down the formula and give one example.`,
-      `用自己的话解释「${lesson.topic[1]}」，试着写出公式，再举一个具体的例子。`,
-    ]}/>
+    <Parallel language={language} text={front}/>
     <button className="secondary reveal" aria-expanded={open} onClick={()=>setOpen(!open)}><Lightbulb/>{open?(en?'Hide':'收起提示'):(en?'Check your explanation':'展开要点核对')}</button>
-    {open && <><Formula expression={lesson.formula}/><Parallel text={lesson.example} language={language}/></>}
+    {open && <>
+      <Formula expression={lesson.formula}/><Parallel text={lesson.example} language={language}/>
+      <Parallel text={back} language={language}/>
+    </>}
   </>
 }
 
@@ -118,10 +120,11 @@ function Activity(props: LessonView) {
       <div className="worked"><h3><Lightbulb size={16}/>{en?'Worked example':'数值示例'}</h3>
         <Parallel text={lesson.example} language={language}/>
       </div>
+      <ElectiveNotes id={lesson.id} language={language}/>
     </>}
     {tab === 'visualizer' && <>
       {topic}
-      <ExperimentPanel key={lesson.id} id={lesson.id} english={en}/>
+      <ExperimentPanel key={lesson.id} id={lesson.id} language={language}/>
       <Parallel language={language} text={lesson.example}/>
       <Formula expression={lesson.formula}/>
     </>}

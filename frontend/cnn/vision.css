@@ -60,3 +60,9 @@
 @container (max-width:650px) {
   .cnn .lab-modes { grid-template-columns:repeat(var(--compact-columns),minmax(0,1fr)) }
 }
+
+.input-gradient .cnn-grid:first-child { flex:1.25; max-width:210px }
+@container (max-width:570px) {
+  .input-gradient .cnn-grid:first-child { flex:1 1 100%; max-width:100% }
+  .input-gradient .cnn-grid:first-child .cnn-tiles { max-width:210px; margin-inline:auto }
+}

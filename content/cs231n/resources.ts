@@ -34,6 +34,10 @@ export const readings:Record<number,[string,Pair][]> = {
        ['https://arxiv.org/abs/1910.02054',['ZeRO paper','ZeRO 状态分片']],
        ['https://arxiv.org/abs/1811.06965',['GPipe paper','GPipe 流水线']],
        ['https://docs.pytorch.org/docs/2.11/checkpoint.html',['Activation checkpointing','激活检查点']]],
-  12: [['https://arxiv.org/abs/2104.14294',['DINO paper','DINO 论文']]],
-  13: [['https://yunfanj.com/blog/2021/01/11/ELBO.html',['Understanding the ELBO','理解 ELBO']]],
+  12: [['https://proceedings.mlr.press/v119/chen20j.html',['SimCLR paper','SimCLR 论文']],
+       ['https://arxiv.org/abs/1807.03748',['Contrastive predictive coding','对比预测编码与 InfoNCE']],
+       ['https://arxiv.org/abs/2104.14294',['DINO paper','DINO 论文']]],
+  13: [['https://arxiv.org/abs/1312.6114',['VAE paper','VAE 论文']],
+       ['https://arxiv.org/abs/1406.2661',['GAN paper','GAN 论文']],
+       ['https://yunfanj.com/blog/2021/01/11/ELBO.html',['Understanding the ELBO','理解 ELBO']]],
 }

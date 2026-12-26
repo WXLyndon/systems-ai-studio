@@ -4,7 +4,7 @@ import { useMaterial, useStudyItem } from '../StudyItem'
 import type { Language } from '../journal'
 import { Parallel } from '../lessonUI'
 import { navigationColumns } from '../Chapter'
-import { normBackward, dropout, convolve, costs, field, initial, kernels, normalization, pool, residual } from './model'
+import { normBackward, dropout, convolve, inputGradient, square, costs, field, initial, kernels, normalization, pool, residual } from './model'
 import './vision.css'
 
 type Props = {language:Language}
@@ -72,6 +72,49 @@ function WindowLab({language}:Props) {
     </div>
     <Parallel language={language} text={['Select any output or use the arrows. The orange outline tracks the input patch. Products are listed in row order. Try S = 2 and P = 1 together.',
       '点选任意输出，或按两侧箭头。橙框标出对应的输入窗口，乘积按行排列。试试同时设置 S = 2、P = 1。']}/>
+  </section>
+}
+
+function InputGradientLab({language}:Props) {
+  const en=language==='en'
+  const [stride,setStride]=useState(1)
+  const [pad,setPad]=useState(0)
+  const [mode,setMode]=useState(0)
+  const [[r,c],focus]=useState([2,2])
+  const kernel=kernels[0]
+  const {side}=convolve(kernel,stride,pad)
+  const dy=square(side,(i,j)=>mode?j-i:1)
+  const {dx,paths}=inputGradient(kernel,stride,pad,dy)
+  const terms=paths[r][c]
+  const contributions=square(side,()=>0)
+  for(const {i,j,value} of terms) contributions[i][j]=value
+  const covered=(i:number,j:number)=>terms.some(t=>t.i===i && t.j===j)
+  const factor=(n:number)=>n<0?`(${n})`:String(n)
+  const products=terms.map(t=>`${factor(dy[t.i][t.j])}×${factor(t.weight)}`).join(' + ')
+  const label=`dX[${r}, ${c}] = ${dx[r][c]}`
+  useMaterial(`K rows=[−1, 0, 1], S=${stride}, P=${pad}, dY=${JSON.stringify(dy)}, dX=${JSON.stringify(dx)}. ${label} from ${terms.length} windows: ${products}`)
+  return <section className="l4-board cnn-demo">
+    <div className="row">
+      <h3>{en?'Trace one input gradient':'追踪一个输入梯度'}</h3>
+      <button className="icon" aria-label={en?'Reset':'重置'} onClick={()=>{setStride(1);setPad(0);setMode(0);focus([2,2])}}><RotateCcw/></button>
+    </div>
+    <Parallel language={language} text={['Each row of K is [−1, 0, 1]. Pick a pixel in dX. Outlines on dY show all windows that used it. The last grid shows each window’s contribution, including zeros.',
+      '卷积核 K 每行都是 [−1, 0, 1]。点选 dX 中的像素，dY 上的橙框标出用过它的窗口。最后一张图列出每个窗口的贡献，包括乘上零权重的项。']}/>
+    <div className="cnn-controls">
+      <Choices options={['S = 1','S = 2']} value={stride-1} pick={n=>setStride(n+1)}/>
+      <Choices options={['P = 0','P = 1']} value={pad} pick={setPad}/>
+      <Choices options={['dY = 1','dY = j − i']} value={mode} pick={setMode}/>
+    </div>
+    <div className="cnn-matrices input-gradient">
+      <Grid label="dX" values={dx} mark={(i,j)=>i===r && j===c} select={(i,j)=>focus([i,j])}/>
+      <Grid label="dY" values={dy} mark={covered}/>
+      <Grid label={en?'Contributions':'各窗口贡献'} values={contributions} mark={covered}/>
+    </div>
+    <div className="cnn-readout" aria-live="polite">
+      <b>{label}</b><span>{terms.length} {en?(terms.length===1?'window':'windows'):'个窗口'}</span><span>{products}</span>
+    </div>
+    <Parallel language={language} text={['At S = 1 and P = 0, compare a corner with the center. Why can nine paths sum to zero? Set dY to the column index j minus the row index i and check the sign again.',
+      '固定 S = 1、P = 0，对比角点和中心。为什么九条路径相加可以为零？把上游梯度换成列号 j 减行号 i，再看中心梯度的符号。']}/>
   </section>
 }
 
@@ -252,7 +295,7 @@ function DropoutLab({language}:Props) {
 }
 
 export const labs = {
-  5:[WindowLab,PoolLab,FieldLab],
+  5:[WindowLab,PoolLab,FieldLab,InputGradientLab],
   6:[CostLab,NormLab,SkipLab,BackwardLab,DropoutLab],
 }
 
@@ -260,7 +303,7 @@ export function Lab({id,language}:{id:5|6;language:Language}) {
   const [i,pick]=useState(0)
   const en=language==='en'
   const names=id===5
-    ? [['Convolution','卷积'],['Pooling','池化'],['Field','感受野']] as const
+    ? [['Convolution','卷积'],['Pooling','池化'],['Field','感受野'],['Input gradient','输入梯度']] as const
     : [['Cost','架构成本'],['BN / LN','BN / LN'],['Residual','残差路径'],['Backward','归一化反传'],['Dropout','随机失活']] as const
   useStudyItem('lab',i,names[i])
   const Experiment=labs[id][i]

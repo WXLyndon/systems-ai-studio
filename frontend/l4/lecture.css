@@ -129,7 +129,7 @@
 
 /* L2 and L3 lab modes and code controls */
 :is(.l2,.l3) .l4-index button { gap:7px; padding:9px 10px }
-:is(.l2,.l3) .lab-modes { grid-template-columns:repeat(4,minmax(0,1fr)) }
+.l2 .lab-modes { grid-template-columns:repeat(4,minmax(0,1fr)) }
 :is(.l2,.l3) .l4-section>.resource { max-width:100%; white-space:normal }
 :is(.l2,.l3) .code-cell .row button { flex-shrink:0 }
 @container (max-width:700px) {
@@ -142,5 +142,5 @@
   :is(.l2,.l3) .code-cell .row { padding:10px; font-size:12px; flex-wrap:nowrap }
 }
 @container (max-width:395px) {
-  :is(.l2,.l3) .lab-modes { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .l2 .lab-modes { grid-template-columns:repeat(2,minmax(0,1fr)) }
 }

@@ -49,3 +49,15 @@
   .valley .l4-switch button { font-size:11px; padding-inline:2px }
   .scrub { gap:5px }
 }
+
+.l3 .lab-modes { grid-template-columns:repeat(var(--nav-columns),minmax(0,1fr)) }
+.l3 .lab-modes button { white-space:normal; overflow-wrap:anywhere }
+.diagnosis .l4-switch,.diagnosis .trace-label { max-width:100%; flex-wrap:wrap; margin-top:10px }
+.diagnosis .l4-switch button { flex:auto }
+.diagnosis-feedback { color:var(--copy); line-height:1.65; margin-top:15px }
+.diagnosis-feedback strong { color:var(--mint) }
+@container (max-width:515px) {
+  .l3 .lab-modes { grid-template-columns:repeat(var(--compact-columns),minmax(0,1fr)) }
+  .l3 .lab-modes button:last-child:nth-child(odd) { grid-column:1 / -1 }
+  .diagnosis .l4-switch { display:grid; grid-template-columns:1fr 1fr; width:100% }
+}

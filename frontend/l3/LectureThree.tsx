@@ -3,12 +3,12 @@ import { BookOpen, Code2, FileText } from 'lucide-react'
 import type { Pair } from '../../content/cs231n/lessons'
 import { sections } from '../../content/cs231n/l3/sections'
 import python from '../../content/cs231n/l3/optimization.py?raw'
-import { CodeCell, CodeDownloads, Guide, makeNotebook, NotebookButton, Title } from '../Chapter'
+import { CodeCell, CodeDownloads, Guide, makeNotebook, navigationColumns, NotebookButton, Title } from '../Chapter'
 import { Review, Test } from '../ChapterPractice'
 import { Parallel, Resource } from '../lessonUI'
 import { useStudyItem } from '../StudyItem'
 import type { LessonView } from '../Reader'
-import { Descent, Penalty, Schedule, Valley } from './Figures'
+import { Diagnosis, Descent, Penalty, Schedule, Valley } from './Figures'
 import './lecture.css'
 
 const code = sections[9]
@@ -26,6 +26,7 @@ function Concepts(props:LessonView) {
       case 5: return <Valley en={en} initial="RMSprop"/>
       case 6: return <Valley en={en} initial="AdamW"/>
       case 7: return <Schedule en={en}/>
+      case 8: return <Diagnosis en={en}/>
       case 9: return <CodeDownloads book={book} en={en}/>
     }
   }} afterBlock={(i,block)=>i===9 && <CodeCell book={book} id={block} en={en}/>} extra={i=><>
@@ -45,16 +46,18 @@ const prompts:Pair[] = [
     '取 J = (u² + 10v²)/2，固定 η = 0.1。第 2 步对比动量与虚线 SGD 基准。再比较 Adam 和 AdamW 的第 1、12 步。这里只有 AdamW 使用衰减。这个实验在同一学习率下展示轨迹，各优化器还可以分别调参。'],
   ['With peak 0.1 and four warmup steps, predict the rates at steps 1, 4, 12 and 20. Now extend warmup to eight steps. Which endpoint stays fixed?',
     '峰值为 0.1、预热四步时，先预测第 1、4、12、20 步的学习率。再把预热改成八步。哪个端点保持不变？'],
+  ['Compare both losses from step 0 to 8. Find the earliest validation minimum, then pick the pattern and propose a single change to test your hypothesis.',
+    '对照第 0 到 8 步的两条曲线，找到验证损失第一次达到最低值的位置。选择曲线特征，提出一项能检验假设的改动。'],
 ]
 
 function Lab({language}:LessonView) {
   const en=language==='en'
   const [mode,setMode]=useState(0)
-  const names=[['Penalty','正则化'],['Descent','梯度下降'],['Optimizers','优化器对比'],['Schedule','学习率调度']] as const
+  const names=[['Penalty','正则化'],['Descent','梯度下降'],['Optimizers','优化器对比'],['Schedule','学习率调度'],['Diagnosis','训练诊断']] as const
   useStudyItem('lab',mode,names[mode],prompts[mode])
-  const Figure=[Penalty,Descent,Valley,Schedule][mode]
+  const Figure=[Penalty,Descent,Valley,Schedule,Diagnosis][mode]
   return <>
-    <div className="lab-modes">
+    <div className="lab-modes" style={navigationColumns(names.length,5,2)}>
       {names.map((name,i)=>
         <button key={i} aria-pressed={mode===i} onClick={()=>setMode(i)}>{name[en?0:1]}</button>)}
     </div>

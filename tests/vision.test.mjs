@@ -10,7 +10,7 @@ import {sections as l6} from '../content/cs231n/l6/sections.ts'
 import {questions as q5,cards as c5} from '../content/cs231n/l5/practice.ts'
 import {questions as q6,cards as c6} from '../content/cs231n/l6/practice.ts'
 import {steps,checks} from '../content/cs231n/l6/workshop.ts'
-import {convolve,kernels,pool,field,costs,normalization,initial,residual,normBackward,dropout} from '../frontend/cnn/model.ts'
+import {inputGradient,square,pixels,convolve,kernels,pool,field,costs,normalization,initial,residual,normBackward,dropout} from '../frontend/cnn/model.ts'
 import {starter} from '../frontend/starter.ts'
 import {readStudy,writeStudy,updateProgress} from '../frontend/progress.ts'
 
@@ -193,4 +193,39 @@ test('a completed eight-question L6 backup needs only the new answers and retain
   } finally {
     await vite.close()
   }
+})
+
+test('input gradients match central differences for all 25 pixels, both strides and both padding widths',()=>{
+  // Differentiate the forward loss independently. Asymmetry exposes accidental kernel flips.
+  for(const kernel of [kernels[0],[[1,-2,3],[0,1,2],[-1,0,4]]]){
+    const weights=kernel.flat()
+    for(const stride of [1,2]) for(const pad of [0,1]){
+      const {input,side}=convolve(kernel,stride,pad)
+      for(const dy of [square(side,()=>1),square(side,(i,j)=>j-i)]){
+        const {dx,paths}=inputGradient(kernel,stride,pad,dy)
+        function loss(r,c,epsilon){
+          const x=input.map(row=>row.slice())
+          x[r+pad][c+pad]+=epsilon
+          let sum=0
+          for(let i=0;i<side;i++) for(let j=0;j<side;j++){
+            const patch=x.slice(i*stride,i*stride+3).flatMap(row=>row.slice(j*stride,j*stride+3))
+            sum+=dy[i][j]*patch.reduce((a,b,k)=>a+b*weights[k],0)
+          }
+          return sum
+        }
+        assert.equal(dx.length,pixels.length)
+        for(let r=0;r<5;r++) for(let c=0;c<5;c++){
+          const numeric=(loss(r,c,1e-5)-loss(r,c,-1e-5))/2e-5
+          assert.ok(Math.abs(dx[r][c]-numeric)<1e-7)
+          assert.equal(new Set(paths[r][c].map(t=>t.i*side+t.j)).size,paths[r][c].length)
+        }
+      }
+    }
+  }
+  const {paths,dx}=inputGradient(kernels[0],1,0,square(3,(i,j)=>j-i))
+  assert.equal(paths[0][0].length,1)
+  assert.equal(paths[2][2].length,9)
+  assert.deepEqual(paths[2][2].map(t=>t.weight),[1,0,-1,1,0,-1,1,0,-1])
+  assert.equal(dx[2][2],-6)
+  assert.equal(inputGradient(kernels[0],1,0,square(3,()=>1)).dx[2][2],0)
 })

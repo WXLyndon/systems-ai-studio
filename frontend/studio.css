@@ -205,11 +205,22 @@ h1 { font-size:clamp(27px,4.5cqw,38px); font-weight:670; letter-spacing:-.036em;
 .guide { color:var(--muted); font-size:13px }
 .simulation,.explanation { background:var(--panel); padding:23px; margin:20px 0; border:1px solid var(--border); border-radius:12px }
 .simulation .row { font:15px var(--mono); color:var(--mint) }
+.simulation .pair { margin-top:14px }
+.simulation h3 { margin:24px 0 12px; color:#ffad7d; font-size:15px }
+.sampling-checks { display:flex; flex-wrap:wrap; gap:6px }
+.sampling-checks button { flex:auto }
+.sampling-checks button[aria-pressed=true] { color:#ffb18b; background:#392820; border-color:#79462f }
+.simulation output { display:block; margin-top:10px; color:var(--mint); font:15px var(--mono) }
 .simulation label { display:block; margin:18px 0; color:var(--copy) }
 .simulation label b { color:var(--accent); float:right }
 .simulation input { display:block; width:100%; margin:14px 0 23px; accent-color:var(--accent); cursor:pointer }
-.sim-row { display:grid; grid-template-columns:85px 1fr 78px; gap:14px; align-items:center; font:14px/2.4 var(--mono) }
+.sim-row { display:grid; grid-template-columns:6ch minmax(0,1fr) 9ch; gap:10px; align-items:center; font:14px/2.4 var(--mono) }
 .sim-row b { text-align:right }
+@container (max-width:395px) {
+  .simulation { padding:14px }
+  .simulation .row,.simulation label,.sim-row { font-size:13px }
+  .sampling-checks button { padding-inline:5px }
+}
 .answers { display:grid; gap:12px; margin-top:25px }
 .answers button { border:1px solid var(--border); border-radius:10px; padding:16px 20px; justify-content:flex-start; gap:14px; background:var(--panel); white-space:normal }
 .answers button span { color:var(--muted); font-family:var(--mono) }

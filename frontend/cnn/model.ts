@@ -7,7 +7,7 @@ export const kernels = [
   [[0,0,0],[0,1,0],[0,0,0]],
 ]
 
-export function square(side:number, value:(row:number,col:number)=>number) {
+export function square<T>(side:number, value:(row:number,col:number)=>T) {
   return Array.from({length:side},(_,r)=>Array.from({length:side},(_,c)=>value(r,c)))
 }
 
@@ -19,6 +19,20 @@ export function convolve(kernel:number[][], stride:number, pad:number) {
   }
   const output = square(side,(i,j)=>terms(i,j).reduce((a,b)=>a+b,0))
   return {input,output,terms,side}
+}
+
+// One channel, same cross-correlation convention as convolve. Each entry
+// records the output coordinate and weight on a path to one input pixel.
+export function inputGradient(kernel:number[][],stride:number,pad:number,upstream:number[][]) {
+  type Contribution = {i:number;j:number;weight:number;value:number}
+  const paths=square<Contribution[]>(pixels.length,()=>[])
+  upstream.forEach((row,i)=>row.forEach((dy,j)=>{
+    kernel.forEach((weights,u)=>weights.forEach((weight,v)=>{
+      paths[i*stride+u-pad]?.[j*stride+v-pad]?.push({i,j,weight,value:dy*weight})
+    }))
+  }))
+  const dx=paths.map(row=>row.map(terms=>terms.reduce((sum,t)=>sum+t.value,0)))
+  return {dx,paths}
 }
 
 export function pool(maximum:boolean, highCenter:boolean) {

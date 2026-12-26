@@ -26,6 +26,43 @@ analytic = patches[:, :, 0, 2].sum()
 np.testing.assert_allclose(numeric, analytic)
 print("dK[0, 2]", analytic)
 
+# For L = sum(Y * dy), scatter each dY through its own window.
+def input_gradient(dy, stride, pad):
+    padded_dx = np.zeros_like(np.pad(image, pad))
+    for i, j in np.ndindex(dy.shape):
+        r, c = i * stride, j * stride
+        padded_dx[r:r+3, c:c+3] += dy[i, j] * kernel
+    h, w = image.shape
+    return padded_dx[pad:pad+h, pad:pad+w]  # also works at pad = 0
+
+
+def check_dx(stride, pad):
+    def forward(a):
+        windows = np.lib.stride_tricks.sliding_window_view(np.pad(a, pad), kernel.shape)
+        return (windows[::stride, ::stride] * kernel).sum(axis=(-2, -1))
+
+    i, j = np.indices(forward(image).shape)
+    for name, dy in [("ones", np.ones_like(i)), ("j-i", j - i)]:
+        dx = input_gradient(dy, stride, pad)
+        numeric_dx = np.zeros_like(image)
+        for pos in np.ndindex(image.shape):
+            delta = np.zeros_like(image)
+            delta[pos] = 1e-5
+            diff = forward(image + delta) - forward(image - delta)
+            numeric_dx[pos] = (diff * dy).sum() / (2 * delta[pos])
+        np.testing.assert_allclose(dx, numeric_dx, atol=1e-8)
+
+        a = torch.tensor(image)[None, None].requires_grad_()
+        y = F.conv2d(a, torch.tensor(kernel)[None, None], stride=stride, padding=pad)
+        (y[0, 0] * torch.tensor(dy)).sum().backward()
+        np.testing.assert_allclose(dx, a.grad[0, 0].numpy())
+        print("S, P, dY, dX[2, 2]", stride, pad, name, dx[2, 2])
+
+
+for stride in (1, 2):
+    for pad in (0, 1):
+        check_dx(stride, pad)
+
 # %% PyTorch and pooling
 x = torch.tensor(image)[None, None]
 k = torch.tensor(kernel)[None, None].requires_grad_()

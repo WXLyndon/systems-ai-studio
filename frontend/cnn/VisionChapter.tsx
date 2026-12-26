@@ -77,8 +77,8 @@ function Assignment({id,language}:{id:5|6;language:LessonView['language']}) {
   return <>
     <Title language={language} text={id===5?['A2 · Convolution and pooling','实现卷积与池化']:['A2 · Normalization and training','归一化与网络训练']}/>
     <Parallel language={language} text={id===5?
-      ['Run the three independent example cells in order on CPU before starting Q3. Check the first output 3, the shared weight gradient 10 and the 1,562 parameters. Use your own Stanford copy for the assignment.',
-        '先在 CPU 上顺序运行本站独立示例的三格，再做 Q3。核对首个输出 3、共享权重梯度 10、参数量 1,562。正式作业使用自己的 Stanford 副本。']:
+      ['Run the three independent example cells in order on CPU before starting Q3. Check the first output 3, the shared weight gradient 10, the center input gradient −6 at S = 1, P = 0 with dY = j − i and the 1,562 parameters. Use your own Stanford copy for the assignment.',
+        '先在 CPU 上顺序运行本站独立示例的三格，再做 Q3。核对首个输出 3、共享权重梯度 10、S = 1、P = 0、dY = j − i 时的中心输入梯度 −6、参数量 1,562。正式作业使用自己的 Stanford 副本。']:
       ['Run the five example cells on CPU. Check BN buffers, the shortcut, frozen backbone, normalization gradients and dropout before beginning the assignment. Practice training a full model in the PyTorch workshop.',
         '在 CPU 上顺序运行本站独立示例的五格，核对 BN 缓冲区、零残差捷径、冻结的骨干、归一化梯度和 Dropout，再做正式作业。完整训练循环放在 PyTorch 专项。']}/>
     <CodeDownloads book={books[id]} en={en}/>
@@ -123,7 +123,7 @@ export default function VisionChapter(props:LessonView) {
   const sections=id===5?l5:l6
   const [first,second,third,backward,dropout]=labs[id]
   const illustrations=id===5
-    ? [undefined,first,undefined,first,second,third]
+    ? [undefined,first,undefined,first,second,third,backward]
     : [undefined,first,second,second,second,third,undefined,undefined,backward,dropout]
   return <div className="l4 cnn">
     {tab==='concepts' && <Guide {...props} sections={sections} illustration={idx=>{

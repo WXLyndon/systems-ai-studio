@@ -148,8 +148,8 @@ export const sections: ChapterSection[] = [
   },
   {
     label:['Diagnosis','训练诊断'],heading:['What would you change next?','看懂曲线后，下一步改什么？'],
-    intro:['Run two short experiments starting from the same L2 model. Keep λ = 0.1, the same two training examples and the same four synthetic validation examples. Change only the learning rate. Read losses after each update.',
-      '从同一个 L2 模型做两次短实验。固定 λ = 0.1、两个训练样本和四个合成验证样本。只改变学习率，记录每次更新后的损失。'],
+    intro:['Practice reading the illustrative curves below. For the separate table and notebook experiment, start both runs from the same L2 model. Keep λ = 0.1, the same two training examples and the same four synthetic validation examples. Change only the learning rate. Read losses after each update.',
+      '先用下图的模拟曲线练习诊断。后面的表格和 Notebook 是另一组对照实验，从同一个 L2 模型出发。固定 λ = 0.1、两个训练样本和四个合成验证样本。只改变学习率，记录每次更新后的损失。'],
     blocks:[
       {math:m`\begin{array}{c|ccc}\eta&J_1&J_{10}&\text{val acc.}_{10}\\\hline 0.05&1.113855&0.824735&100\%\\0.50&0.784876&0.359904&100\%\end{array}`,
         text:['Both finish with four correct validation predictions. The larger rate reaches that score earlier in this toy experiment. One changed prediction moves accuracy by 25 points. Four examples cannot tell us which rate will generalize to CIFAR-10.',

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import katex from 'katex'
 import { lessons } from '../content/cs231n/lessons.ts'
+import { curves, patterns } from '../content/cs231n/l3/curves.ts'
 import { sections } from '../content/cs231n/l3/sections.ts'
 import { questions, cards } from '../content/cs231n/l3/practice.ts'
 import { distribution, features, labels, product } from '../frontend/l2/model.ts'
@@ -91,4 +92,32 @@ test('all L3 sections, questions and cards are bilingual and the old L3 quiz tra
     assert.ok(q.options[q.correct])
   }
   for(const card of cards) {check(card.front);check(card.back)}
+})
+
+test('diagnosis cases match the illustrated trends, including ties for the best validation step',()=>{
+  const decreasing=a=>a.slice(1).every((x,i)=>x<a[i])
+  assert.deepEqual(curves.map(c=>c.pattern).sort(),Object.keys(patterns).sort())
+  for(const {train,validation:v,pattern,next} of curves){
+    assert.equal(train.length,9)
+    assert.equal(v.length,train.length)
+    assert.ok([...train,...v].every(n=>Number.isFinite(n) && n>0))
+    for(const pair of [next,patterns[pattern]]) {
+      assert.match(pair[0],/[A-Za-z]/)
+      assert.match(pair[1],/\p{Script=Han}/u)
+    }
+    if(pattern==='overfit'){
+      assert.ok(decreasing(train) && decreasing(v.slice(0,5)) && decreasing(v.slice(4).reverse()))
+      close(v[4],.68)
+      close(v[8]-train[8],.82)
+    }
+    if(pattern==='improving') assert.ok(decreasing(train) && decreasing(v))
+    if(pattern==='stalled'){
+      assert.ok([...train,...v].every(n=>Math.abs(n-Math.log(3))<.1))
+      assert.equal(v.indexOf(Math.min(...v)),4)
+      assert.equal(v.at(-1),v[4])
+    }
+    if(pattern==='unstable') for(const values of [train,v]){
+      for(let i=2;i<values.length;i+=2) assert.ok(values[i]>values[i-2] && values[i]>values[i-1])
+    }
+  }
 })

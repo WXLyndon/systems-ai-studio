@@ -50,9 +50,9 @@ npm start
 | --- | --- | --- |
 | [L1](https://www.youtube.com/watch?v=2fq9wYslV0A) · Introduction | 视觉任务、张量与广播 | NumPy 独立练习 |
 | [L2](https://www.youtube.com/watch?v=pdqofxJeBN8) · Linear Classification | 线性分类、Softmax、交叉熵 | [A1 Q2](https://cs231n.github.io/assignments2026/assignment1/) · 实现数值稳定的 Softmax 分类器 |
-| [L3](https://www.youtube.com/watch?v=dyNGd06MWn4) · Regularization & Optimization | 正则化、优化器、学习率调度 | A1 Q2 · 固定初始权重做学习率对比 |
+| [L3](https://www.youtube.com/watch?v=dyNGd06MWn4) · Regularization & Optimization | 正则化、优化器、学习率调度、曲线诊断 | A1 Q2 · 固定初始权重做学习率对比 |
 | [L4](https://www.youtube.com/watch?v=25zD5qJHYsk) · Neural Networks & Backpropagation | 非线性、链式法则、矩阵反传 | A1 Q3、Q5 · 手写多层感知机并检查梯度 |
-| [L5](https://www.youtube.com/watch?v=f3g1zGdxptI)–[L6](https://www.youtube.com/watch?v=aVJy4O5TOk8) · CNNs | 卷积、归一化、残差连接 | [A2 Q1–4](https://cs231n.github.io/assignments2026/assignment2/) · 手写卷积与池化，核对归一化和 Dropout，独立完成 PyTorch 训练和验证 |
+| [L5](https://www.youtube.com/watch?v=f3g1zGdxptI)–[L6](https://www.youtube.com/watch?v=aVJy4O5TOk8) · CNNs | 卷积与输入梯度、归一化、残差连接 | [A2 Q1–4](https://cs231n.github.io/assignments2026/assignment2/) · 手写卷积与池化，核对归一化和 Dropout，独立完成 PyTorch 训练和验证 |
 | [L7](https://www.youtube.com/watch?v=kG2lAPBF7zA) · Recurrent Neural Networks | 循环状态、时间反传、门控 | [A2 Q5](https://cs231n.github.io/assignments2026/assignment2/)（选做）· 用普通 RNN 生成图像描述 |
 | [L8](https://www.youtube.com/watch?v=RQowiOF_FvQ) · Attention & Transformers | Q/K/V、多头注意力、ViT、KV 缓存 | [A3 Q1](https://cs231n.github.io/assignments2026/assignment3/) · 实现注意力，验证因果掩码 |
 | [L11](https://www.youtube.com/watch?v=9MvD-XsowsE) · Distributed Training | 并行策略、显存、激活检查点 | 估算一个小模型的训练显存，解释计算与通信的取舍 |
@@ -212,8 +212,8 @@ npm start
 
 ### L3 · 正则化与优化
 
-1. 建议先看 [L3 公开课](https://www.youtube.com/watch?v=dyNGd06MWn4)，对照[2026 课件](https://cs231n.stanford.edu/slides/2026/lecture_3.pdf)（[2025 视频配套版](https://cs231n.stanford.edu/slides/2025/lecture_3.pdf)）、[优化笔记](https://cs231n.github.io/optimization-1/)与[训练笔记](https://cs231n.github.io/neural-networks-3/)。第 01–02 节从 L2 的两个样本开始，加上 λ‖W‖²/2 后检查一项梯度。第 03–04 节比较学习率和批大小的影响。第 05–08 节看动量、自适应步长、AdamW 与调度。第 09–10 节分析训练曲线，并用代码复现。
-2. 「交互实验」有四项。把共享权重调到零，检查数据损失是否保持不变。试试学习率 0.5、0.8、1 和 1.1。比较优化器第 1、2、12 步的坐标。用 4 步预热、20 步总长度，检查余弦衰减在第 12 步是否给出 0.055。
+1. 建议先看 [L3 公开课](https://www.youtube.com/watch?v=dyNGd06MWn4)，对照[2026 课件](https://cs231n.stanford.edu/slides/2026/lecture_3.pdf)（[2025 视频配套版](https://cs231n.stanford.edu/slides/2025/lecture_3.pdf)）、[优化笔记](https://cs231n.github.io/optimization-1/)与[训练笔记](https://cs231n.github.io/neural-networks-3/)。第 01–02 节从 L2 的两个样本开始，加上 λ‖W‖²/2 后检查一项梯度。第 03–04 节比较学习率和批大小的影响。第 05–08 节看动量、自适应步长、AdamW 与调度。第 09–10 节用模拟曲线练习诊断，另用代码复现两档学习率的对照实验。
+2. 「交互实验」有五项。把共享权重调到零，检查数据损失是否保持不变。试试学习率 0.5、0.8、1 和 1.1。比较优化器第 1、2、12 步的坐标。用 4 步预热、20 步总长度，检查余弦衰减在第 12 步是否给出 0.055。在「训练诊断」中对照四组曲线。两边都画不含正则项的交叉熵。A 组验证损失在第 4 步达到最低值 0.68，第 8 步验证与训练损失相差 0.82。先选走势，再设计一次只改一个变量的排查实验。
 3. 「编程作业」先用自己的 [A1 Q2](https://cs231n.github.io/assignments2026/assignment1/) 比较两种学习率，固定初始权重、样本顺序和正则强度。Q3、Q5 等 L4 学完再做。下载的独立示例可在 Colab 的 CPU 会话中顺序执行，也可在已有 NumPy 和 PyTorch 的环境中运行 `python3 content/cs231n/l3/optimization.py`。
 4. 第一格用 λ = 0.1、η = 0.1，目标值应从 1.157606 降到 1.071466。第二格比较两个学习率下十次更新的目标值和验证准确率。第三格在二维二次函数上对照 NumPy 和 PyTorch，验证 SGD、Momentum、RMSprop、Adam、AdamW 的每一步。学习率相同时的轨迹只能用来理解更新机制。
 5. 10 道自测全部答对后通过。10 张复习卡独立保存掌握情况。准备进入 L4 时，试着解释梯度如何得到、优化器如何使用它、什么时候清空旧梯度。
@@ -232,8 +232,8 @@ npm start
 ### L5 · 卷积神经网络
 
 1. 先看 [2025 视频](https://www.youtube.com/watch?v=f3g1zGdxptI)，对照 [2026 课表所列课件](https://cs231n.stanford.edu/slides/2026/lecture_5.pdf)、[视频配套课件](https://cs231n.stanford.edu/slides/2025/lecture_5.pdf)和[卷积笔记](https://cs231n.github.io/convolutional-networks/)。八节依次覆盖特征、窗口点积、通道、输出尺寸、池化、感受野、共享权重的梯度与完整 CNN。
-2. 在「交互实验」中点选输出，观察输入窗口，用反向核检查符号。比较中心为 9 和 0 时的池化反传，再交换池化与卷积的顺序。三层的输出边长同为 16，膨胀率为 1 时理论感受野边长分别是 8 与 6。
-3. 下载独立 Notebook 顺序运行三格，或在已有 NumPy、PyTorch 的环境中运行 `python3 content/cs231n/l5/convolution.py`。核对首个卷积值 3、核梯度 10、池化中心梯度 4 和 1、模型参数量 1,562。再做 [A2 Q3](https://cs231n.github.io/assignments2026/assignment2/)。
+2. 在「交互实验」中点选输出，观察输入窗口，用反向核检查符号。比较中心为 9 和 0 时的池化反传，再交换池化与卷积的顺序。三层的输出边长同为 16，膨胀率为 1 时理论感受野边长分别是 8 与 6。在「输入梯度」中点选角点和中心。步幅 1、无填充时，中心有九条路径。将上游梯度从全 1 切到 `j − i`，中心梯度从 0 变成 −6。
+3. 下载独立 Notebook 顺序运行三格，或在已有 NumPy、PyTorch 的环境中运行 `python3 content/cs231n/l5/convolution.py`。第一格用中心差分和 PyTorch 核对 25 个输入梯度，覆盖两种步幅、两种填充和两种上游梯度。核对首个卷积值 3、核梯度 10、池化中心梯度 4 和 1、模型参数量 1,562 后，再做 [A2 Q3](https://cs231n.github.io/assignments2026/assignment2/)。
 
 ### L6 · 卷积架构与残差连接
 
@@ -261,6 +261,12 @@ npm start
 3. 第 11 节配合第 4 格。对照 [GPU 内存层次与性能限制](https://docs.nvidia.com/deeplearning/performance/dl-performance-gpu-background/index.html)，在峰值 128 TFLOP/s、带宽 1000 GB/s 的理想模型中将矩阵边长从 192 调到 384，再到 768，观察访存受限、平衡和计算受限。
 4. 第 12 节配合第 5 格。先预测 FP16 和 BF16 对 10⁻⁸、1.001、10⁵ 的舍入，再解释为何放大损失要早于反传。对照 [PyTorch AMP](https://docs.pytorch.org/docs/2.11/amp.html) 查看设备与算子的实际策略。
 
+### L12、L13 · 选修导读
+
+- **L12 自监督学习**　用两张图的四个视图说明正负样本如何配对。实验沿用余弦夹角，增加负样本相似度、数量和温度。点击「模拟表征坍塌」，两个负样本时正样本概率为 1/3，InfoNCE 为 ln 3。尝试解释为何单次平局不足以判断坍塌，再设计一次冻结编码器的线性探测。可对照 [SimCLR](https://proceedings.mlr.press/v119/chen20j.html) 和 [InfoNCE 原文](https://arxiv.org/abs/1807.03748)。
+- **L13 生成模型**　对比自回归、[VAE](https://arxiv.org/abs/1312.6114) 和 [GAN](https://arxiv.org/abs/1406.2661) 的训练信号与生成步骤。把第二步条件概率从 0.5 调到 0，解释联合概率和负对数似然如何变化。再逐个回答三个采样情境，展开核对思路。
+- 两讲保留原单题自测。实验中的判断和提示只供当场练习，不改写自测成绩。
+
 ## 本地开发
 
 依赖已安装后，在项目目录运行 `npm run dev`，打开 [开发页面](http://127.0.0.1:5173/)。这条命令同时启动 Vite 和独立的 Python 服务，无须先构建。前端支持热更新。开发脚本直接使用项目的 `node_modules/.bin/vite`。当前终端已启用 Node.js 时，也可以运行 `python3 -m backend.dev`。修改 Python 后端或课程注册表 `content/cs231n/registry.json` 后，按 `Ctrl+C` 停止两项服务，再重新启动。
@@ -271,9 +277,10 @@ npm start
 
 ### 验证环境与命令
 
-- `npm test` 检查 L1–L8 和 L11 的公式、三个专项、交互计算、双语内容、资料入口与助教协议，并用临时数据库和随机回环端口测试读写、版本冲突和无效输入。
+- `npm test` 检查 L1–L8、L11–L13 的公式、三个专项、交互计算、双语内容、资料入口与助教协议，并用临时数据库和随机回环端口测试读写、版本冲突和无效输入。
 - `npm run build` 执行 `tsc --noEmit` 和 Vite 生产构建。两条命令都无需安装课程用的 NumPy 或 PyTorch。
 - 在已有 Playwright 环境中，将空白页面传给 [`checkChapterNavigation(page)`](tests/navigation.browser.mjs)。它使用 L6、L8 和 L11 的实际题库，检查三种阅读区宽度下的概念、自测和复习导航。
+- 将全新页面和本地构建地址传给 [`checkLearningLabs(page,url)`](tests/learning.browser.mjs)。它用混合学习记录验证 L3 的曲线判断、L5 的卷积输入梯度与 Notebook、L12 和 L13 的实验、窄屏布局及旧成绩回读。
 - 将全新页面和本地构建地址传给 [`checkVisionWorkshop(page,url)`](tests/vision.browser.mjs)。用例拦截学习记录请求，从旧版 L6 八题、专项五步均已完成的状态继续，检查两个实验、窄屏布局、Notebook 下载、补答和刷新续读。
 - 同样用全新页面运行 [`checkSequenceLabs(page,url)`](tests/sequence.browser.mjs)。检查 L7、L8 的旧成绩补答、代码格归属和窄屏实验，以及 Tiny Transformer 的掩码、变长权重和采样策略。两份练习 Notebook 用各自的参考代码填入 TODO 后，从头运行全部单元格。
 - 用全新页面运行 [`checkBridge(page,url)`](tests/bridge.browser.mjs)。从 L11 旧版十题满分和 Tiny 六步完成状态出发，核对新实验、下载、窄屏、补答与刷新后的独立进度。
@@ -310,14 +317,14 @@ L7、L8、L11 的阶段验收详情见 [Milestone 5 验收记录](MILESTONE5_PRO
 | 检查项 | L1 | L2 | L3 | L4 |
 | --- | --- | --- | --- | --- |
 | 双语小节 / 自测题 / 复习卡 | 5 / 5 / 5 | 10 / 10 / 10 | 10 / 10 / 10 | 8 / 8 / 8 |
-| 交互实验 | RGB 通道、展平顺序 | 近邻、线性边界、Softmax、交叉熵 | 正则化、梯度下降、优化器、调度 | 计算图、激活函数、权重更新 |
+| 交互实验 | RGB 通道、展平顺序 | 近邻、线性边界、Softmax、交叉熵 | 正则化、梯度下降、优化器、调度、训练诊断 | 计算图、激活函数、权重更新 |
 | 可复算的核心结果 | 右上角红色分量下标 3 → 1 | 平均交叉熵 0.907606 | 正则化后一步更新 1.071466 | 初始损失 0.313262、17 个梯度 |
 | 自学练习 | NumPy 热身 | Q1 选做、Q2 重点 | Q2 对照实验 | Q3、Q5 |
 
 | 检查项 | L5 | L6 |
 | --- | --- | --- |
 | 双语小节 / 自测题 / 复习卡 | 8 / 8 / 8 | 10 / 10 / 10 |
-| 交互实验 | 滑动卷积、池化梯度、感受野 | 瓶颈成本、BN/LN、残差路径、归一化反传、随机失活 |
+| 交互实验 | 滑动卷积、池化梯度、感受野、输入梯度 | 瓶颈成本、BN/LN、残差路径、归一化反传、随机失活 |
 | A2 自学安排 | Q3 | Q1、Q2、PyTorch 专项、Q4 |
 
 | 检查项 | L7 | L8 | L11 |
