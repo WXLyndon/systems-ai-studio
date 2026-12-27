@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { useMaterial } from '../StudyItem'
-import { activate, network, weightExperiment, type Activation } from './model'
+import { useDynamicExample, useMaterial } from '../StudyItem'
+import { activate, activations, network, weightExperiment, type Activation } from './model'
 import type { Language } from '../journal'
 import { Parallel } from '../lessonUI'
 
@@ -52,21 +52,25 @@ export function Activations({english}: {english:boolean}) {
   const [kind,setKind] = useState<Activation>('ReLU')
   const [x,setX] = useState(1)
   const {value,slope} = activate(kind,x)
-  useMaterial(`Compare f(x) and its tangent at zero. f=${kind}, x=${x}, f(x)=${value.toFixed(4)}, slope=${slope??"undefined"}`)
+  const note=kind==='GELU' ? (english?'GELU · tanh approximation':'GELU · tanh 近似') :
+    kind==='LeakyReLU'?'LeakyReLU · α = 0.01':kind
+  useDynamicExample(`${note}, x=${x}, f(x)=${value.toFixed(4)}, slope=${slope?.toFixed(4)??"undefined"}`)
   const sx = (v:number)=>280+v*50
-  const sy = (v:number)=>kind==='ReLU'?181-v*31:113-v*82
+  const sy = (v:number)=>kind==='Sigmoid'||kind==='Tanh'?113-v*82:181-v*31
+  const left=Math.max(-5,x-1.6), right=Math.min(5,x+1.6)
   const path = Array.from({length:201},(_,i)=>{
     const n = i/20-5
     return `${i?'L':'M'}${sx(n)},${sy(activate(kind,n).value)}`
   }).join(' ')
   return <figure className="l4-board curves">
-    <div className="l4-switch">{(['ReLU','Sigmoid','Tanh'] as const).map(k=><button key={k} aria-pressed={kind===k} onClick={()=>setKind(k)}>{k}</button>)}</div>
+    <div className="l4-switch">{activations.map(k=><button key={k} aria-pressed={kind===k} onClick={()=>setKind(k)}>{k}</button>)}</div>
+    {note!==kind && <small>{note}</small>}
     <svg viewBox="0 0 560 235" role="img" aria-label={kind}>
       <path d={`M20 ${sy(0)}H540 M280 10V210`} stroke="#758094" strokeWidth="1"/>
       {[-5,-3,-1,0,1,3,5].map(n=><text key={n} x={sx(n)} y="229" fill="#a5b0c1" fontSize="15" textAnchor="middle">{n}</text>)}
       <path d={path} stroke="#51dbca" fill="none" strokeWidth="3.2"/>
       <path d={`M${sx(x)} ${sy(0)}V${sy(value)}`} stroke="#9dabbe" strokeDasharray="4 4"/>
-      {slope!==null && <path d={`M${sx(x-1.6)} ${sy(value-slope*1.6)}L${sx(x+1.6)} ${sy(value+slope*1.6)}`} stroke="#ffa069" strokeWidth="2.2"/>}
+      {slope!==null && <path d={`M${sx(left)} ${sy(value+slope*(left-x))}L${sx(right)} ${sy(value+slope*(right-x))}`} stroke="#ffa069" strokeWidth="2.2"/>}
       <circle cx={sx(x)} cy={sy(value)} r="6" fill="#fff" stroke="#ff8b57" strokeWidth="3"/>
     </svg>
     <label className="l4-slider">x <input type="range" aria-label="x" min="-5" max="5" step=".1" value={x} onChange={e=>setX(+e.target.value)}/><b>{x.toFixed(1)}</b></label>

@@ -8,7 +8,7 @@ import { CodeCell, CodeDownloads, Guide, Title, makeNotebook } from '../Chapter'
 import { Review, Test } from '../ChapterPractice'
 import { useStudyItem } from '../StudyItem'
 import { compact, Parallel, Resource } from '../lessonUI'
-import { Lab, Pixels } from './Pixels'
+import { Broadcast, Lab, Pixels } from './Pixels'
 import './lecture.css'
 
 const tasks:Pair[] = [
@@ -82,6 +82,7 @@ export default function LectureOne(props:LessonView) {
     {tab==='concepts' && <Guide {...props} sections={sections} illustration={i=>{
       if (i===0) return <Street language={language}/>
       if (i===1 || i===2) return <Pixels mode={i-1} en={en}/>
+      if (i===4) return <Broadcast en={en}/>
     }} extra={i=><>
       {i===0 && <Resource href="https://papers.nips.cc/paper_files/paper/2012/hash/c399862d3b9d6b76c8436e924a68c45b-Abstract.html"><BookOpen/>AlexNet · NeurIPS 2012</Resource>}
       {i===4 && <>

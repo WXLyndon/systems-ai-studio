@@ -724,6 +724,13 @@ export async function checkTutorStudyMaterials(page,url) {
   await button('撤销插入').click()
   assert.equal(await editor.inputValue(),'保留草稿')
   assert.equal(asks.length,1)
+  await preview.click()
+  await content.filter({hasText:'latest=5 (resume)'}).waitFor()
+  await selectText(page.locator('.snapshots b').last())
+  await page.getByRole('slider',{name:'耐心值'}).press('End')
+  await content.filter({hasText:'latest=9 (resume)'}).waitFor()
+  assert.doesNotMatch(await content.textContent(),/\[Selection\]|latest=5 \(resume\)/)
+  assert.equal(await editor.inputValue(),'保留草稿')
 
   const draft='请解释当前实验结果'
   async function openExperiment(lesson,tab='visualizer') {
@@ -748,6 +755,34 @@ export async function checkTutorStudyMaterials(page,url) {
     assert.ok(!asks.at(-1).context.includes(obsolete))
     assert.doesNotMatch(asks.at(-1).context,/\[Selection\]/)
   }
+  await openExperiment(1)
+  await content.filter({hasText:'HWC image'}).waitFor()
+  await button('广播对齐').click()
+  await content.filter({hasText:'S = [[245,138],[38,206]]'}).waitFor()
+  assert.doesNotMatch(await content.textContent(),/HWC image/)
+  await button('(2,1)').click()
+  await selectText(page.locator('.broadcast-grid b').first())
+  await button('N=3').click()
+  await checkRequest('样本轴冲突','S = [[245,118]')
+
+  await openExperiment(4)
+  await button('激活函数').click()
+  await button('GELU').click()
+  await selectText(page.locator('.curves small'))
+  await button('SiLU').click()
+  await checkRequest('SiLU, x=1, f(x)=0.7311','GELU · tanh')
+
+  await openExperiment(8)
+  await selectText(page.locator('.scaling-demo strong'))
+  await page.getByRole('slider',{name:'log₂ dₖ'}).press('End')
+  await content.filter({hasText:'dₖ = 1024'}).waitFor()
+  assert.doesNotMatch(await content.textContent(),/\[Selection\]|dₖ = 64/)
+  await button('缓存估算').click()
+  await selectText(page.locator('.kv-heads output'))
+  await button('MQA · 1').click()
+  assert.doesNotMatch(await content.textContent(),/dₖ = 1024|MHA · 8/)
+  await checkRequest('all KV layers MiB=3','all KV layers MiB=24')
+
   for(const [lesson,show,feedback,next,current] of [
     [3,'过拟合','验证损失触底后','组 B','Run B'],
     [13,'核对思路','去掉判别器','情境 2','没有要重建的原图'],

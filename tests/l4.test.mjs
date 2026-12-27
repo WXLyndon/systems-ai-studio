@@ -22,12 +22,20 @@ test('gradients of each editable scalar input match independent central differen
   }
 })
 
-test('activation slopes agree with central differences away from the ReLU kink',()=>{
+test('activation slopes agree with central differences away from corners',()=>{
   assert.equal(activate('ReLU',0).slope,null)
+  assert.equal(activate('LeakyReLU',0).slope,null)
+  assert.deepEqual(activate('LeakyReLU',-2),{value:-.02,slope:.01})
+  for (const fn of ['SiLU','GELU']) {
+    assert.deepEqual(activate(fn,0),{value:0,slope:.5})
+    assert.ok(activate(fn,-2).slope<0)
+  }
+  close(activate('SiLU',1).value,.7310585786)
+  close(activate('GELU',1).value,.8411919906) // GELU(approximate='tanh')
   assert.equal(activate('Sigmoid',0).slope,0.25)
   assert.equal(activate('Tanh',0).slope,1)
   const h=1e-5
-  for (const fn of ['ReLU','Sigmoid','Tanh']) for(const x of [-5,-0.1,1,4]) {
+  for (const fn of ['ReLU','Sigmoid','Tanh','LeakyReLU','GELU','SiLU']) for(const x of [-5,-2,-0.1,1,4]) {
     close(activate(fn,x).slope,(activate(fn,x+h).value-activate(fn,x-h).value)/(2*h))
   }
 })

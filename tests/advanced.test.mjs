@@ -8,7 +8,7 @@ import {createServer} from 'vite'
 import {expandedNavigation} from './navigation.browser.mjs'
 import { lessons } from '../content/cs231n/lessons.ts'
 import { mainKey, readStudy, updateProgress, writeStudy } from '../frontend/progress.ts'
-import { attention, budget, crossAttention, headShape, positionPair } from '../frontend/l8/model.ts'
+import { attention, budget, crossAttention, headShape, positionPair, scalingComparison } from '../frontend/l8/model.ts'
 import { batch, pipeline, replay, ring, stateMB, tokenMeans } from '../frontend/l11/model.ts'
 import { captionMetrics, embeddingGradient, memory, unroll } from '../frontend/l7/model.ts'
 
@@ -100,6 +100,31 @@ test('state sensitivity agrees with central differences and the LSTM output gate
   assert.ok(Math.abs(memory(.9,0,0,10)[9].c-.9**10)<1e-12)
   assert.equal(memory(.9,0,0,10)[9].h,0)
   assert.equal(memory(0,1,1,1)[0].c,-.5)
+})
+
+test('the unscaled example concentrates with dimension while the scaled row stays fixed',()=>{
+  let previous=Infinity
+  for(let d=2;d<=1024;d*=2) {
+    const [raw,scaled]=scalingComparison(d)
+    assert.deepEqual(raw.scores,[-Math.sqrt(d),0,Math.sqrt(d)])
+    assert.deepEqual(scaled.scores,[-1,0,1])
+    for(const row of [raw,scaled]){
+      assert.ok(row.weights.every(p=>p>0 && p<1))
+      assert.ok(Math.abs(row.weights.reduce((a,b)=>a+b)-1)<1e-12)
+    }
+    assert.ok(Math.abs(scaled.weights[2]-.6652409558)<1e-9)
+    assert.ok(Math.abs(scaled.entropy-.8323955818)<1e-9)
+    assert.ok(raw.entropy>0 && raw.entropy<previous && raw.entropy<scaled.entropy)
+    previous=raw.entropy
+  }
+  assert.ok(previous<1e-11)
+})
+
+test('sharing KV heads reduces stored projections without shrinking the query score matrix',()=>{
+  for(const [heads,expected] of [[8,24],[4,12],[2,6],[1,3]]) {
+    assert.deepEqual(budget(1024,heads),{matrix:16,cache:expected})
+    assert.deepEqual(budget(2048,heads),{matrix:64,cache:2*expected})
+  }
 })
 
 test('causal prefix invariance has an unmasked negative control and a NumPy baseline',()=>{

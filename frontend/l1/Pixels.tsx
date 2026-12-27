@@ -2,18 +2,61 @@ import { useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import type { Pair } from '../../content/cs231n/lessons'
 import type { LessonView } from '../Reader'
-import { useMaterial, useStudyItem } from '../StudyItem'
+import { useDynamicExample, useMaterial, useStudyItem } from '../StudyItem'
 import { compact, Parallel } from '../lessonUI'
-import { changeChannel, channels, layouts, original } from './model'
+import { biasShapes, broadcast, changeChannel, channels, layouts, original } from './model'
 
-const names:Pair[] = [['RGB channels','RGB 通道'],['Flattening order','展平顺序']]
+const names:Pair[] = [['RGB channels','RGB 通道'],['Flattening order','展平顺序'],['Broadcasting','广播对齐']]
 const tasks:Pair[] = [
   ['Choose a square. Set R, G and B to 128, then raise just B to 255. Watch the three scaled values. Switch to the second experiment to trace your edited pixel.',
     '任选一格，把 R、G、B 都设成 128，再单独把 B 提到 255。观察三个缩放值，切到第二个实验追踪刚才修改的像素。'],
   ['Select the top right square and R. Find its two positions, then change N. Which numbers change? Select any value in either strip to locate its source pixel.',
     '选右上角和 R，找到这个值的两个下标，再改变 N。哪些数字跟着变？点击任一序列中的数值，可以反查它来自哪个像素。'],
+  ['Use the original pixels from cell 3. With two samples, compare the scores for each bias shape. Predict what breaks with three samples.',
+    '用第 3 格的原始像素。先用两个样本，比较三种偏置形状下的分数。换成三个样本前，猜猜哪种会报错。'],
 ]
 const coord = (p:number)=>'['+Math.floor(p/2)+','+p%2+']'
+
+export function Broadcast({en}:{en:boolean}) {
+  const [n,setN]=useState<2|3>(2)
+  const [shape,setShape]=useState<typeof biasShapes[number]>('(2,)')
+  const {scores,aligned,offsets,result}=broadcast(n,shape)
+  const status=!result
+    ? (en?'Sample axis mismatch. 3 and 2 differ and neither is 1.':'样本轴冲突。3 和 2 不相等，也都不是 1，无法相加。')
+    : shape==='(2,1)'
+      ? (en?'Runs, but each sample gets one offset across both classes.':'能运行，但同一样本的两类都加了相同的偏置。')
+      : (en?'One bias per class, reused for every sample.':'每类一个偏置，在所有样本间共用。')
+  const alignment='XW ('+n+',2) + b '+shape+' → ('+n+',2) + '+aligned
+  useDynamicExample([alignment,'Original XW = '+JSON.stringify(scores),'b = [−10, 10]',status,
+    ...(result?['S = '+JSON.stringify(result)]:[])].join('\n'))
+  const reset=en?'Reset shapes':'重置形状'
+  return <section className="l4-board broadcast">
+    <div className="row">
+      <strong>{en?'Original pixels':'原始像素'} · b = [−10, 10]</strong>
+      <button className="icon" aria-label={reset} title={reset} onClick={()=>{setN(2);setShape('(2,)')}}><RotateCcw size={16}/></button>
+    </div>
+    <div className="broadcast-controls">
+      <div className="l4-switch" role="group" aria-label={en?'Samples':'样本数'}>
+        {([2,3] as const).map(size=><button key={size} aria-pressed={size===n} onClick={()=>setN(size)}>N={size}</button>)}
+      </div>
+      <div className="l4-switch" role="group" aria-label={en?'Shape of b':'偏置形状'}>
+        {biasShapes.map(s=><button key={s} aria-pressed={s===shape} onClick={()=>setShape(s)}>{s}</button>)}
+      </div>
+    </div>
+    <code>{alignment}</code>
+    <div role="status">
+      {result && offsets && <div className="broadcast-grid">
+        <span>XW</span><span>+ b</span><span>= S</span>
+        {scores.map((row,i)=><div key={i}>
+          <span>{row.join('  ')}</span>
+          <span>{offsets[i].map(v=>v>0?'+'+v:'−'+Math.abs(v)).join('  ')}</span>
+          <b>{result[i].join('  ')}</b>
+        </div>)}
+      </div>}
+      <p className={shape==='(2,1)'?'warning':''}>{status}</p>
+    </div>
+  </section>
+}
 
 export function Pixels({mode,en}:{mode:number;en:boolean}) {
   const [image,setImage] = useState(original)
@@ -31,7 +74,7 @@ export function Pixels({mode,en}:{mode:number;en:boolean}) {
   })
   const address = channels[channel]+coord(pixel)
   const shape = '('+n+', 2, 2, 3) → ('+n+', 3, 2, 2) → ('+n+', 12)'
-  useMaterial([
+  useMaterial(mode===2?undefined:[
     'HWC image = '+JSON.stringify([image.slice(0,2),image.slice(2)]),
     'RGB'+coord(pixel)+' = ['+rgb.join(', ')+']',
     ...(mode===0 ? ['RGB / 255 = ['+scaled.join(', ')+']'] : [
@@ -40,6 +83,7 @@ export function Pixels({mode,en}:{mode:number;en:boolean}) {
         ' · ['+values.map(s=>s.value).join(', ')+']'),
     ]),
   ].join('\n'))
+  if (mode===2) return <Broadcast en={en}/>
   function reset() {
     setImage(original)
     setPixel(initialPixel)

@@ -72,7 +72,7 @@ npm start
 | 第 1 周 · L2 | 01 似然、02 回归、03 标签、04 熵与 KL | 三正一反的有序似然在 0.75 处最大。两分数同为 4 时，独立标签概率都超过 0.98，互斥分类各为 0.5。 |
 | 第 2 周 · L3 | 05 阈值与指标 | 阈值 0.70 与 0.90 均有 90% 准确率，漏检和误报的总代价分别为 1 与 5。 |
 | 第 3 周 · L4 | 06 初始化、07 信号传播 | 64 入、32 出时 He 目标方差为 1/32。宽度 32、深度 8 的 He 示例中，末层激活和输入梯度的均方根约为 0.83603 和 1.47752。 |
-| 第 5 周 · L6 | 08 标准化、增强与早停 | 训练统计量把留出像素 9 映射到约 2.68328。耐心值设 2 时停在第 5 轮，恢复第 3 轮。 |
+| 第 5 周 · L6 | 08 标准化、增强与早停 | 训练统计量把留出像素 9 映射到约 2.68328。耐心值设 2 时，图中 Best 为第 3 轮（评估），Latest 为第 5 轮（停训时的完整状态）。 |
 
 下载 `CS231n-Foundations.ipynb` 后，每格都可以独立运行。用本地 NumPy 和 PyTorch 运行整份脚本时，在项目根目录执行 `python3 content/cs231n/l2/foundations.py`。网页控件不会自动改写下载内容。先预测，再把相同的参数填到对应格开头重跑，固定样例会单独校验。
 
@@ -92,7 +92,7 @@ npm start
 4. 训练六轮，每轮让全部 64 对图像和标签各参与一次更新。可在批次循环前或 `update` 内调用 `model.train()`。若更新后用 `model.eval()` 和 `torch.no_grad()` 另测准确率，下次训练前要切回训练模式。每轮 BN 和 Adam 的计数都应增加 8，验证期间 BN 缓冲区保持不变。按本次传入的样本总数计算损失和准确率，累加器可用 Python 数值或标量张量。两组对照都只错最后两张。8+5 分批时准确率应为 11/13，8+8+2 时应为 16/18，直接平均三批会得到 2/3。
 5. 在内存中恢复模型和 Adam，在固定批次上核对推理输出和下一次更新。第 5、6 格都用深拷贝恢复 Adam，重放后逐项核对快照中的张量和元数据，包括可选的数据集名称等字符串。
 6. 先用模拟轮次检查最佳权重和 BN 缓冲区是否随验证准确率的严格提升而更新。再训练并记录每轮训练和验证的交叉熵与准确率，连续两轮未提升就早停。用最佳权重复验，用最新检查点恢复 Adam 和 StepLR，重放一次固定批次更新。
-7. 排查转置后的 `view`、类别索引类型、设备不一致和误用 `detach`。换头后检查 AdamW 参数组有无遗漏或重复，用相同的梯度、学习率、`eps` 和 `betas` 对比统一与分组衰减。检查 FP16 溢出、下溢及缩放的影响。
+7. 排查转置后的 `view`、类别索引类型、设备不一致和误用 `detach`。换头后检查 AdamW 参数组有无遗漏或重复，用相同的梯度、学习率、`eps` 和 `betas` 对比统一与分组衰减。第 7 格在 CPU 检查 FP16 溢出与下溢。另读 [AMP 的累积与裁剪顺序](https://docs.pytorch.org/docs/2.11/notes/amp_examples.html)，对照 [Autograd](https://docs.pytorch.org/docs/2.11/notes/autograd.html) 排查日志保留计算图和原地修改。
 
 这组条纹很容易分对。观察准确率不变时交叉熵是否还在下降。第 6 周打开 L6「编程作业」下的「Q4 · CIFAR-10 多分类错误分析」，下载 `CS231n-CIFAR10-Errors.ipynb`，或用 NumPy 运行 [errors.py](content/cs231n/l6/errors.py)。
 
@@ -202,7 +202,7 @@ npm start
 ### L1 · 计算机视觉导论与 NumPy 热身
 
 1. 首次打开仍在 L2。需要复习张量时，选左侧 L1，预留约 15–20 分钟。第 01 节对应[导论视频](https://www.youtube.com/watch?v=2fq9wYslV0A)中的视觉任务，第 02–05 节是为 L2 增加的准备练习，可对照 [Stanford Python 与 NumPy 教程](https://cs231n.github.io/python-numpy-tutorial/)。
-2. 用两种实验检查同一张小图。在「RGB 通道」中选一格修改颜色，切到「展平顺序」观察对应的数值。重置后选右上角的 R，数值 48 在 HWC 和 CHW 中的下标分别为 3 和 1。改变批次大小只改变行数。
+2. 在「RGB 通道」中选一格修改颜色，切到「展平顺序」观察对应的数值。重置后选右上角的 R，数值 48 在 HWC 和 CHW 中的下标分别为 3 和 1。「广播对齐」固定用原始像素，对照 [NumPy 广播规则](https://numpy.org/doc/stable/user/basics.broadcasting.html)，把偏置从 `(2,)` 改成 `(2,1)`。两个样本时比较分数，再切到三个样本定位冲突轴。
 3. 「编程作业」提供独立的 NumPy 练习。在 Colab 的 CPU 会话依次运行三格，或在已有 NumPy 的环境中运行 `python3 content/cs231n/l1/pixels.py`。第三格会捕获预期的广播错误。确认正确分数为 `[[245, 138], [38, 206]]`，再前往 L2 做 A1。
 4. 自测 5 道题，全部答对后通过。5 张复习卡的掌握标记与自测分开保存。
 
@@ -217,7 +217,7 @@ npm start
 
 ### L3 · 正则化与优化
 
-1. 建议先看 [L3 公开课](https://www.youtube.com/watch?v=dyNGd06MWn4)，对照[2026 课件](https://cs231n.stanford.edu/slides/2026/lecture_3.pdf)（[2025 视频配套版](https://cs231n.stanford.edu/slides/2025/lecture_3.pdf)）、[优化笔记](https://cs231n.github.io/optimization-1/)与[训练笔记](https://cs231n.github.io/neural-networks-3/)。第 01–02 节从 L2 的两个样本开始，加上 λ‖W‖²/2 后检查一项梯度。第 03–04 节比较学习率和批大小的影响。第 05–08 节看动量、自适应步长、AdamW 与调度。第 09–10 节用模拟曲线练习诊断，另用代码复现两档学习率的对照实验。
+1. 建议先看 [L3 公开课](https://www.youtube.com/watch?v=dyNGd06MWn4)，对照[2026 课件](https://cs231n.stanford.edu/slides/2026/lecture_3.pdf)（[2025 视频配套版](https://cs231n.stanford.edu/slides/2025/lecture_3.pdf)）、[优化笔记](https://cs231n.github.io/optimization-1/)与[训练笔记](https://cs231n.github.io/neural-networks-3/)。第 01–02 节从 L2 的两个样本开始，加上 λ‖W‖²/2 后检查一项梯度。第 03–04 节比较学习率和批大小，讨论批量翻倍时如何选择试验步长。第 05–08 节看动量、自适应步长、AdamW 与调度。在第 07 节核对梯度累积、还原缩放、裁剪与更新的顺序。第 09–10 节用模拟曲线练习诊断，另用代码复现两档学习率的对照实验。
 2. 「交互实验」有五项。把共享权重调到零，检查数据损失是否保持不变。试试学习率 0.5、0.8、1 和 1.1。比较优化器第 1、2、12 步的坐标。用 4 步预热、20 步总长度，检查余弦衰减在第 12 步是否给出 0.055。在「训练诊断」中对照四组曲线。两边都画不含正则项的交叉熵。A 组验证损失在第 4 步达到最低值 0.68，第 8 步验证与训练损失相差 0.82。先选走势，再设计一次只改一个变量的排查实验。
 3. 「编程作业」先用自己的 [A1 Q2](https://cs231n.github.io/assignments2026/assignment1/) 比较两种学习率，固定初始权重、样本顺序和正则强度。Q3、Q5 等 L4 学完再做。下载的独立示例可在 Colab 的 CPU 会话中顺序执行，也可在已有 NumPy 和 PyTorch 的环境中运行 `python3 content/cs231n/l3/optimization.py`。
 4. 第一格用 λ = 0.1、η = 0.1，目标值应从 1.157606 降到 1.071466。第二格比较两个学习率下十次更新的目标值和验证准确率。第三格在二维二次函数上对照 NumPy 和 PyTorch，验证 SGD、Momentum、RMSprop、Adam、AdamW 的每一步。学习率相同时的轨迹只能用来理解更新机制。
@@ -227,7 +227,7 @@ npm start
 
 1. 在左侧选择「04 神经网络与反向传播」。先看[公开课](https://www.youtube.com/watch?v=25zD5qJHYsk)，对照[2026 课件](https://cs231n.stanford.edu/slides/2026/lecture_4.pdf)（[2025 视频配套版](https://cs231n.stanford.edu/slides/2025/lecture_4.pdf)）和[反向传播笔记](https://cs231n.github.io/optimization-2/)。
 2. 「核心概念」按网络结构、链式法则、激活函数、矩阵反传、两层网络、NumPy、自动求导、梯度检查分为八节。应用记住当前小节。展开示例时可以切换样本、比较激活曲线或摘录双语要点。
-3. 「交互实验」先尝试预测三个输入的梯度，再逐步走完计算图。换成 `(x + y)z + x`，设 `z = −1`，检查两条路径对 x 的贡献是否抵消。最后一步会显示中心差分对照表。另两个实验可以观察激活函数斜率和单个权重更新。
+3. 「交互实验」先尝试预测三个输入的梯度，再逐步走完计算图。换成 `(x + y)z + x`，设 `z = −1`，检查两条路径对 x 的贡献是否抵消。最后一步会显示中心差分对照表。在「激活函数」比较六条曲线。[GELU](https://docs.pytorch.org/docs/2.11/generated/torch.nn.GELU.html) 曲线及切线均采用 tanh 近似，Tiny 的 `nn.GELU()` 使用默认精确形式。
 4. 「编程作业」提供本站独立示例的 Notebook 下载和 [A1 Q3、Q5](https://cs231n.github.io/assignments2026/assignment1/) 提示。把下载的文件上传至 Colab，在 CPU 上顺序执行三个单元格。同一份代码也可在已有 NumPy、PyTorch 的环境中运行 `python3 content/cs231n/l4/network.py`。平台启动无需这两个库。
 5. 示例使用同一个 2 → 3 → 2 网络。初始损失约为 0.313262，dW2[2, 0] 约为 −0.168088。学习率 0.1 下，同时更新全部参数后损失约为 0.278211。实验页只更新一个权重，结果会有所不同。
 6. 「自测」共八题，支持单题重答，全部答对后通过。复习卡的掌握标记单独保存，复习完成状态由你手动确认。
@@ -255,13 +255,13 @@ npm start
 
 ### L8 · 注意力与 Transformer
 
-1. 第 01–05 节从图像描述推导 Q、K、V 的形状。把掩码实验的 Δ 拉到 5，比较因果和双向注意力对前两行的影响。第 06–09 节区分位置编码、残差块、ViT 图像分块与 KV 缓存。对照同一上下文长度翻倍时完整分数矩阵和缓存的增幅。
+1. 第 01–05 节从图像描述推导 Q、K、V 的形状。把掩码实验的 Δ 拉到 5，比较因果和双向注意力对前两行的影响。下方独立示例把头宽从 2 调到 1024，比较缩放前后的权重和熵。第 06–09 节对照 [Pre-Norm](https://arxiv.org/abs/2002.04745)、三种架构和 [Online Softmax](https://arxiv.org/abs/1805.02867)。在「缓存估算」固定 T = 1024、8 个查询头，MHA、[GQA](https://arxiv.org/abs/2305.13245)（2 个 KV 头）、MQA 的缓存依次为 24、6、3 MiB，单层完整分数均为 16 MiB。
 2. 运行第 10 节的五格 Notebook 或 `python3 content/cs231n/l8/attention.py`，检查全掩码行、拆头合头以及逐词缓存解码与完整因果输出的一致性。第 4 格与第 02 节的交叉注意力实验都用两个查询读取三个图像区域。改变末区域的值，检查屏蔽该键后两个输出都不变。
 3. 第 11 节比较两对正弦与余弦分量。固定间隔并平移两个位置，检查纯位置点积。再运行第 5 格，比较只交换词元与连同位置向量一起交换的输出。完成 2026 A3 Q1 后，关闭 dropout 并复做前缀检验。
 
 ### L11 · 分布式训练
 
-1. 第 01–04 节从全局批次和有效词元权重出发，估算模型算力利用率与通信等待。第 05–07 节比较状态分片、张量并行和流水线。第 08–09 节区分节省显存的激活重算与故障后的训练恢复。读 [PyTorch DDP](https://docs.pytorch.org/docs/2.11/generated/torch.nn.parallel.DistributedDataParallel.html) 时重点核对同步时机。
+1. 第 01–04 节从全局批次和有效词元权重出发，估算模型算力利用率与通信等待。用两个进程的向量推演五种[集合通信](https://docs.pytorch.org/docs/2.11/distributed.html)。第 05–07 节比较状态分片、张量并行和流水线。第 08–09 节区分节省显存的激活重算与故障后的训练恢复。读 [PyTorch DDP](https://docs.pytorch.org/docs/2.11/generated/torch.nn.parallel.DistributedDataParallel.html) 时重点核对同步时机。
 2. 第 10 节是本站独立练习。运行五格 Notebook 或 `python3 content/cs231n/l11/distributed.py`。检查不等长输入的梯度、显存与环形通信估算，比较恢复或丢弃动量后的一步更新。只需要 CPU 和 NumPy。通信数值来自理想模型，实际集群的带宽、重叠和步时需要实测。
 3. 第 11 节配合第 4 格。对照 [GPU 内存层次与性能限制](https://docs.nvidia.com/deeplearning/performance/dl-performance-gpu-background/index.html)，在峰值 128 TFLOP/s、带宽 1000 GB/s 的理想模型中将矩阵边长从 192 调到 384，再到 768，观察访存受限、平衡和计算受限。
 4. 第 12 节配合第 5 格。先预测 FP16 和 BF16 对 10⁻⁸、1.001、10⁵ 的舍入，再解释为何放大损失要早于反传。对照 [PyTorch AMP](https://docs.pytorch.org/docs/2.11/amp.html) 查看设备与算子的实际策略。
@@ -289,6 +289,7 @@ npm start
 - 在已有 Playwright 环境中，将空白页面传给 [`checkChapterNavigation(page)`](tests/navigation.browser.mjs)。它使用 L6、L8 和 L11 的实际题库，检查三种阅读区宽度下的概念、自测和复习导航。
 - 分别用全新页面运行 [`checkCodeReading(page,url)`](tests/navigation.browser.mjs) 和 [`checkElectiveNotes(page,url)`](tests/learning.browser.mjs)，检查五处代码与理论往返的鼠标和键盘焦点、选修摘录和公式预览。
 - 将全新页面和本地构建地址传给 [`checkLearningLabs(page,url)`](tests/learning.browser.mjs)。它用混合学习记录验证 L3 的曲线判断、L5 的卷积输入梯度与 Notebook、L12 和 L13 的实验、窄屏布局及旧成绩回读。
+- 用全新页面运行 [`checkCoreLabs(page,url)`](tests/learning.browser.mjs)。核对 L1 广播、L4 斜率、L8 头宽缩放和 KV 共享，以及基础补遗的 Best 与 Latest，检查 320 像素宽度和旧进度。助教预览、选文与模拟发送由 `checkTutorStudyMaterials` 覆盖。
 - 将全新页面和本地构建地址传给 [`checkVisionWorkshop(page,url)`](tests/vision.browser.mjs)。用例拦截学习记录请求，从旧版 L6 八题、专项五步均已完成的状态继续，检查两个实验、Q4 混淆矩阵与逐类指标、窄屏布局、Notebook 下载、补答和刷新续读。
 - 同样用全新页面运行 [`checkSequenceLabs(page,url)`](tests/sequence.browser.mjs)。检查 L7、L8 的旧成绩补答、代码格归属和窄屏实验，以及 Tiny Transformer 的掩码、变长权重和采样策略。两份练习 Notebook 用各自的参考代码填入 TODO 后，从头运行全部单元格。
 - 用全新页面运行 [`checkBridge(page,url)`](tests/bridge.browser.mjs)。从 L11 旧版十题满分和 Tiny 六步完成状态出发，核对新实验、下载、窄屏、补答与刷新后的独立进度。

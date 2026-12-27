@@ -4,7 +4,7 @@ import katex from 'katex'
 import {lessons} from '../content/cs231n/lessons.ts'
 import {sections} from '../content/cs231n/l1/sections.ts'
 import {questions,cards} from '../content/cs231n/l1/practice.ts'
-import {changeChannel,layouts,original} from '../frontend/l1/model.ts'
+import {broadcast,changeChannel,layouts,original} from '../frontend/l1/model.ts'
 import {defaultLesson,readStudy,updateProgress,writeStudy} from '../frontend/progress.ts'
 
 test('L1 guide, checks and cards are bilingual, with renderable equations',()=>{
@@ -28,6 +28,20 @@ test('L1 guide, checks and cards are bilingual, with renderable equations',()=>{
     assert.ok(q.options[q.correct])
   }
   for (const c of cards) { pair(c.front); pair(c.back) }
+})
+
+test('broadcasting matches the NumPy cell, including a silent axis error and a rejected shape',()=>{
+  for(const n of [2,3]){
+    const flat=broadcast(n,'(2,)')
+    assert.equal(flat.aligned,'(1,2)')
+    assert.deepEqual(flat,broadcast(n,'(1,2)'))
+    assert.deepEqual(flat.result,[[245,138],[38,206],[54,122]].slice(0,n))
+  }
+  assert.deepEqual(broadcast(2,'(2,1)').result,[[245,118],[58,206]])
+  const conflict=broadcast(3,'(2,1)')
+  assert.equal(conflict.aligned,'(2,1)')
+  assert.equal(conflict.result,null)
+  assert.equal(conflict.offsets,null)
 })
 
 test('every channel keeps its pixel identity in both orders, including duplicate colors',()=>{

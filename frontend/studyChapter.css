@@ -19,6 +19,16 @@
 .study-bars b { display:block; height:100%; background:var(--mint) }
 .study-bars>div:nth-child(even) b { background:var(--accent) }
 .study-bars code { min-width:8ch; text-align:right }
+.kv-heads output { white-space:pre-line }
+@container (max-width:460px) {
+  .kv-heads .l4-switch { display:grid; grid-template-columns:repeat(2,1fr); width:100% }
+}
+.scaling-demo { border-top:1px solid var(--border); margin-top:18px; padding-top:18px }
+.scaling-demo code { font-size:12px; color:var(--copy); overflow-wrap:anywhere }
+.weight-strip { display:flex; height:12px; overflow:hidden; border-radius:4px; margin:14px 0 4px }
+.weight-strip span:first-child { background:#aba1ff }
+.weight-strip span:nth-child(2) { background:var(--accent) }
+.weight-strip span:last-child { background:var(--mint) }
 @container(max-width:650px) {
   .study-chapter .lab-modes { grid-template-columns:repeat(2,minmax(0,1fr)) }
   .study-chapter .lab-modes button:last-child:nth-child(odd) { grid-column:1 / -1 }

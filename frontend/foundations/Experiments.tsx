@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { RotateCcw } from 'lucide-react'
-import { useMaterial } from '../StudyItem'
+import { useDynamicExample, useMaterial } from '../StudyItem'
 import { Bars, Slider, Switch } from '../StudyChapter'
 import { coin, losses, labels, information, metrics, validation, initialization,
   signals, methods, preprocess, stopping, curve, pixels } from './model'
@@ -31,9 +31,10 @@ function Plot({lines,axis,at,max,until}:{
       {lines.map(({name,values},i)=>{
         const points=values.map((v,j)=>x(j)+','+y(v))
         return <g key={name} stroke={colors[i]} strokeWidth="2.5" fill="none">
-          {until!==undefined && <polyline points={points.slice(until).join(' ')} strokeDasharray="4 5" opacity=".45"/>}
+          {until!==undefined && until<values.length-1 && <polyline points={points.slice(until).join(' ')} strokeDasharray="4 5" opacity=".45"/>}
           <polyline points={points.slice(0,(until??values.length-1)+1).join(' ')}/>
           <circle cx={x(at)} cy={y(values[at])} r="4" fill="#10151e"/>
+          {until!==undefined && <rect x={x(until)-5} y={y(values[until])-5} width="10" height="10" stroke={colors[1]} fill="#10151e"/>}
         </g>
       })}
     </svg>
@@ -157,20 +158,28 @@ function Validation({en}:Props) {
   const [patience,set]=useState(2)
   const {image,mean,sd,heldOut}=preprocess(!!flip)
   const {best,stop}=stopping(patience)
-  const result=(en?'Stop':'停止')+' = '+(stop??(en?'not reached':'未触发'))+
-    ' · '+(en?'Restore':'恢复')+' = '+best+' · loss = '+curve[best-1]
-  useMaterial('Horizontal flip='+!!flip+', pixels='+pixels+', normalized='+image.map(fmt)+', z(9)='+fmt(heldOut)+
-    ', independent validation loss='+curve+', patience='+patience+', best='+best+', stop='+stop)
+  const latest=stop??curve.length
+  const result=(en?'Stop':'停止')+' = '+(stop??(en?'not reached':'未触发'))
+  useDynamicExample('Horizontal flip='+!!flip+', pixels='+pixels+', normalized='+image.map(fmt)+', z(9)='+fmt(heldOut)+
+    ', independent validation loss='+curve+', patience='+patience+', best='+best+', stop='+stop+
+    ', latest='+latest+' (resume), best loss='+curve[best-1]+', latest loss='+curve[latest-1])
   return <>
     <Switch choices={en?['Original','Flip train image']:['原图','训练图水平翻转']} index={flip} set={choose}/>
     <div className="foundation-image">
       <div>{image.map(v=><b key={v} style={{backgroundColor:'rgba(89,215,176,'+(.24+.13*v)+')'}}>{fmt(v)}</b>)}</div>
       <span>μ = {mean}<br/>σ = {fmt(sd)}<br/>z(9) = {fmt(heldOut)}</span>
     </div>
-    <Plot lines={[{name:en?'Example validation loss · circle marks best':'示例验证损失 · 圆点为最佳轮次',values:curve}]}
-      axis={['1',en?'Epoch 5':'第 5 轮','9']} at={best-1} until={stop===null?undefined:stop-1} max={1}/>
+    <Plot lines={[{name:en?'Validation loss · circle = Best, square = Latest':'验证损失 · 圆点为 Best，方框为 Latest',values:curve}]}
+      axis={['1',en?'Epoch 5':'第 5 轮','9']} at={best-1} until={latest-1} max={1}/>
     <Slider label={en?'Patience':'耐心值'} min={1} max={5} value={patience} set={set}/>
-    <output>{result}</output>
+    <output>{result}{latest<curve.length && (en?' · dashed = unseen':' · 虚线为未观察的轮次')}</output>
+    <div className="snapshots">
+      <p className="guide"><b style={{color:colors[0]}}>○ Best · {best} · loss = {curve[best-1]}</b><br/>
+        {en?'Evaluate with the lowest loss seen.':'用已观察到的最低损失对应的模型评估。'}</p>
+      <p className="guide"><b style={{color:colors[1]}}>□ Latest · {latest} · loss = {curve[latest-1]}</b><br/>
+        {en?'Save the last completed epoch for recovery, including model, optimizer, scheduler, patience counter and RNG state.':
+          '每轮结束保存续训状态，包括模型、优化器、调度器、早停计数和随机数状态。'}</p>
+    </div>
   </>
 }
 

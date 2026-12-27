@@ -1,6 +1,7 @@
 .foundations .study-lab .row { flex-wrap:nowrap; font-size:14px; line-height:1.55 }
 .foundations .study-lab .secondary { flex-shrink:0 }
 .foundations .study-lab output { white-space:pre-line }
+.foundations .snapshots p { margin-top:12px }
 .foundations .code-cell .row { flex-wrap:wrap }
 .foundations .study-lab .study-bars > div { grid-template-columns:6em minmax(0,1fr) auto }
 .foundations .study-bars code { min-width:0 }

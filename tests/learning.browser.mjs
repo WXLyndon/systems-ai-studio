@@ -37,13 +37,8 @@ export async function checkElectiveNotes(page,url) {
 }
 
 // Restore a mixed journal. Experiments and recall prompts must not write quiz scores.
-export async function checkLearningLabs(page,url) {
-  const entries={
-    3:{l3Section:8,l3Known:[0,9],l3Answers:{0:2}},
-    5:{l5Section:6,l5Answers:{7:2},note:'input'},
-    12:{answer:0,reviewed:true},13:{answer:1,lab:true},
-  }
-  let state={lesson:3,tab:'concepts',language:'stack',entries},revision=0
+async function learningSession(page,url,lesson,entries) {
+  let state={lesson,tab:'concepts',language:'stack',entries},revision=0
   await page.route('**/api/**',route=>{
     const request=route.request()
     if(new URL(request.url()).pathname!=='/api/journal') return route.abort()
@@ -63,7 +58,7 @@ export async function checkLearningLabs(page,url) {
     await page.setViewportSize({width:320,height:740})
     await page.locator('aside.outline').waitFor({state:'hidden'})
     await page.locator('aside.journal').waitFor({state:'hidden'})
-    const issues=await page.locator('main .scroll,.lab-modes button,.cnn-tiles>*,.diagnosis,.cnn-readout,.simulation,.sampling-checks button')
+    const issues=await page.locator('main .scroll,.lab-modes button,.cnn-tiles>*,.diagnosis,.cnn-readout,.simulation,.sampling-checks button,.broadcast,.curves,.scaling-demo,.study-lab,.study-bars>div')
       .evaluateAll(nodes=>nodes.filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.className))
     assert.deepEqual(issues,[])
     await page.setViewportSize({width:1440,height:900})
@@ -71,6 +66,16 @@ export async function checkLearningLabs(page,url) {
   }
   await page.setViewportSize({width:1440,height:900})
   await page.goto(url)
+  return {button,tab,choose,slider,modes,narrow,saved:()=>state.entries}
+}
+
+export async function checkLearningLabs(page,url) {
+  const entries={
+    3:{l3Section:8,l3Known:[0,9],l3Answers:{0:2}},
+    5:{l5Section:6,l5Answers:{7:2},note:'input'},
+    12:{answer:0,reviewed:true},13:{answer:1,lab:true},
+  }
+  const {button,tab,choose,slider,modes,narrow,saved}=await learningSession(page,url,3,entries)
   await page.locator('.l3 .l4-section .diagnosis').waitFor()
   await tab('交互实验')
   await modes.nth(4).click()
@@ -163,7 +168,100 @@ export async function checkLearningLabs(page,url) {
   await choose(13)
   await page.locator('.reader .answers .correct').filter({hasText:'0.2'}).waitFor()
   await page.getByText('已保存到本地',{exact:true}).waitFor()
-  assert.deepEqual(state.entries,entries)
+  assert.deepEqual(saved(),entries)
   await page.reload()
   await page.locator('.reader .answers .correct').filter({hasText:'0.2'}).waitFor()
+}
+
+export async function checkCoreLabs(page,url) {
+  const entries={
+    1:{l1Section:4,l1Answers:{4:1},l1Known:[2],note:'keep'},
+    2:{foundationsOpen:true,foundationsSection:7,foundationsAnswers:{7:2},foundationsKnown:[7]},
+    4:{l4Section:2,l4Answers:{1:0}},8:{l8Section:8,l8Known:[8]},
+  }
+  const {button,tab,choose,slider,modes,narrow,saved}=await learningSession(page,url,1,entries)
+  const scores=page.locator('.broadcast-grid b')
+  await page.locator('.l4-section .broadcast').waitFor()
+  const search=page.getByRole('textbox',{name:'搜索课程或知识点'})
+  for(const [term,id] of [['广播对齐','01'],['Latest','02'],['梯度裁剪','03'],['SiLU','04'],
+    ['GradScaler','06'],['gqa','08'],['Online Softmax','08'],['集合通信','11']]){
+    await search.fill(term)
+    assert.ok((await page.locator('.catalog .number').allTextContents()).includes(id),term)
+  }
+  await search.clear()
+  assert.deepEqual(await scores.allTextContents(),['245  138','38  206'])
+  await tab('交互实验')
+  await slider('R').press('Home')
+  await button('广播对齐').click()
+  assert.deepEqual(await scores.allTextContents(),['245  138','38  206'])
+  await button('(2,1)').click()
+  assert.deepEqual(await scores.allTextContents(),['245  118','58  206'])
+  await button('N=3').click()
+  assert.equal(await scores.count(),0)
+  assert.match(await page.locator('.broadcast [role=status]').innerText(),/样本轴冲突/)
+  await button('(1,2)').click()
+  assert.equal(await scores.last().textContent(),'54  122')
+  await narrow()
+  await button('重置形状').click()
+  assert.equal(await button('(2,)').getAttribute('aria-pressed'),'true')
+  assert.equal(await scores.count(),2)
+  await modes.first().click()
+  assert.equal(await slider('R').inputValue(),'0')
+
+  await choose(4)
+  await tab('交互实验')
+  await button('激活函数').click()
+  const metrics=page.locator('.curves .metrics')
+  await button('GELU').click()
+  assert.match(await metrics.innerText(),/0\.8412/)
+  await button('SiLU').click()
+  assert.match(await metrics.innerText(),/0\.7311/)
+  await button('LeakyReLU').click()
+  await slider('x').fill('0')
+  assert.match(await metrics.innerText(),/不存在/)
+  assert.equal(await page.locator('.curves path[stroke="#ffa069"]').count(),0)
+  await slider('x').fill('-2')
+  assert.match(await metrics.innerText(),/0\.0100/)
+  await narrow()
+
+  await choose(8)
+  await tab('交互实验')
+  const output=page.locator('.study-lab output')
+  const fixed=await output.textContent()
+  const comparison=page.locator('.scaling-demo code')
+  await slider('log₂ dₖ').press('Home')
+  const scaled=await comparison.last().textContent()
+  await slider('log₂ dₖ').press('End')
+  assert.match(await comparison.first().textContent(),/e-13 nat/)
+  assert.equal(await comparison.last().textContent(),scaled)
+  assert.equal(await output.textContent(),fixed)
+  await narrow()
+  await button('缓存估算').click()
+  const sizes=page.locator('.study-bars code')
+  for (const [choice,mib] of [['GQA · 4',12],['GQA · 2',6],['MQA · 1',3]]){
+    await button(choice).click()
+    assert.deepEqual(await sizes.allTextContents(),['16 MiB',mib+' MiB'])
+  }
+  await slider('log₂ T').press('End')
+  assert.deepEqual(await sizes.allTextContents(),['16384 MiB','96 MiB'])
+  await narrow()
+  await page.locator('.study-lab').getByRole('button',{name:'重置'}).click()
+  assert.deepEqual(await sizes.allTextContents(),['16 MiB','24 MiB'])
+
+  await page.locator('.catalog .workshop-link').filter({hasText:'基础补遗'}).click()
+  const validation=page.locator('.foundations .study-lab')
+  await slider('耐心值').waitFor()
+  for(const [k,best,latest,stopped] of [[1,3,4,true],[2,3,5,true],[3,6,9,true],[5,6,9,false]]){
+    await slider('耐心值').fill(String(k))
+    assert.match(await validation.innerText(),new RegExp('Best · '+best))
+    assert.match(await validation.innerText(),new RegExp('Latest · '+latest))
+    assert.ok((await output.textContent()).includes('停止 = '+(stopped?latest:'未触发')))
+    assert.equal(await validation.locator('polyline[stroke-dasharray]').count(),Number(latest<9))
+  }
+  await narrow()
+  await page.getByText('已保存到本地',{exact:true}).waitFor()
+  assert.deepEqual(saved(),entries)
+  await page.reload()
+  assert.equal(await slider('耐心值').inputValue(),'2')
+  assert.match(await validation.innerText(),/Latest · 5/)
 }

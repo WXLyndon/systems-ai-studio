@@ -21,12 +21,21 @@ export function check(inputs: Inputs, skip: boolean, key: keyof Inputs, step: nu
   return {numeric, analytic, error: Math.abs(numeric - analytic)}
 }
 
-export type Activation = 'ReLU' | 'Sigmoid' | 'Tanh'
+export const activations = ['ReLU','Sigmoid','Tanh','LeakyReLU','GELU','SiLU'] as const
+export type Activation = typeof activations[number]
 export function activate(kind: Activation, x: number) {
   if (kind === 'ReLU') return {value: Math.max(0,x), slope: x===0 ? null : Number(x>0)}
-  if (kind === 'Sigmoid') {
-    const value = 1/(1+Math.exp(-x))
-    return {value, slope:value*(1-value)}
+  if (kind === 'LeakyReLU') return {value:x<0 ? .01*x : x, slope:x===0 ? null : x<0 ? .01 : 1}
+  if (kind === 'GELU') {
+    // Differentiate the same tanh approximation that we plot.
+    const c=Math.sqrt(2/Math.PI), a=.044715
+    const t=Math.tanh(c*(x+a*x**3))
+    return {value:x*(1+t)/2, slope:(1+t+x*(1-t*t)*c*(1+3*a*x*x))/2}
+  }
+  if (kind === 'Sigmoid' || kind === 'SiLU') {
+    const s = 1/(1+Math.exp(-x))
+    const ds=s*(1-s)
+    return kind==='SiLU'?{value:x*s,slope:s+x*ds}:{value:s,slope:ds}
   }
   const value = Math.tanh(x)
   return {value, slope:1-value*value}

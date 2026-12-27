@@ -1,5 +1,14 @@
 .l1 .l4-index button { padding:9px 7px; gap:6px; justify-content:center }
-.l1 .lab-modes { grid-template-columns:1fr 1fr }
+.l1 .lab-modes button { overflow-wrap:anywhere }
+.broadcast { font-size:14px }
+.broadcast-controls { display:flex; flex-wrap:wrap; gap:8px; margin:14px 0 }
+.broadcast code { font:13px/1.6 var(--mono) }
+.broadcast-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:5px; margin-top:14px; font:13px/1.8 var(--mono); text-align:center; white-space:pre }
+.broadcast-grid div { display:contents }
+.broadcast-grid div>* { background:#10151d; border-radius:5px }
+.broadcast-grid div span+span,.broadcast .warning { color:#ffb18b }
+.broadcast-grid b { color:var(--mint) }
+.broadcast p { margin:10px 0 0 }
 .l1 .code-cell .row button { flex-shrink:0 }
 .l1 .pixel-exercise { margin-top:28px }
 .l1 .l4-section>.resource { margin:0 8px 8px 0 }

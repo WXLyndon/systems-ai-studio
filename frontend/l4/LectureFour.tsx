@@ -44,8 +44,8 @@ function Lab({language}:LessonView) {
     {mode===0 && <Graph language={language}/>}
     {mode===1 && <>
       <Activations english={en}/>
-      <Parallel language={language} text={['The mint curve shows the output. The orange line is its tangent. Move x to zero, switch functions and compare slopes. At the ReLU corner there is no unique tangent.',
-        '绿色曲线表示输出，橙色线是切线。将 x 调为零，切换函数比较斜率。ReLU 的拐点没有唯一的切线。']}/>
+      <Parallel language={language} text={['The mint curve shows the output and the orange line its tangent. Compare the slopes at x = −2 and 0. ReLU and LeakyReLU have no unique tangent at zero. Read the numbers as the vertical scale changes.',
+        '绿色曲线表示输出，橙色线是切线。比较 x = −2 和 0 处的斜率。ReLU 和 LeakyReLU 在零点没有唯一切线。纵轴比例会变化，比较时看斜率读数。']}/>
     </>}
     {mode===2 && <SingleUpdate language={language}/>}
   </>

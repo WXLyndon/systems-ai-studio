@@ -40,6 +40,11 @@
 .l4-switch button { font-size:13px; color:#aeb9cc; padding:5px 11px; border-radius:5px }
 .l4-switch button[aria-pressed=true] { color:#ffb18b; background:#392820 }
 .l4-switch button:hover { color:white }
+.curves .l4-switch { display:grid; grid-template-columns:repeat(3,1fr); max-width:100% }
+.curves small { display:block; margin-top:8px; color:var(--mint) }
+@container (max-width:400px) {
+  .curves .l4-switch { grid-template-columns:repeat(2,1fr) }
+}
 .network,.curves,.trace-board {
   background-color:#141a23;
   background-image:radial-gradient(ellipse at 50% 50%,#20354b40,transparent 65%),radial-gradient(#39435775 .8px,transparent .8px);

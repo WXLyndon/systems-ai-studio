@@ -56,6 +56,9 @@ export const sections: Section[] = [
       {math:m`g=(x+y)z+x,\qquad \frac{\partial g}{\partial x}=z+1`,
         text:['The added shortcut uses x twice. One path contributes z, the direct path contributes 1. Sum those contributions when they meet. At z = −1 the two paths cancel even though neither derivative is zero.',
           '加上捷径后，x 被使用了两次。经乘法的路径贡献 z，直连路径贡献 1。两条路径汇合时把贡献相加。取 z = −1，两条路径抵消，尽管各自的导数都不为零。']},
+      {math:m`Y=XW,\qquad \bar W=X^\top\bar Y`,
+        text:['The weight gradient needs the forward input X. Saving such activations across layers can dominate training memory for large batches or long sequences. Activation checkpointing keeps selected inputs and recomputes missing intermediates during backward, trading extra work for memory.',
+          '求权重梯度要用前向输入 X。逐层保存这些激活值时，大批次或长序列下它们可能占掉大部分训练显存。激活检查点只保留选定的输入，反向时重算缺失的中间量，用额外计算换显存。']},
     ],
     tip:['In the lab, predict all three gradients before revealing them. Change z to zero. Which input can still change f to first order?',
       '进入计算图实验，在揭晓前先猜出三个梯度。把 z 改成零，想一想哪个输入的一阶变化仍会影响 f。'],
@@ -63,7 +66,7 @@ export const sections: Section[] = [
   {
     label:['Activations','激活函数'], heading:['What passes through a neuron?', '什么样的梯度能传过去？'],
     intro:['An activation acts on each component independently. Its slope controls how much upstream gradient reaches the pre-activation. Compare the curves at the same input.',
-      '激活函数逐元素作用。它的斜率决定有多少上游梯度能传到激活前的输入。把输入固定，比较三条曲线在同一点的斜率。'],
+      '激活函数逐元素作用。它的斜率决定有多少上游梯度能传到激活前的输入。把输入固定，比较不同曲线在同一点的斜率。'],
     illustration:'activations',
     blocks:[
       {math:m`r(a)=\max(0,a),\qquad \bar a=\bar r\,\mathbf{1}_{a>0}`,
@@ -75,6 +78,9 @@ export const sections: Section[] = [
       {math:m`t(a)=\tanh(a),\qquad t'(a)=1-t(a)^2`,
         text:['Tanh is centered around zero and has unit slope there. Its tails saturate like those of Sigmoid. At a = 4 the slope is already about 0.00134.',
           'Tanh 在零点附近以零为中心，零点斜率为 1。两端和 Sigmoid 一样会进入饱和区。输入为 4 时，斜率已降到约 0.00134。']},
+      {math:m`\mathrm{LeakyReLU}(a)=\max(0.01a,a),\quad \mathrm{GELU}(a)=a\Phi(a),\quad \mathrm{SiLU}(a)=a\sigma(a)`,
+        text:['LeakyReLU keeps a small negative-side slope (0.01 here). Tiny uses GELU, whose gate Φ is the standard normal CDF. The plot uses its tanh approximation. SwiGLU multiplies a SiLU branch by another projection. Both smooth activations have slope ½ at zero and can have negative slopes farther left.',
+          'LeakyReLU 在负半轴保留小斜率（此处取 0.01）。Tiny 使用 GELU，门值 Φ 是标准正态分布的累积分布函数，图中使用 tanh 近似。SwiGLU 将 SiLU 分支与另一路投影逐元素相乘。GELU 和 SiLU 在零点斜率都是 ½，往左则可能出现负斜率。']},
     ],
     tip:['An inactive unit for one example may be active for another. Check its activations across many batches before diagnosing a dead ReLU.',
       '一个样本没有激活某个神经元，换个样本就可能激活。判断 ReLU 是否长期失活，要观察多个批次。'],

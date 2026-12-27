@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { useMaterial } from '../StudyItem'
+import { useDynamicExample, useMaterial } from '../StudyItem'
 import { Bars, Slider, Switch, type Experiment } from '../StudyChapter'
-import { attention, budget, crossAttention, headShape, positionPair } from './model'
+import { attention, budget, crossAttention, headShape, positionPair, scalingComparison } from './model'
 
 const fmt=(x:number)=>Number(x.toFixed(4))
 function Heatmap({en}:{en:boolean}) {
@@ -14,7 +14,7 @@ function Heatmap({en}:{en:boolean}) {
   const change=Math.max(...data.slice(0,2).flatMap((r,i)=>r.output.map((x,c)=>Math.abs(x-before[i].output[c]))))
   const message='Q = [[1,0],[0,1],[1,1]], K = Q except K₂ = ['+(1+delta)+', '+(1+delta)+'], V = [[2,0],[0,8],['+(4+2*delta)+','+(4+2*delta)+']]'
   const result='O['+row+'] = ['+data[row].output.map(fmt).join(', ')+'] · max |Δ prefix| = '+fmt(change)
-  useMaterial(message+'\ncausal='+!!mask+', scaled='+!!scale+', Δ='+delta+'\nscores before mask, weights after mask: '+JSON.stringify(data)+'\n'+result)
+  useDynamicExample(message+'\ncausal='+!!mask+', scaled='+!!scale+', Δ='+delta+'\nscores before mask, weights after mask: '+JSON.stringify(data)+'\n'+result)
   return <>
     <Switch choices={en?['Full','Causal']:['双向','因果']} index={mask} set={setMask}/>
     <Switch choices={['QKᵀ','QKᵀ / √2']} index={scale} set={setScale}/>
@@ -33,7 +33,29 @@ function Heatmap({en}:{en:boolean}) {
     </svg>
     <Switch choices={['Q0','Q1','Q2']} index={row} set={setRow}/>
     <output>S[{row}] = [{data[row].scores.map((x,j)=>mask&&j>row?'−∞':fmt(x)).join(', ')}]<br/>{result}</output>
+    <Scaling en={en}/>
   </>
+}
+
+function Scaling({en}:{en:boolean}) {
+  const [power,setPower]=useState(6)
+  const depth=2**power
+  const labels=en?['Raw','Scaled']:['未缩放','已缩放']
+  const rows=scalingComparison(depth)
+  const summary=rows.map(({weights,entropy},i)=>
+    labels[i]+' · p ≈ ['+weights.map(p=>p>.999?'>0.999':p.toPrecision(3)).join(', ')+'] · H ≈ '+entropy.toPrecision(3)+' nat')
+  useDynamicExample('Independent unmasked example, dₖ = '+depth+', logits = √dₖ × [−1, 0, 1] vs [−1, 0, 1]\n'+summary.join('\n'))
+  return <div className="scaling-demo">
+    <strong>{en?'Dimension and concentration':'维度与权重集中程度'} · dₖ = {depth}</strong>
+    <p className="guide">{en
+      ? 'Separate unmasked example. Under the assumptions in section 03, take three scores at −1, 0 and +1 standard deviations. Compare √dₖ × [−1, 0, 1] with [−1, 0, 1]. Lower entropy H means more concentrated weights.'
+      : '独立的无掩码示例。按第 03 节的假设，取负一个标准差、零和正一个标准差。比较 √dₖ × [−1, 0, 1] 与 [−1, 0, 1]。熵 H 越低，权重越集中。'}</p>
+    <Slider label="log₂ dₖ" min={1} max={10} value={power} set={setPower}/>
+    {rows.map(({weights},i)=><div key={i}>
+      <div className="weight-strip" aria-hidden="true">{weights.map((p,j)=><span key={j} style={{width:p*100+'%'}}/>)}</div>
+      <code>{summary[i]}</code>
+    </div>)}
+  </div>
 }
 
 function Heads({en}:{en:boolean}) {
@@ -74,14 +96,22 @@ function Patches({en}:{en:boolean}) {
 
 function Cache({en}:{en:boolean}) {
   const [power,setPower]=useState(10)
+  const [choice,setChoice]=useState(0)
+  const heads=([8,4,2,1] as const)[choice]
+  const types=['MHA · 8','GQA · 4','GQA · 2','MQA · 1']
   const t=2**power
-  const {matrix,cache}=budget(t)
-  const result='T = '+t+' · B=1, L=12, H=8, D=512 · 2 B/element'
-  useMaterial(result+'\nOne full score layer MiB='+matrix+', all KV layers MiB='+cache)
+  const {matrix,cache}=budget(t,heads)
+  const result='T = '+t+' · B=1, L=12, Hq=8, D=512 · 2 B/element\n'+
+    types[choice]+' KV · '+8/heads+' Q / KV · dₖ = dᵥ = 64'
+  useDynamicExample(result+'\nOne full score layer MiB='+matrix+', all KV layers MiB='+cache)
   return <>
     <Slider label="log₂ T" min={7} max={15} value={power} set={setPower}/>
-    <Bars labels={en?['Scores × 1 layer','KV × 12 layers']:['单层完整分数','12 层 KV']} values={[matrix,cache]} unit=" MiB"/>
-    <output>{result}</output>
+    <p className="guide">{en?'Choose the number of KV heads. All eight query heads still compute scores.':'选择 KV 头数。8 个查询头仍分别计算分数。'}</p>
+    <div className="kv-heads">
+      <Switch choices={types} index={choice} set={setChoice}/>
+      <Bars labels={en?['Scores × 1 layer','KV × 12 layers']:['单层完整分数','12 层 KV']} values={[matrix,cache]} unit=" MiB" format={String}/>
+      <output>{result}<br/>KV = 2 × 12 × {t} × {heads} × 64 × 2 B</output>
+    </div>
   </>
 }
 

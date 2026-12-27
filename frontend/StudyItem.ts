@@ -15,11 +15,18 @@ export function useClearSelectionOnUnmount() {
 }
 
 // Only public lesson material belongs here. Each visible example owns one slot.
-export function useMaterial(text:string,kind:MaterialKind='example',bridgeTopic?:number) {
+export function useMaterial(text:string|undefined,kind:MaterialKind='example',bridgeTopic?:number) {
   const material=useContext(MaterialContext)
   const [key]=useState(()=>Symbol())
   useLayoutEffect(()=>{ material?.set(key,text,kind,bridgeTopic) },[material,key,text,kind,bridgeTopic])
   useLayoutEffect(()=>()=>{ material?.set(key) },[material,key])
+}
+
+// Changing a control can replace a selected readout without changing study items.
+export function useDynamicExample(text:string) {
+  const clear=useContext(ClearSelectionContext)
+  useLayoutEffect(()=>clear,[clear,text])
+  useMaterial(text)
 }
 
 // Publish what the reader actually shows, including navigation via retry,
