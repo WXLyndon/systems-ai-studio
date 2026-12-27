@@ -686,6 +686,18 @@ export async function checkTutorStudyMaterials(page,url) {
 
   await button('展开 · CS336 衔接实验').click()
   const heading=page.locator('.bridge .study-lab strong').first()
+  await button('快捷提问').click()
+  const bridgePrompt=prompts.locator('button').filter({hasText:'CS336 · '})
+  for(const label of ['BPE','RMSNorm','RoPE','SwiGLU','BPE']) {
+    await page.locator('.bridge .lab-modes').getByText(label,{exact:true}).click()
+    await bridgePrompt.filter({hasText:'CS336 · '+label}).waitFor()
+    assert.equal(await bridgePrompt.count(),1)
+  }
+  await bridgePrompt.click()
+  assert.match(await editor.inputValue(),/^Explain the next check\n.*BPE/)
+  await button('撤销插入').click()
+  assert.equal(await editor.inputValue(),'Explain the next check')
+  await preview.click()
   await selectText(heading)
   await page.locator('.bridge').getByText('RMSNorm',{exact:true}).click()
   await content.filter({hasText:'RMSNorm'}).waitFor()
@@ -693,6 +705,25 @@ export async function checkTutorStudyMaterials(page,url) {
   await selectText(heading)
   await button('收起 · CS336 衔接实验').click()
   assert.doesNotMatch(await content.textContent(),/\[Selection\]/)
+  await button('快捷提问').click()
+  assert.equal(await bridgePrompt.count(),0)
+  await prompts.filter({hasText:'拆解当前 TODO'}).waitFor()
+  await page.locator('.catalog .workshop-link').filter({hasText:'基础补遗'}).click()
+  await button('快捷提问').click()
+  const foundationPrompt=prompts.locator('button').filter({hasText:'补遗 · 换例推演'})
+  await foundationPrompt.filter({hasText:'硬币'}).waitFor()
+  await Promise.all([
+    page.waitForResponse(r=>r.url().endsWith('/api/journal') && r.request().method()==='PUT' &&
+      r.request().postDataJSON().state.entries[2]?.foundationsSection===7 && r.ok()),
+    page.locator('.torch-steps button').nth(7).click(),
+  ])
+  await foundationPrompt.filter({hasText:'早停'}).waitFor()
+  await editor.fill('保留草稿')
+  await foundationPrompt.click()
+  assert.match(await editor.inputValue(),/^保留草稿\n.*早停/)
+  await button('撤销插入').click()
+  assert.equal(await editor.inputValue(),'保留草稿')
+  assert.equal(asks.length,1)
 
   const draft='请解释当前实验结果'
   async function openExperiment(lesson,tab='visualizer') {

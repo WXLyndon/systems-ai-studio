@@ -2,6 +2,9 @@ import assert from 'node:assert/strict'
 import {quizOptions} from '../frontend/quizOptions.ts'
 import {questions as l1} from '../content/cs231n/l1/practice.ts'
 import {questions as l2} from '../content/cs231n/l2/practice.ts'
+import {checks as foundations,cards} from '../content/cs231n/l2/workshop.ts'
+import {checks as torch} from '../content/cs231n/l6/workshop.ts'
+import {checks as capstone} from '../content/cs231n/l11/workshop.ts'
 
 // The mock journal deliberately mixes legacy and chapter grading. Use a fresh page.
 export async function checkDailyReview(page,url) {
@@ -40,14 +43,15 @@ export async function checkDailyReview(page,url) {
   await page.goto(url)
   await link.click()
   assert.deepEqual(await link.locator('b').allTextContents(),['2/54','4/21'])
-  assert.deepEqual(await dialog.locator('.daily-mix b').allTextContents(),['3','2','2','1'])
+  assert.deepEqual(await dialog.locator('.daily-mix b').allTextContents(),['3','2','1','1','1'])
   await dialog.locator('.daily-browse').click()
-  for(let i=0;i<6;i++){
+  for(let i=0;i<9;i++){
     assert.equal(await dialog.locator('.daily-feedback').count(),0)
     await button('展开参考思路').click()
     await dialog.getByText('继续追问').waitFor()
-    if(i<5) await button('下一题').click()
+    if(i<8) await button('下一题').click()
   }
+  assert.ok(await button('下一题').isDisabled())
   await button('返回').click()
   await button('开始复习').click()
   assert.equal(writes,0)
@@ -83,7 +87,12 @@ export async function checkDailyReview(page,url) {
     await options.nth(order.findIndex(c=>c.index===q.correct)).click()
     await button('继续').click()
   }
-  await card(false)
+  await saved()
+  const before=writes
+  await dialog.getByText(cards[0].front[1],{exact:true}).waitFor()
+  await button('查看答案').click()
+  await button('能复述').click()
+  assert.equal(writes,before)
   await card(false)
   await dialog.getByText('L1 × L2').waitFor()
   await button('展开参考思路').click()
@@ -99,6 +108,7 @@ export async function checkDailyReview(page,url) {
     assert.ok(!('reviewed' in state.entries[id]))
   }
   assert.equal(state.entries[2].note,'untouched')
+  assert.deepEqual(state.entries[2].foundationsKnown,[0])
   assert.deepEqual([state.lesson,state.tab,state.entries[2].l2Section],[2,'concepts',2])
   await button('再来一轮').click()
   assert.equal(await dialog.locator('.daily-mix b').nth(1).innerText(),'0')
@@ -119,6 +129,67 @@ export async function checkDailyReview(page,url) {
   await button('关闭复习').click()
   await page.getByText('导出当前记录').waitFor()
   assert.deepEqual(unexpected,[])
+}
+
+export async function checkWorkshopReview(page,url) {
+  const banks={2:['foundations',foundations],6:['torch',torch],11:['capstone',capstone]}
+  const entries=Object.fromEntries(Object.entries(banks).map(([id,[key,questions]])=>[id,{
+    [key+'Answers']:{0:(questions[0].correct+1)%3,1:questions[1].correct},
+    [key+'Known']:[1],[key+'Section']:1,note:'keep',
+  }]))
+  let state={lesson:6,tab:'assignment',language:'en',entries},revision=0
+  await page.route('**/api/**',route=>{
+    const request=route.request()
+    if(new URL(request.url()).pathname!=='/api/journal') return route.abort()
+    if(request.method()==='PUT') {
+      state=request.postDataJSON().state
+      return route.fulfill({json:{revision:++revision}})
+    }
+    return route.fulfill({headers:{'X-Studio-Instance':'workshop-review'},json:{state,revision}})
+  })
+  await page.setViewportSize({width:320,height:700})
+  await page.goto(url)
+  const button=name=>page.getByRole('button',{name,exact:true})
+  const dialog=page.getByRole('dialog')
+  async function open(){
+    await button('Course outline').click()
+    await button('Daily review').click()
+    await button('Start review').click()
+  }
+  await open()
+  const seen=new Set()
+  for(let i=0;i<4;i++) {
+    const origin=await dialog.locator('.daily-origin').innerText()
+    assert.equal(await dialog.evaluate(node=>node.scrollWidth>node.clientWidth+1),false)
+    if(origin.endsWith('Card 2')) {
+      await dialog.getByText(cards[1].front[0],{exact:true}).waitFor()
+      await button('Reveal answer').click()
+      await button('Revisit').click()
+      continue
+    }
+    const id=origin.match(/^L(\d+) · .* · Question 1$/)[1]
+    seen.add(id)
+    const [key,questions]=banks[id], q=questions[0]
+    await dialog.getByText(q.ask[0],{exact:true}).waitFor()
+    const choices=quizOptions(key,0,q.options).choices
+    const options=dialog.locator('.answers button')
+    assert.deepEqual(await options.allTextContents(),choices.map(c=>c.label+c.text))
+    await options.nth(choices.findIndex(c=>c.index===q.correct)).click()
+    await dialog.getByText('Progress saved locally').waitFor()
+    await button('Continue').click()
+    entries[id][key+'Answers'][0]=q.correct
+  }
+  await dialog.getByText('Round complete').waitFor()
+  assert.deepEqual(seen,new Set(Object.keys(banks)))
+  assert.equal(revision,3)
+  assert.deepEqual(state.entries,entries)
+  await page.reload()
+  await open()
+  await dialog.getByText(cards[1].front[0],{exact:true}).waitFor()
+  await button('Reveal answer').click()
+  await button('Recalled').click()
+  await dialog.getByText('Round complete').waitFor()
+  assert.equal(revision,3)
 }
 
 export async function checkEmptyReview(page,url) {

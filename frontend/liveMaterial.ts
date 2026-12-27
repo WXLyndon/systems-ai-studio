@@ -4,7 +4,7 @@ const order = {example:0,code:1,exercise:1,check:2,card:2,revealed:2}
 export type MaterialKind = keyof typeof order
 
 export class LiveMaterial {
-  private slots = new Map<symbol,{text:string;kind:MaterialKind}>()
+  private slots = new Map<symbol,{text:string;kind:MaterialKind;bridgeTopic?:number}>()
   private listeners = new Set<()=>void>()
 
   // Resetting a figure or switching code versions remounts its slot.
@@ -14,17 +14,21 @@ export class LiveMaterial {
   has = (kind:MaterialKind) => Array.from(this.slots.values()).some(slot=>slot.kind===kind)
   hasCode = () => this.has('code') || this.has('exercise')
   cardState = () => this.has('revealed') ? true : this.has('card') ? false : undefined
+  bridgeTopic = () => Array.from(this.slots.values()).find(slot=>slot.bridgeTopic!==undefined)?.bridgeTopic
 
   subscribe = (listener:()=>void) => {
     this.listeners.add(listener)
     return ()=>{this.listeners.delete(listener)}
   }
 
-  set(key:symbol,text?:string,kind:MaterialKind='example') {
+  set(key:symbol,text?:string,kind:MaterialKind='example',bridgeTopic?:number) {
     const previous=this.slots.get(key)
-    if (previous?.text===text && (!previous || previous.kind===kind)) return
-    if (text===undefined) this.slots.delete(key)
-    else this.slots.set(key,{text,kind})
+    if (text===undefined) {
+      if(!this.slots.delete(key)) return
+    } else {
+      if(previous?.text===text && previous.kind===kind && previous.bridgeTopic===bridgeTopic) return
+      this.slots.set(key,{text,kind,bridgeTopic})
+    }
     for (const listener of this.listeners) listener()
   }
 }

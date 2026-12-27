@@ -5,6 +5,42 @@ import {renderToStaticMarkup} from 'react-dom/server'
 import {createServer} from 'vite'
 import {lessons} from '../content/cs231n/lessons.ts'
 
+export async function checkCodeReading(page,url) {
+  let state,revision=0
+  await page.route('**/api/journal',route=>{
+    if(route.request().method()==='PUT') {
+      state=route.request().postDataJSON().state
+      return route.fulfill({json:{revision:++revision}})
+    }
+    return route.fulfill({headers:{'X-Studio-Instance':'reading'},json:{state,revision}})
+  })
+  for(const [id,section,targets] of [[7,8,[[4,9],[5,10]]],[8,10,[[5,11]]],[11,10,[[4,11],[5,12]]]]) {
+    const key='l'+id,language=id===8?'en':'stack'
+    const entry={[key+'Section']:section-1,[key+'Answers']:{0:1},[key+'Known']:[0]}
+    state={lesson:id,language,tab:'concepts',entries:{[id]:entry}}
+    await page.setViewportSize({width:id===7?320:1440,height:760})
+    await page.goto(url)
+    const links=page.locator('.l4-block .cell-reading')
+    const jump=async button=>Promise.all([
+      page.waitForResponse(r=>r.url().endsWith('/api/journal') && r.request().method()==='PUT'),button.click(),
+    ])
+    for(const [cell,target] of targets) {
+      const link=page.locator('.l4-block').nth(cell-1).locator('.cell-reading')
+      await link.waitFor()
+      assert.equal(await links.count(),targets.length)
+      assert.ok((await link.innerText()).includes(String(target).padStart(2,'0')))
+      assert.ok(await link.evaluate(el=>el.scrollWidth<=el.clientWidth+1))
+      await jump(link)
+      assert.equal(state.entries[id][key+'Section'],target-1)
+      const back=page.locator('.takeaway .cell-reading')
+      await jump(back)
+      assert.deepEqual(state.entries[id],entry)
+      assert.equal(await link.evaluate(el=>document.activeElement===el && el.getBoundingClientRect().top<innerHeight),true)
+      assert.equal(await page.locator('.code-cell').count(),5)
+    }
+  }
+}
+
 // Extend only this Vite instance's in-memory modules, before loading each lesson.
 export async function expandedNavigation() {
   const vite=await createServer({configFile:false,envDir:false,server:{middlewareMode:true,ws:false,watch:null},

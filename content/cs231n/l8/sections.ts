@@ -107,7 +107,7 @@ export const sections: ChapterSection[] = [
       {text:["Change both the key and value of the final token. Compare the first two outputs with and without a mask. Expect maximum changes of 0 and about 11.44376, respectively.","同时修改末词的键和值。比较开关掩码时前两行的结果，有掩码时最大变化为 0，关闭掩码时约为 11.44376。"]},
       {text:["A3 Q1 involves image captioning. Verify (2, 3, 8) → (2, 4, 3, 2) → (2, 3, 8). At each position t use keys 0 through t and compare the cached output to row t of full causal attention.","A3 Q1 涉及图像描述。核对拆头与合并 (2, 3, 8) → (2, 4, 3, 2) → (2, 3, 8)。每个位置 t 用第 0 至 t 个键，将单行缓存解码的结果与完整因果注意力的第 t 行对照。"]},
       {text:["Send two caption queries to three image keys. Mask the final key, then perturb its value. Compare both outputs with the unmasked control.","让两个描述词查询三个图像区域。遮住最后一个键再扰动它的值，与未遮蔽时的两个输出对照。"]},
-      {text:["Build four sinusoidal channels. Compare a token swap before and after adding position vectors at fixed slots. Check the dot product at a fixed relative offset.","生成四个正弦与余弦通道。在固定槽位加位置向量前后分别交换词元。检查相对间隔不变时的点积。"]},
+      {reading:11,text:["Build four sinusoidal channels. Compare a token swap before and after adding position vectors at fixed slots. Check the dot product at a fixed relative offset.","生成四个正弦与余弦通道。在固定槽位加位置向量前后分别交换词元。检查相对间隔不变时的点积。"]},
     ],
     tip:["Why would applying a top-left one-row triangular mask to a long cache return only the first token?","对长缓存应用左上对齐的单行三角掩码，为什么只会读到第一个词元？"],
   },

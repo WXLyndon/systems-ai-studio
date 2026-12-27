@@ -97,7 +97,7 @@ function Topic({language,index}:{language:Language;index:number}) {
   const en=language==='en'
   const [version,reset]=useState(0)
   useClearSelectionOnUnmount()
-  useMaterial('CS336 · '+notes(item,true))
+  useMaterial('CS336 · '+notes(item,true),'example',index)
   return <section className="l4-board study-lab">
     <div className="row"><strong>{compact(item.heading,language)}</strong>
       <button className="secondary" onClick={()=>reset(v=>v+1)}>{en?'Reset':'重置'}</button></div>

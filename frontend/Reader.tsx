@@ -9,7 +9,7 @@ import { readings, schedule, slides } from '../content/cs231n/resources'
 import { type Lesson } from '../content/cs231n/lessons'
 import { type Tab, type Entry, completed, type Language } from './journal'
 import { compact, Parallel, Formula, Resource } from './lessonUI'
-import { ElectiveNotes, ExperimentPanel } from './Experiments'
+import { electiveExcerpt, ElectiveNotes, ExperimentPanel } from './Experiments'
 
 export const tabs = [
   { id: 'lecture', label: '课程视频', en: 'Lecture', icon: Video, field: 'watched', task: '观看视频', action: '视频已看完' },
@@ -111,7 +111,7 @@ function Activity(props: LessonView) {
     {tab === 'concepts' && <>
       <div className="section-head">
         {topic}
-        <button className="excerpt" onClick={()=>capture((mono ? compact(lesson.lead,language) : lesson.lead.join('\n')))}>
+        <button className="excerpt" onClick={()=>capture(electiveExcerpt(lesson,language))}>
           <NotebookPen size={15}/>{en?'To notes':'摘录到笔记'}
         </button>
       </div>

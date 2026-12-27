@@ -1,8 +1,11 @@
 import { diagnostics, type Diagnostic } from '../content/cs231n/diagnostics'
+import { checks as foundations } from '../content/cs231n/l2/workshop'
+import { checks as torch } from '../content/cs231n/l6/workshop'
+import { checks as capstone } from '../content/cs231n/l11/workshop'
 import { groups, lessons } from '../content/cs231n/lessons'
 import { chapterFor } from './chapters'
 import { completed, type Entry, type Study } from './journal'
-import { mainKey, updateProgress, workshopFor } from './progress'
+import { mainKey, updateProgress, workshopFor, type WorkshopKey } from './progress'
 
 export const coreLessons=lessons.filter(l=>groups.some(g=>!('optional' in g && g.optional) && g.ids.includes(l.id)))
 
@@ -19,7 +22,12 @@ export function overview(study:Study) {
   }
 }
 
-type Exercise = {lesson:number; index:number; kind:'new'|'known'|'mistake'}
+export const workshopChecks={foundations,torch,capstone}
+type Exercise = {lesson:number; index:number} & (
+  {kind:'new'|'known'; workshop?:never} |
+  {kind:'mistake'; workshop?:WorkshopKey} |
+  {kind:'recall'; workshop:'foundations'}
+)
 export type ReviewItem = Exercise | {kind:'case'; diagnostic:Diagnostic}
 
 function started(entry:Entry,id:number) {
@@ -60,7 +68,7 @@ export function dailyDeck(study:Study,seed:number):ReviewItem[] {
     const entry=study.entries[lesson], progress=entry.chapters?.[mainKey(lesson)!]
     const {questions,cards}=chapterFor(lesson)!
     const answers:Record<number,number|undefined>=progress?.answers??{0:entry.answer}
-    const row:Record<Exercise['kind'],Exercise[]>={new:[],known:[],mistake:[]}
+    const row:Record<'new'|'known'|'mistake',Exercise[]>={new:[],known:[],mistake:[]}
     questions.forEach((q,index)=>{
       if(answers[index]!==undefined && answers[index]!==q.correct)
         row.mistake.push({kind:'mistake',lesson,index})
@@ -71,26 +79,49 @@ export function dailyDeck(study:Study,seed:number):ReviewItem[] {
     })
     return row
   })
+  // A workshop has its own questions and may be the only activity on its host lecture.
+  const recall:Exercise[]=[]
+  const mistakes=pools.map(p=>p.mistake)
+  for(const {id:lesson} of coreLessons) {
+    const workshop=workshopFor(lesson)?.key
+    if(!workshop) continue
+    const progress=study.entries[lesson]?.chapters?.[workshop]
+    if(!progress) continue
+    const row:Exercise[]=[]
+    workshopChecks[workshop].forEach((q,index)=>{
+      if(progress.known?.includes(index)) {
+        // Confirmed steps are locked. Their recall cards never change completion.
+        if(workshop==='foundations') recall.push({kind:'recall',workshop,lesson,index})
+      } else {
+        const answer=progress.answers?.[index]
+        if(answer!==undefined && answer!==q.correct) row.push({kind:'mistake',workshop,lesson,index})
+      }
+    })
+    mistakes.push(row)
+  }
   // Stagger the three starting lectures so rich pools can cover seven different lectures.
   const fresh=interleave(pools.map(p=>p.new),seed)
-  const missed=interleave(pools.map(p=>p.mistake),seed+3)
+  const missed=interleave(mistakes,seed+3)
   const known=interleave(pools.map(p=>p.known),seed+5)
   const cases=diagnostics.filter(c=>c.lessons.every(id=>active.includes(id)))
   const diagnostic=rotate(cases,seed)[0]
-  const items:ReviewItem[]=[...fresh.slice(0,3),...missed.slice(0,2),...known.slice(0,2),
+  const items:ReviewItem[]=[...fresh.slice(0,3),...missed.slice(0,2),...rotate(recall,seed).slice(0,1),...known.slice(0,2),
     ...missed.slice(2),...fresh.slice(3),...known.slice(2)].slice(0,diagnostic?7:8)
   if(diagnostic) items.push({kind:'case',diagnostic})
   return items
 }
 
 export function recordReview(study:Study,item:Exercise,result:boolean|number):Study {
-  const {lesson,index,kind}=item
+  const {lesson,index,kind,workshop}=item
+  if(kind==='recall') return study
   const entry=study.entries[lesson]
-  const key=mainKey(lesson)!
+  const key=workshop??mainKey(lesson)!
   const progress=entry.chapters?.[key]
   let changed:Entry
   if(kind==='mistake') {
     if(typeof result!=='number' || !Number.isInteger(result) || result<0 || result>2) throw new RangeError('Expected option index')
+    if(workshop && (workshopFor(lesson)?.key!==workshop || progress?.known?.includes(index) ||
+      progress?.answers?.[index]===undefined)) return study
     // Preserve the explicit upgrade boundary, including a started but empty map.
     changed=progress?.answers
       ?updateProgress(entry,key,{answers:{...progress.answers,[index]:result}})

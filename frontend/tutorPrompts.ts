@@ -1,13 +1,45 @@
 import type { Tab } from './journal'
 import type { Mode } from './tutorChat'
+import type { Pair } from '../content/cs231n/lessons'
 
 type Scene = {tab:Tab|'notice'; lesson:number; workshop:boolean; math:boolean; code:boolean
   correct?:boolean; revealed?:boolean; notebook?:'exercise'|'reference'
+  foundationStep?:number; bridgeTopic?:number
 }
 export type Prompt = {needs:'concept'|'code'; label:string; question:string; mode:Mode}
 
+const foundationExercises:Pair[]=[
+  ['Give me new coin toss counts and two candidate probabilities. Ask me to rank their likelihoods before taking logs.',
+    '给我一组新的硬币抛掷次数和两个候选概率。先让我比较似然，再用对数验证。'],
+  ['Give me three residuals including an outlier. Ask me to predict how it changes the gradients of MSE, MAE and Huber loss.',
+    '给我三个含离群值的残差。让我先预测离群值对 MSE、MAE 和 Huber 损失梯度的影响。'],
+  ['Describe two image labeling tasks. Ask me to choose the output activation, target shape and loss for each.',
+    '给我两个图像标注任务。让我分别选输出激活函数、目标形状和损失函数。'],
+  ['Give me two small distributions. Ask me to decompose cross-entropy into entropy and KL and predict what changes if I swap them.',
+    '给我两个小分布。让我把交叉熵拆成熵与 KL，再预测交换两个分布的影响。'],
+  ['Give me scores and labels for an imbalanced sample. Ask me to move the threshold and recompute precision and recall.',
+    '给我一组类别不平衡的分数和标签。让我移动阈值，重新计算精确率和召回率。'],
+  ['Give me a layer width and activation. Ask me to choose an initialization and predict the effect of identical weights.',
+    '给出层宽与激活函数，让我选择初始化方式并预测权重完全相同的后果。'],
+  ['Give me a short trace of activation and gradient RMS by layer. Ask me to locate the first unstable layer and design a control.',
+    '给我几层激活与梯度的 RMS 读数。让我定位第一个不稳定的层，并设计对照实验。'],
+  ['Reveal a validation loss curve one epoch at a time, including a tie. Ask me to track patience, the stopping epoch and the best checkpoint.',
+    '逐轮给我一条有持平轮次的验证损失曲线。让我跟踪早停计数、停止轮次和最佳检查点。'],
+]
+
+const bridgeExercises:[string,Pair][]=[
+  ['BPE',['Give me a short byte sequence. Ask me to perform one BPE merge and explain how vocabulary size and sequence length affect costs.',
+    '给我一个短字节序列，让我完成一轮 BPE 合并，再解释词表大小和序列长度对开销的影响。']],
+  ['RMSNorm',['Give me a vector and a constant shift. Ask me to predict and then check how LayerNorm and RMSNorm respond.',
+    '给我一个向量和一个平移常数。让我先预测再验证 LayerNorm 和 RMSNorm 的输出变化。']],
+  ['RoPE',['Choose positions for a query and a key. Ask me to design a RoPE dot-product test for shifting both positions together.',
+    '给出查询和键的位置。让我设计一个 RoPE 点积实验，检验两个位置同步平移的影响。']],
+  ['SwiGLU',['Give me a bias-free GELU feed-forward layer. Ask me to match its parameter budget with SwiGLU and trace the three projections.',
+    '给我一个无偏置的 GELU 前馈层。让我用 SwiGLU 匹配参数预算，并写出三次投影的形状。']],
+]
+
 // State selects a template locally. Never interpolate answers, card backs or pasted text.
-export function quickPrompts({tab,lesson,workshop,math,code,correct,revealed,notebook}:Scene, en:boolean):Prompt[] {
+export function quickPrompts({tab,lesson,workshop,math,code,correct,revealed,notebook,foundationStep,bridgeTopic}:Scene, en:boolean):Prompt[] {
   const prompts:Prompt[]=[]
   function add(mode:Mode, label:string, english:string, question:string, translation:string) {
     prompts.push({mode,needs:mode==='debug'?'code':'concept',label:en?english:label,question:en?translation:question})
@@ -15,6 +47,14 @@ export function quickPrompts({tab,lesson,workshop,math,code,correct,revealed,not
   if (tab==='lecture') add('socratic','带着问题看','Watch with a question',
     '看这讲之前，我该带着什么问题？先问我一个能暴露前置知识盲点的问题。',
     'Give me one question to keep in mind as I watch. Start by checking a prerequisite I might have missed.')
+  if(workshop && foundationStep!==undefined) {
+    const [english,chinese]=foundationExercises[foundationStep]
+    add('socratic','补遗 · 换例推演','Foundations · Try a variation',chinese+' 等我回答后再点评。',english+' Wait for my answer before giving feedback.')
+  }
+  if(workshop && bridgeTopic!==undefined) {
+    const [name,[english,chinese]]=bridgeExercises[bridgeTopic]
+    add('socratic','CS336 · '+name,'CS336 · '+name,chinese+' 等我回答后再点评。',english+' Wait for my answer before giving feedback.')
+  }
   const project=lesson===6?'PyTorch':'Tiny Transformer'
   if (notebook==='exercise') add('hint','拆解当前 TODO','Plan this TODO',
     `只针对当前 ${project} 练习的第一处 TODO，先让我说出预期的张量形状或状态变化，再提示一个最小测试。不要写实现。`,

@@ -1,5 +1,40 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
+import {lessons} from '../content/cs231n/lessons.ts'
+import {notes} from '../content/cs231n/electives.ts'
+
+export async function checkElectiveNotes(page,url) {
+  let state,revision=0
+  await page.route('**/api/journal',route=>{
+    if(route.request().method()==='PUT') {
+      state=route.request().postDataJSON().state
+      return route.fulfill({json:{revision:++revision}})
+    }
+    return route.fulfill({headers:{'X-Studio-Instance':'notes-test'},json:{state,revision}})
+  })
+  for(const [id,language] of [[12,'zh'],[13,'en'],[12,'split'],[13,'stack']]) {
+    const lesson=lessons.find(l=>l.id===id)
+    state={lesson:id,tab:'concepts',language,entries:{[id]:{note:'my notes',answer:lesson.quiz.correct}}}
+    await page.goto(url)
+    await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/journal') && r.request().method()==='PUT'),
+      page.locator('article .excerpt').click()])
+    const note=await page.locator('#notes').inputValue()
+    assert.ok(note.startsWith('my notes\n\n> '))
+    assert.equal(state.entries[id].note,note)
+    assert.equal(state.entries[id].answer,lesson.quiz.correct)
+    for(const pair of [lesson.topic,lesson.lead,lesson.example,...notes[id].flatMap(n=>[n.title,n.text])]) {
+      assert.equal(note.includes(pair[0]),language!=='zh')
+      assert.equal(note.includes(pair[1]),language!=='en')
+    }
+    for(const math of [lesson.formula,...notes[id].map(n=>n.math).filter(Boolean)])
+      assert.ok(note.includes('$$'+math+'$$'))
+    await page.locator('.note-mode').click()
+    await page.locator('.note-preview blockquote .katex').nth(1).waitFor()
+    assert.equal(await page.locator('.note-preview .katex-error').count(),0)
+    await page.reload()
+    assert.equal(await page.locator('#notes').inputValue(),note)
+  }
+}
 
 // Restore a mixed journal. Experiments and recall prompts must not write quiz scores.
 export async function checkLearningLabs(page,url) {

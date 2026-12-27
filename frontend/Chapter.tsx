@@ -84,9 +84,13 @@ export function Guide({language, patchProgress, progress, capture, sections, ill
   const section = sections[idx]
   const en = language==='en'
   const nav = useRef<HTMLElement>(null)
-  function select(i:number) {
+  const codeIndex=sections.findIndex(s=>s.codeCells)
+  const cell=sections[codeIndex]?.blocks.findIndex(b=>b.reading===idx+1)??-1
+  const returnTo=useRef<number>(-1)
+  function select(i:number,block=-1) {
+    returnTo.current=block
     patchProgress({section:i})
-    nav.current?.scrollIntoView({block:'start'})
+    if(block<0) nav.current?.scrollIntoView({block:'start'})
   }
   function excerpt() {
     const texts = [section.heading, section.intro, section.tip].map(pair=>
@@ -107,13 +111,27 @@ export function Guide({language, patchProgress, progress, capture, sections, ill
       <Title text={section.heading} language={language}/>
       <Parallel text={section.intro} language={language}/>
       {illustration?.(idx)}
-      {section.blocks.map(({text,math},i)=><div className="l4-block" key={i}>
+      {section.blocks.map(({text,math,reading},i)=><div className="l4-block" key={i}>
         {math && <Formula expression={math}/>}
         <Parallel text={text} language={language}/>
+        {reading!==undefined && <button className="cell-reading" onClick={()=>select(reading-1)}
+          ref={button=>{
+            if(!button || returnTo.current!==i) return
+            returnTo.current=-1
+            button.focus({preventScroll:true})
+            button.scrollIntoView({block:'center'})
+          }}>
+          {en?`Cell ${i+1} · Read section ${twoDigits(reading)}`:`第 ${i+1} 格 · 先读第 ${twoDigits(reading)} 节`} · {compact(sections[reading-1].label,language)}
+          <ArrowRight size={14}/>
+        </button>}
         {afterBlock?.(idx,i)}
       </div>)}
       <div className="takeaway"><h3><Lightbulb size={16}/>{en?'Check your understanding':'停下来想一想'}</h3>
         <Parallel text={section.tip} language={language}/>
+        {cell>=0 && <button className="cell-reading" onClick={()=>select(codeIndex,cell)}>
+          <ArrowLeft size={14}/>
+          {en?`See section ${twoDigits(codeIndex+1)}, cell ${cell+1}`:`查看第 ${twoDigits(codeIndex+1)} 节第 ${cell+1} 格`}
+        </button>}
       </div>
       {extra?.(idx)}
     </section>

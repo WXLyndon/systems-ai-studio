@@ -1,11 +1,20 @@
 import { useContext, useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import { notes, samplingChecks } from '../content/cs231n/electives'
-import type { Pair } from '../content/cs231n/lessons'
+import type { Lesson, Pair } from '../content/cs231n/lessons'
 import type { Language } from './journal'
 import { ClearSelectionContext, useMaterial } from './StudyItem'
 import { compact, Formula, Parallel } from './lessonUI'
 import { contrast, sequenceScore } from './electiveModel'
+
+export function electiveExcerpt(lesson:Lesson,language:Language) {
+  const lines=(pair:Pair)=>language==='en'||language==='zh'?[compact(pair,language)]:pair
+  const formula=(math:string)=>'$$'+math+'$$'
+  return [...lines(lesson.topic),...lines(lesson.lead),formula(lesson.formula),...lines(lesson.example),
+    ...notes[lesson.id].flatMap(({title,text,math})=>[
+      ...lines(title),...lines(text),...(math?[formula(math)]:[]),
+    ])].join('\n\n')
+}
 
 export function ElectiveNotes({id,language}:{id:number;language:Language}) {
   const items=notes[id]

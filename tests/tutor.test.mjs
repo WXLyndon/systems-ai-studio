@@ -377,3 +377,30 @@ test('quiz, flashcard and notebook prompts reflect only the visible activity',()
   }
   assert.match(quickPrompts({tab:'review',revealed:true},false)[0].label,/复述/)
 })
+
+test('specialized prompts cover each Foundations step and visible CS336 topic in both languages',async()=>{
+  const {steps}=await import('../content/cs231n/l2/workshop.ts')
+  const {topics}=await import('../content/cs231n/l11/bridge.ts')
+  for(const en of [true,false]) {
+    const scene={tab:'assignment',workshop:true,code:true}
+    const questions=new Set()
+    for(const foundationStep of steps.keys()) {
+      const [p]=quickPrompts({...scene,lesson:2,foundationStep},en)
+      assert.match(p.label,en?/Foundations/:/补遗/)
+      assert.equal(p.needs,'concept')
+      assert.equal(p.mode,'socratic')
+      assert.equal(/\p{Script=Han}/u.test(p.question),!en)
+      questions.add(p.question)
+    }
+    assert.equal(questions.size,steps.length)
+    for(const [bridgeTopic,topic] of topics.entries()) {
+      const [p,tiny]=quickPrompts({...scene,lesson:11,notebook:'exercise',bridgeTopic},en)
+      assert.equal(p.label,'CS336 · '+topic.label[0])
+      assert.ok(p.question.includes(topic.label[0]))
+      assert.equal(/\p{Script=Han}/u.test(p.question),!en)
+      assert.equal(p.needs,'concept')
+      assert.match(tiny.question,/Tiny Transformer/)
+    }
+    assert.ok(!quickPrompts({...scene,lesson:11},en).some(p=>p.label.includes('CS336')))
+  }
+})

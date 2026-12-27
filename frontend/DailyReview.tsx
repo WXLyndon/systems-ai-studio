@@ -1,13 +1,14 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowRight, Check, ChevronLeft, ChevronRight, Layers, RotateCcw, X } from 'lucide-react'
 import { diagnostics, type Diagnostic } from '../content/cs231n/diagnostics'
+import { cards as foundationCards } from '../content/cs231n/l2/workshop'
 import { lessons, type Pair } from '../content/cs231n/lessons'
 import { chapterFor } from './chapters'
 import type { Language, SaveStatus, Study } from './journal'
 import { compact, Parallel } from './lessonUI'
-import { mainKey } from './progress'
+import { mainKey, workshopFor } from './progress'
 import { quizOptions } from './quizOptions'
-import { dailyDeck, overview, recordReview, reviewDay, type ReviewItem } from './review'
+import { dailyDeck, overview, recordReview, reviewDay, workshopChecks, type ReviewItem } from './review'
 import './dailyReview.css'
 
 type Props={
@@ -20,7 +21,7 @@ type Props={
 
 const labels:Record<ReviewItem['kind'],Pair>={
   new:['Cards to learn','未掌握卡片'], mistake:['Quiz corrections','错题重练'],
-  known:['Recall checks','已掌握抽查'], case:['Troubleshooting','跨讲排障'],
+  known:['Recall checks','已掌握抽查'], recall:['Foundations','补遗抽查'], case:['Troubleshooting','跨讲排障'],
 }
 
 function Progress({study}:{study:Study}) {
@@ -66,9 +67,9 @@ function Practice({item,study,save,blocked,finish}:Pick<Props,'study'|'save'> & 
   const [choice,choose]=useState<number>()
   const {language}=study, en=language==='en'
   if(item.kind==='case') return <Scenario diagnostic={item.diagnostic} language={language} finish={finish}/>
-  const {lesson,index,kind}=item
-  const {cards,questions}=chapterFor(lesson)!
-  const title=lessons.find(l=>l.id===lesson)!.title
+  const {lesson,index,kind,workshop}=item
+  const cards=workshop ? foundationCards : chapterFor(lesson)!.cards
+  const title=workshop ? workshopFor(lesson)!.title : lessons.find(l=>l.id===lesson)!.title
   const heading=<div className="daily-origin">L{lesson} · {compact(title,language)} · {kind==='mistake'?(en?'Question':'题目'):(en?'Card':'卡片')} {index+1}</div>
   function grade(ok:boolean) {
     if(item.kind==='case') return
@@ -78,23 +79,25 @@ function Practice({item,study,save,blocked,finish}:Pick<Props,'study'|'save'> & 
   }
   if(kind!=='mistake') return <>
     {heading}
+    {kind==='recall' && <p className="daily-hint">{en?'Self-check for this round only. Your completed steps stay unchanged.':'仅本轮自评，保留专项完成进度。'}</p>}
     <Parallel text={cards[index].front} language={language}/>
     {open ? <>
       <div className="daily-feedback"><Parallel text={cards[index].back} language={language}/></div>
       <div className="daily-actions">
         <button className="secondary" disabled={blocked} onClick={()=>grade(false)}>{en?'Revisit':'再练一次'}</button>
-        <button className="primary" disabled={blocked} onClick={()=>grade(true)}><Check/>{en?'Got it':'已掌握'}</button>
+        <button className="primary" disabled={blocked} onClick={()=>grade(true)}><Check/>{kind==='recall'?(en?'Recalled':'能复述'):(en?'Got it':'已掌握')}</button>
       </div>
     </> : <button className="primary" onClick={()=>reveal(true)}>{en?'Reveal answer':'查看答案'}</button>}
   </>
-  const key=mainKey(lesson)!
-  const question=questions[index]
+  const key=workshop??mainKey(lesson)!
+  const question=workshop ? workshopChecks[workshop][index] : chapterFor(lesson)!.questions[index]
   const {choices}=quizOptions(key,index,question.options)
   const answered=choice!==undefined, correct=choice===question.correct
   return <>
     {heading}
     <Parallel text={question.ask} language={language}/>
-    {!study.entries[lesson].chapters?.[key]?.answers && <p className="daily-hint">
+    {workshop && <p className="daily-hint">{en?'This saves your answer. Verify the step in the workshop to complete it.':'改答会同步到专项，完成步骤仍需回到专项核对并确认。'}</p>}
+    {!workshop && !study.entries[lesson].chapters?.[key]?.answers && <p className="daily-hint">
       {en?'This updates the previous single answer only.':'本次改答只更新旧版单题成绩。'}
     </p>}
     <div className="answers">{choices.map(({index:i,label,text})=>
@@ -155,10 +158,11 @@ export default function DailyReview({study,save,status,retry,close}:Props) {
           <div className="row"><h3>{t('本轮练习','This round')}</h3><span>{deck.length} {t('项','items')} · {t('约 10 分钟','~10 min')}</span></div>
           {deck.length ? <>
             <div className="daily-mix">{Object.entries(labels).map(([kind,label])=>
+              (kind!=='recall' || deck.some(x=>x.kind==='recall')) &&
               <div key={kind}><b>{deck.filter(x=>x.kind===kind).length}</b>{compact(label,language)}</div>)}</div>
-            <p className="daily-hint">{t('从已学主线讲次抽取。标记卡片和改答错题会同步到原讲。排障题自行核对，关闭即结束本轮。','Drawn from started core lectures. Card ratings and quiz answers update their lectures. Cases are self-checked. Closing ends the round.')}</p>
+            <p className="daily-hint">{t('从已学主线和专项抽取。主线卡片和错题改答同步到原处。补遗卡片与排障题仅本轮自评。','Drawn from started lectures and workshops. Core card ratings and quiz corrections sync to their source. Foundations cards and cases are self-checked for this round only.')}</p>
             <button className="primary" disabled={blocked} onClick={()=>setScreen('practice')}>{t('开始复习','Start review')}<ArrowRight/></button>
-          </> : <p className="daily-hint">{t('还没有可抽取的主线记录。先标记看过的视频、学习一个小节或做一道自测。也可以在下方选做排障题。','No core material to draw yet. Mark a video watched, visit a section or take a quiz. You can also explore the cases below.')}</p>}
+          </> : <p className="daily-hint">{t('还没有可抽取的记录。先学习主线小节、完成补遗步骤或做一道自测。也可以在下方选做排障题。','No core material or workshop items to draw yet. Visit a section, complete a Foundations step or take a quiz. You can also explore the cases below.')}</p>}
         </div>
         <button className="daily-browse" onClick={()=>setScreen('cases')}>{t('跨讲排障','Troubleshooting')} · {diagnostics.length} {t('题','cases')}<ChevronRight size={16}/></button>
         <p className="daily-hint">{t('想接受追问？打开「AI 助教 → 快捷提问 → 阶段考核」。','For follow-up questions, open AI tutor → Quick prompts → Stage assessments.')}</p>

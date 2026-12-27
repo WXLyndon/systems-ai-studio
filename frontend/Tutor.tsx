@@ -133,11 +133,14 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
   const subscribe=visible && !pending ? material.subscribe : noUpdates
   const snapshot = useSyncExternalStore(subscribe,material.read)
   const card = useSyncExternalStore(quick ? subscribe : noUpdates,material.cardState)
+  const bridgeTopic = useSyncExternalStore(quick ? subscribe : noUpdates,material.bridgeTopic)
   const hasCode = material.hasCode()
   const codeIncluded=(enabled.concept && hasCode) || (enabled.code && !!code.trim())
   const qIndex=item?.kind==='quiz'?item.index:index
   const answer=questions.length ? answers?.[qIndex] : entry.answer
   const prompts = quick ? quickPrompts({tab:item?.kind==='notice'?'notice':view.tab,lesson:id,workshop:!!practice,
+    foundationStep:practice?.key==='foundations'?index:undefined,
+    bridgeTopic:practice?.key==='capstone'?bridgeTopic:undefined,
     math:section ? section.blocks.some(b=>b.math) : !!lesson.formula,
     code:hasCode || codeIncluded,
     correct:answer===undefined?undefined:answer===(questions[qIndex]?.correct??lesson.quiz.correct),

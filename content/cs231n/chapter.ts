@@ -5,7 +5,8 @@ export interface ChapterSection {
   codeCells?: true
   heading: Pair
   intro: Pair
-  blocks: { math?: string; text: Pair }[]
+  // Optional one-based theory section for a notebook cell.
+  blocks: { math?: string; text: Pair; reading?: number }[]
   tip: Pair
 }
 

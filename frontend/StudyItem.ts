@@ -15,10 +15,10 @@ export function useClearSelectionOnUnmount() {
 }
 
 // Only public lesson material belongs here. Each visible example owns one slot.
-export function useMaterial(text:string,kind:MaterialKind='example') {
+export function useMaterial(text:string,kind:MaterialKind='example',bridgeTopic?:number) {
   const material=useContext(MaterialContext)
   const [key]=useState(()=>Symbol())
-  useLayoutEffect(()=>{ material?.set(key,text,kind) },[material,key,text,kind])
+  useLayoutEffect(()=>{ material?.set(key,text,kind,bridgeTopic) },[material,key,text,kind,bridgeTopic])
   useLayoutEffect(()=>()=>{ material?.set(key) },[material,key])
 }
 

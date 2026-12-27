@@ -31,10 +31,11 @@ test('core task and workshop totals follow grading rules and exclude optional le
   assert.equal(overview(study({1:{answer:1,l1Answers:{}}})).tasks.done,0)
 })
 
-test('empty, metadata-only, workshop-only and optional records do not bring in unstudied topics',()=>{
+test('empty, metadata-only, opened workshops and optional records do not bring in unstudied topics',()=>{
   const empty=study({1:{favorite:true},2:{foundationsKnown:[1]},3:{note:'private'},4:{l4Answers:{},l4Known:[]},
     6:{torchOpen:true},8:{watched:false},12:{watched:true},99:{answer:1}})
-  assert.deepEqual(dailyDeck(empty,1),[])
+  assert.deepEqual(dailyDeck(empty,1),[{kind:'recall',lesson:2,workshop:'foundations',index:1}])
+  assert.deepEqual(dailyDeck(study({2:{foundationsOpen:true,foundationsSection:4},6:{torchKnown:[0]},12:{answer:0}}),1),[])
   const short=dailyDeck(study({1:{l1Section:0},11:{favorite:true}}),3)
   assert.equal(short.length,5)
   assert.deepEqual(short.map(x=>x.index).sort(),[0,1,2,3,4])
@@ -42,6 +43,74 @@ test('empty, metadata-only, workshop-only and optional records do not bring in u
   const mastered=dailyDeck(study({1:{l1Known:[0,1,2,3,4]}}),2)
   assert.equal(mastered.length,5)
   assert.ok(mastered.every(x=>x.kind==='known'))
+})
+
+test('workshop-only corrections honor locked steps and never update the host or open a case',async()=>{
+  for(const [lesson,workshop] of [[2,'foundations'],[6,'torch'],[11,'capstone']]) {
+    const {checks}=await import('../content/cs231n/l'+lesson+'/workshop.ts')
+    const wrong=i=>(checks[i].correct+1)%3
+    const answers=workshop+'Answers'
+    const entry={[answers]:{0:wrong(0),1:checks[1].correct,2:wrong(2)},[workshop+'Known']:[2],
+      [workshop+'Section']:1,note:'keep',chapters:{opaque:true}}
+    const state=study({[lesson]:entry})
+    const deck=dailyDeck(state,0)
+    assert.ok(deck.every(item=>item.workshop===workshop))
+    const item={kind:'mistake',lesson,workshop,index:0}
+    assert.deepEqual(deck.filter(i=>i.kind==='mistake'),[item])
+    for(const index of [2,3]) assert.equal(recordReview(state,{...item,index},0),state)
+    assert.throws(()=>recordReview(state,item,3),RangeError)
+    const next=recordReview(state,item,checks[0].correct)
+    assert.deepEqual(writeStudy(next).entries,{[lesson]:{...entry,[answers]:{...entry[answers],0:checks[0].correct}}})
+    assert.ok(!dailyDeck(readStudy(writeStudy(next)),1).some(i=>i.kind==='mistake'))
+    assert.deepEqual(overview(next),overview(state))
+    assert.equal(overview(next).tasks.done,0)
+  }
+})
+
+test('same-number workshop and lecture mistakes can be corrected independently in both grading modes',async()=>{
+  const {checks}=await import('../content/cs231n/l2/workshop.ts')
+  const right=checks[0].correct
+  for(const mode of [{answer:0},{answer:0,l2Answers:{0:0}},{answer:0,l2Answers:{}}]) {
+    const entry={...mode,foundationsAnswers:{0:(right+1)%3},foundationsKnown:[1],l2Known:[2]}
+    const state=study({2:entry})
+    const misses=dailyDeck(state,0).filter(i=>i.kind==='mistake')
+    const corrected=recordReview(state,misses.find(i=>i.workshop==='foundations'),right)
+    assert.deepEqual(writeStudy(corrected).entries[2],{...entry,foundationsAnswers:{0:right}})
+    const main=misses.find(i=>!i.workshop)
+    if(mode.l2Answers && !(0 in mode.l2Answers)) assert.equal(main,undefined)
+    else {
+      const result=recordReview(corrected,main,full(2)[0])
+      assert.deepEqual(writeStudy(result).entries[2],{...entry,foundationsAnswers:{0:right},
+        ...mode.l2Answers?{l2Answers:{0:full(2)[0]}}:{answer:full(2)[0]}})
+    }
+  }
+})
+
+test('one completed Foundations card rotates per round with no persistence, even in a full deck',async()=>{
+  const entries=Object.fromEntries(coreLessons.map(({id})=>[id,{read:true,[mainKey(id)+'Known']:[1,2]}]))
+  entries[2].foundationsKnown=[0,3,6]
+  const expected=new Set()
+  for(const [lesson,key] of [[2,'foundations'],[6,'torch'],[11,'capstone']]) {
+    const {checks}=await import('../content/cs231n/l'+lesson+'/workshop.ts')
+    entries[lesson][key+'Answers']=Object.fromEntries(checks.map((q,i)=>{
+      if(!entries[lesson][key+'Known']?.includes(i)) expected.add(key+'/'+i)
+      return [i,(q.correct+1)%3]
+    }))
+  }
+  const state=study(entries),seen=new Set(),cards=new Set()
+  for(let day=0;day<24;day++) {
+    const deck=dailyDeck(state,day)
+    assert.equal(deck.length,8)
+    assert.equal(deck.at(-1).kind,'case')
+    const recall=deck.filter(i=>i.kind==='recall')
+    assert.equal(recall.length,1)
+    cards.add(recall[0].index)
+    for(const ok of [true,false]) assert.equal(recordReview(state,recall[0],ok),state)
+    for(const item of deck.filter(i=>i.kind==='mistake')) seen.add(item.workshop+'/'+item.index)
+  }
+  assert.deepEqual(cards,new Set([0,3,6]))
+  assert.deepEqual(seen,expected)
+  assert.deepEqual(writeStudy(state).entries,entries)
 })
 
 test('the local date rotates the deck, spreads lectures and keeps quotas and original item identities',()=>{
@@ -109,7 +178,19 @@ test('fallback fills missing categories without duplicates, unanswered questions
       assert.match(zh,/\p{Script=Han}/u)
     }
   }
-  assert.equal(new Set(diagnostics.map(d=>d.title[0])).size,6)
+  assert.equal(new Set(diagnostics.map(d=>d.title[0])).size,9)
+  assert.equal(diagnostics.length,9)
+})
+
+test('new cases require both lectures and give numerical controls in both languages',()=>{
+  for(const [ids,value] of [[[4,5],'0.01'],[[2,6],'0/5'],[[3,11],'1/128']]) {
+    const [a,b]=ids
+    const active=study({[a]:{read:true},[b]:{read:true}})
+    const item=dailyDeck(active,0).find(i=>i.kind==='case')
+    assert.deepEqual(item.diagnostic.lessons,ids)
+    for(const text of item.diagnostic.check) assert.ok(text.includes(value))
+    assert.ok(!dailyDeck(study({[a]:{read:true}}),0).some(i=>i.kind==='case'))
+  }
 })
 
 test('diagnostics specify the weight convention and the BN mode for the control',()=>{
