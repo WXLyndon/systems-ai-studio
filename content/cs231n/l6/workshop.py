@@ -149,8 +149,10 @@ for epoch in range(1, 7):
     assert torch.equal(tracked, model[1].num_batches_tracked)
     print(epoch, round(val_loss, 4), round(accuracy, 3))
 assert accuracy >= 0.9
-# Check the short final batch against one full pass over this tiny dataset.
-with torch.no_grad():
+
+@torch.no_grad()
+def check_controls():
+    # Check the short final batch against one full pass over this tiny dataset.
     xv, yv = valid.dataset.tensors
     scores = model(xv)
     torch.testing.assert_close(val_loss, criterion(scores, yv).item(), rtol=1e-5, atol=1e-7,
@@ -169,6 +171,8 @@ with torch.no_grad():
         torch.testing.assert_close(control_loss, criterion(scores[:size], control_labels).item(),
                                    rtol=1e-5, atol=1e-7,
                                    msg=f"Compute validation loss over the {size} supplied samples")
+
+check_controls()
 
 # %% Restore and compare
 # Only load the checkpoint this notebook created.

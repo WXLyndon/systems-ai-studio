@@ -213,6 +213,17 @@ class NotebookChecks(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, "accuracy.*0.*1"):
                     run(code)
 
+    def test_workshop_validation_preserves_learner_width_for_checkpoint_restore(self):
+        code = cells("l6/workshop.py")
+        # Use a shared notebook variable for all three layers in classifier().
+        for layer in ("nn.Conv2d(1, 8, 3", "nn.BatchNorm2d(8)", "nn.Linear(8, 2)"):
+            self.assertEqual(code[1].count(layer), 1)
+            code[1] = code[1].replace(layer, layer.replace("8", "size"))
+        scope = run(code[:4], {"size": 8})
+        self.assertEqual(scope["size"], 8)
+        run(code[4:], scope)
+        self.assertEqual(scope["restored"][0].out_channels, 8)
+
     def test_workshop_replay_keeps_both_adam_snapshots_intact(self):
         code = cells("l6/workshop.py")
         scope = run(code[:4])
