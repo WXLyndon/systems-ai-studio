@@ -28,6 +28,12 @@ def error_analysis(y_true, probabilities):
     confidence = p[wrong, pred[wrong]]
     return counts, metrics, wrong[np.argsort(-confidence, kind="stable")]
 
+def most_common_confusions(counts):
+    """Return all tied (true, predicted) pairs from the full validation counts."""
+    errors = counts.copy()
+    np.fill_diagonal(errors, 0)
+    return np.argwhere((errors > 0) & (errors == errors.max()))
+
 # Toy example only. For CIFAR-10 concatenate all validation batches in the same
 # order, keeping image IDs. Use model.eval(), torch.no_grad() and convert logits
 # with logits.float().softmax(dim=1).cpu().numpy() to get all 10 columns.
@@ -40,10 +46,12 @@ probs[8] = [.01, .98, .01]
 probs[18] = [.29, .39, .32]
 counts, metrics, wrong = error_analysis(y_true, probs)
 print("True rows × predicted columns\n", counts)
+print("Most frequent errors (true, predicted)", most_common_confusions(counts))
 print("Precision, recall, F1\n", metrics.round(4))
 print("Accuracy", counts.trace() / counts.sum(), "Macro-F1", metrics[:, 2].mean())
 print("Errors by confidence (row, true, predicted, probability)")
-# Inspect both extremes without repeating rows in a small sample.
+# Use confidence extremes to investigate causes. Estimate frequencies from counts.
+# 用全量混淆矩阵统计频次，抽查置信度两端的错例来分析原因。
 review = wrong if len(wrong) <= 10 else np.concatenate((wrong[:5], wrong[-5:]))
 for i in review:
     print(i, y_true[i], probs[i].argmax(), probs[i].max())

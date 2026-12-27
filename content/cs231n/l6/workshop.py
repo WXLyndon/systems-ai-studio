@@ -113,7 +113,11 @@ def evaluate(net, batches):
         total += len(y)
     # END
     # The accumulators may be Python numbers or scalar tensors.
-    return float(loss_sum) / float(total), float(correct) / float(total)
+    total = float(total)
+    assert total > 0, "Count the samples in the supplied batches"
+    accuracy = float(correct) / total
+    assert 0 <= accuracy <= 1, "Expected accuracy in [0, 1]. Check correct and total."
+    return float(loss_sum) / total, accuracy
 
 def train_batches(model, train, update):
     # Task: Train one epoch with update. / 用 update 遍历训练集，确保前向时处于训练模式。
@@ -153,16 +157,18 @@ with torch.no_grad():
                                msg="Weight validation loss by sample count")
     torch.testing.assert_close(accuracy, (scores.argmax(1) == yv).sum().item() / len(yv))
 
-    # Perfect accuracy hides equal averaging of unequal batches. Only the last two
-    # labels disagree with the predictions in this separate 8 + 8 + 2 control.
-    control_labels = scores.argmax(1)
-    control_labels[-2:] = 1 - control_labels[-2:]
-    control = DataLoader(TensorDataset(xv, control_labels), batch_size=8, generator=torch.Generator())
-    control_loss, control_accuracy = evaluate(model, control)
-    torch.testing.assert_close(control_accuracy, 16 / 18,
-                               msg="Compute validation accuracy over the supplied samples (16/18, not 2/3)")
-    torch.testing.assert_close(control_loss, criterion(scores, control_labels).item(), rtol=1e-5, atol=1e-7,
-                               msg="Compute validation loss over the supplied samples")
+    # Only the final two labels disagree with the predictions. Vary the size
+    # (8 + 5 and 8 + 8 + 2) to expose a fixed denominator or equal batch weights.
+    for size in (13, 18):
+        control_labels = scores[:size].argmax(1)
+        control_labels[-2:] = 1 - control_labels[-2:]
+        control = DataLoader(TensorDataset(xv[:size], control_labels), batch_size=8, generator=torch.Generator())
+        control_loss, control_accuracy = evaluate(model, control)
+        torch.testing.assert_close(control_accuracy, (size - 2) / size,
+                                   msg=f"Compute validation accuracy over the {size} supplied samples")
+        torch.testing.assert_close(control_loss, criterion(scores[:size], control_labels).item(),
+                                   rtol=1e-5, atol=1e-7,
+                                   msg=f"Compute validation loss over the {size} supplied samples")
 
 # %% Restore and compare
 # Only load the checkpoint this notebook created.

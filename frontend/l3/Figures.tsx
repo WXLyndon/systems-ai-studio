@@ -203,10 +203,10 @@ export function Diagnosis({en}:{en:boolean}) {
       <span className="reference-key">{en?'Validation':'验证'} {validation[step].toFixed(2)}</span>
       <span>{en?'Gap':'差值'} {gap}</span>
     </div>
-    <Scrub en={en} t={step} max={train.length-1} change={setStep}/>
+    <Scrub en={en} t={step} max={train.length-1} change={value=>{clearSelection();setStep(value)}}/>
     <small>{en?'Which pattern best fits the whole run?':'完整曲线最符合哪一种情况？'}</small>
     <div className="l4-switch">{Object.entries(patterns).map(([key,label])=>
-      <button key={key} aria-pressed={guess===key} onClick={()=>setGuess(key)}>{label[lang]}</button>)}</div>
+      <button key={key} aria-pressed={guess===key} onClick={()=>{clearSelection();setGuess(key)}}>{label[lang]}</button>)}</div>
     <div aria-live="polite">{guess && <div className="diagnosis-feedback">
       <strong>{guess===pattern?(en?'Correct':'判断正确'):(en?'Look again':'再对照曲线')} · {patterns[pattern][lang]}</strong>
       <div>{en?'First validation minimum at step ':'验证损失首次触底于第 '}{best}{en?'':' 步'} ({validation[best].toFixed(2)})</div>

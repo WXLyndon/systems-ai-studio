@@ -694,17 +694,34 @@ export async function checkTutorStudyMaterials(page,url) {
   await button('收起 · CS336 衔接实验').click()
   assert.doesNotMatch(await content.textContent(),/\[Selection\]/)
 
-  for(const [lesson,show,feedback,next,current] of [
-    [3,'过拟合','验证损失触底后','组 B','Run B'],
-    [13,'核对思路','去掉判别器','情境 2','没有要重建的原图'],
-  ]) {
-    state={lesson,tab:'visualizer',language:'stack',entries:{}}
+  const draft='请解释当前实验结果'
+  async function openExperiment(lesson,tab='visualizer') {
+    state={lesson,tab,language:'stack',entries:{}}
     await page.goto(url)
     await button('AI 助教').click()
     await preview.click()
     if(lesson===3) await button('训练诊断').click()
-    const draft='请解释本组结果'
     await editor.fill(draft)
+  }
+  async function checkRequest(current,obsolete) {
+    await content.filter({hasText:current}).waitFor()
+    const text=await content.textContent()
+    assert.doesNotMatch(text,/\[Selection\]/)
+    assert.ok(!text.includes(obsolete))
+    assert.equal(await editor.inputValue(),draft)
+    const count=asks.length
+    await button('发送').click()
+    await page.getByText('mock reply',{exact:true}).waitFor()
+    assert.equal(asks.length,count+1)
+    assert.ok(asks.at(-1).context.includes(current))
+    assert.ok(!asks.at(-1).context.includes(obsolete))
+    assert.doesNotMatch(asks.at(-1).context,/\[Selection\]/)
+  }
+  for(const [lesson,show,feedback,next,current] of [
+    [3,'过拟合','验证损失触底后','组 B','Run B'],
+    [13,'核对思路','去掉判别器','情境 2','没有要重建的原图'],
+  ]) {
+    await openExperiment(lesson)
     for(const action of lesson===13?['收起','重置',next]:['重置',next]) {
       await button(show).click()
       await selectText(page.locator('article').getByText(feedback).last())
@@ -714,20 +731,32 @@ export async function checkTutorStudyMaterials(page,url) {
       assert.doesNotMatch(text,/\[Selection\]/)
       assert.equal(await editor.inputValue(),draft)
     }
-    await content.filter({hasText:current}).waitFor()
-    const count=asks.length
-    await button('发送').click()
-    await page.getByText('mock reply',{exact:true}).waitFor()
-    assert.equal(asks.length,count+1)
-    assert.ok(asks.at(-1).context.includes(current))
-    assert.ok(!asks.at(-1).context.includes(feedback))
-    assert.doesNotMatch(asks.at(-1).context,/\[Selection\]/)
+    await checkRequest(current,feedback)
   }
 
-  state={lesson:6,tab:'assignment',language:'stack',entries:{}}
-  await page.goto(url)
-  await button('AI 助教').click()
-  await preview.click()
+  await openExperiment(3)
+  await button('过拟合').click()
+  const verdict=page.locator('.diagnosis-feedback strong')
+  await selectText(verdict)
+  await button('高位停滞').click()
+  assert.match(await verdict.innerText(),/再对照曲线/)
+  await checkRequest('Run A, step 0','判断正确')
+
+  await openExperiment(3)
+  const gap=page.locator('.diagnosis .trace-label span').last()
+  await selectText(gap)
+  await button('下一步').click()
+  assert.equal(await gap.innerText(),'差值 0.06')
+  await checkRequest('gap (val − train)=0.06','差值 0.00')
+
+  await openExperiment(13)
+  const nll=page.locator('.simulation output').last()
+  await selectText(nll)
+  await page.getByRole('slider',{name:'第二步条件概率'}).press('End')
+  assert.equal(await nll.innerText(),'−ln p = 1.6094')
+  await checkRequest('−ln p = 1.6094','−ln p = 2.3026')
+
+  await openExperiment(6,'assignment')
   const report=page.locator('.error-analysis')
   await button('按行').click()
   await selectText(report.getByText('10 张猫中有 2 张',{exact:false}))
@@ -739,7 +768,7 @@ export async function checkTutorStudyMaterials(page,url) {
   await content.filter({hasText:'np.add.at'}).waitFor()
   await selectText(report.locator('pre code span').filter({hasText:'np.add.at'}))
   await button('收起 NumPy').click()
-  assert.doesNotMatch(await content.textContent(),/\[Selection\]|np\.add\.at/)
+  await checkRequest('Column percentages','np.add.at')
 }
 
 export async function checkTutorPrompts(page,url) {

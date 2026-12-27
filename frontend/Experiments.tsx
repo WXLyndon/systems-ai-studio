@@ -90,7 +90,8 @@ function GenerationLab({language}:{language:Language}) {
   return <section className="simulation">
     <div className="row"><strong>p = 0.8 × p₂ × 0.25</strong>
       <Reset en={en} reset={()=>{setSecond(.5);select(0)}}/></div>
-    <Range name={en?'Second conditional probability':'第二步条件概率'} min={0} max={1} step={.01} value={second} set={setSecond}/>
+    <Range name={en?'Second conditional probability':'第二步条件概率'} min={0} max={1} step={.01}
+      value={second} set={value=>{clearSelection();setSecond(value)}}/>
     <Reading name="p" value={probability}/>
     <output>−ln p = {format(nll)}</output>
     <p className="guide">{en?'A zero factor makes the sequence impossible and its negative log-likelihood infinite.':

@@ -49,6 +49,25 @@ class NotebookChecks(unittest.TestCase):
             with self.subTest(labels=labels, scores=scores), self.assertRaises(ValueError):
                 analyze(labels, scores)
 
+    def test_most_common_confusions_use_all_validation_rows(self):
+        report = run(cells("l6/errors.py"))
+        # The ten confidence extremes all miss the most frequent error (3 → 5).
+        y = np.repeat([3, 2, 0], [30, 10, 50])
+        p = np.zeros((len(y), 10))
+        p[:30, 5] = .75
+        p[30:35, 0] = .95
+        p[35:40, 0] = .6
+        p[40:, 0] = 1
+        p[:, 1] = 1 - p.sum(axis=1)
+        counts, _, wrong = report["error_analysis"](y, p)
+        sample = np.concatenate((wrong[:5], wrong[-5:]))
+        np.testing.assert_array_equal(y[sample], 2)
+        most_common = report["most_common_confusions"]
+        np.testing.assert_array_equal(most_common(counts), [[3, 5]])
+        self.assertEqual(counts[0, 0], 50)
+        np.testing.assert_array_equal(most_common(report["counts"]), [[0, 1], [1, 2]])
+        self.assertEqual(len(most_common(np.eye(3, dtype=int))), 0)
+
     def test_workshop_accepts_tensor_metric_accumulators(self):
         code = cells("l6/workshop.py")
         expected = run(code)
@@ -150,6 +169,9 @@ class NotebookChecks(unittest.TestCase):
             (3, "loss = criterion(model(x), y)", "loss = criterion(model(x), labels)", "batch arguments"),
             (4, "    model.train()", "", "train mode"),
             (4, "for x, y in batches:", "for x, y in valid:", "validation accuracy"),
+            (4, "        total += len(y)", "    total = len(valid.dataset)", "validation accuracy"),
+            (4, "        total += len(y)",
+             "        total += len(y)\n    loss_sum *= total / len(valid.dataset)", "validation loss"),
             (4, "correct += (scores.argmax(1) == y).sum().item()",
              "correct += (scores.argmax(1) == y).float().mean().item() * len(batches.dataset) / len(batches)",
              "validation accuracy"),
@@ -178,6 +200,17 @@ class NotebookChecks(unittest.TestCase):
                 self.assertEqual(code[-1].count(old), 1)
                 code[-1] = code[-1].replace(old, new)
                 with self.assertRaisesRegex(AssertionError, reason):
+                    run(code)
+
+    def test_workshop_checks_accuracy_bounds_also_on_training_data(self):
+        reference = cells("l6/workshop.py")[:6]
+        step = "        total += len(y)"
+        self.assertEqual(reference[3].count(step), 1)
+        for bad in ("-1", "total + 1"):
+            with self.subTest(correct=bad):
+                code = reference.copy()
+                code[3] = code[3].replace(step, step + f"\n    if batches is train:\n        correct = {bad}")
+                with self.assertRaisesRegex(AssertionError, "accuracy.*0.*1"):
                     run(code)
 
     def test_workshop_replay_keeps_both_adam_snapshots_intact(self):

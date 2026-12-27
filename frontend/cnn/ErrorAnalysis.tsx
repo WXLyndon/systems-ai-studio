@@ -25,8 +25,8 @@ const scoring:Pair=[
   '以猫为例，精确率 P = 8/9，召回率 R = 8/10，F1 = 2TP/(行和 + 列和) = 16/19。本例约定分母为零时记 0。Macro-F1 对所有类别的 F1 等权平均。',
 ]
 const practice:Pair=[
-  'On CIFAR-10, call error_analysis with all validation labels and ten probability columns. Inspect at least 10 errors across confidence levels. Check labels and preprocessing on confident mistakes and compare the top two classes on close calls. Pick one confusion pair, change one factor and recheck both directions on the same split. Freeze the plan before testing once.',
-  '在 CIFAR-10 上，把全部验证标签和十列概率传入 error_analysis。按置信度高低各选一些错例，共看至少 10 张。高置信度错例先查标签和预处理，低置信度错例对比前两类的视觉线索。选一对易混类别，只改一个因素，在相同验证集上复查两种误判方向。固定方案后只评估一次测试集。',
+  'On CIFAR-10, pass all validation labels and ten probability columns to error_analysis. Use most_common_confusions(counts) to find the largest off-diagonal counts. Inspect five errors from each end of the confidence ranking, or all errors if fewer than ten. This sample can miss the most frequent error. Check labels and preprocessing on confident mistakes and compare the top two classes on close calls. Change one factor, recheck both directions on the same split and freeze the plan before testing once.',
+  '在 CIFAR-10 上，把全部验证标签和十列概率传入 error_analysis。用 most_common_confusions(counts) 找出完整混淆矩阵中非对角计数最大的误判方向。再从置信度高低两端各抽 5 张分析原因，不足 10 张就全看。抽样可能漏掉最常见的误判。高置信度错例先查标签和预处理，低置信度错例对比前两类的视觉线索。只改一个因素，在相同验证集上复查两个方向。固定方案后只评估一次测试集。',
 ]
 const book=makeNotebook('CS231n-CIFAR10-Errors.ipynb','errors.py',analysis,
   ()=>[...intro,...scoring,...practice].join('\n\n'))
