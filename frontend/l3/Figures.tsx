@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { curves, patterns } from '../../content/cs231n/l3/curves'
-import { useMaterial } from '../StudyItem'
+import { ClearSelectionContext, useMaterial } from '../StudyItem'
 import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react'
 import { descent, optimizers, regularized, schedule, totalSteps, trajectory, type Method, type State } from './model'
 
@@ -171,6 +171,7 @@ export function Schedule({en}:{en:boolean}) {
 }
 
 export function Diagnosis({en}:{en:boolean}) {
+  const clearSelection=useContext(ClearSelectionContext)
   const [run,setRun]=useState(0)
   const [step,setStep]=useState(0)
   const [guess,setGuess]=useState<string>()
@@ -180,6 +181,7 @@ export function Diagnosis({en}:{en:boolean}) {
   const example=String.fromCharCode(65+run)
   const lang=en?0:1
   function select(i:number) {
+    clearSelection()
     setRun(i)
     setStep(0)
     setGuess(undefined)

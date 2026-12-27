@@ -5,6 +5,7 @@ import io
 from pathlib import Path
 import unittest
 
+import numpy as np
 import torch
 
 
@@ -22,6 +23,44 @@ def run(code, scope=None):
 
 
 class NotebookChecks(unittest.TestCase):
+    def test_error_report_uses_true_rows_and_ranks_only_mistakes(self):
+        report = run(cells("l6/errors.py"))
+        np.testing.assert_array_equal(report["wrong"], [8, 9, 10, 16, 17, 18])
+        np.testing.assert_allclose(report["metrics"], [[8/9, .8, 16/19], [5/8]*3, [.6, .75, 2/3]])
+        analyze = report["error_analysis"]
+        # Simulate a validation subset with both missing true and missing predicted classes.
+        y = [0, 0, 0, 1, 1, 2, 9]
+        p = np.eye(10)[[0, 1, 1, 1, 2, 3, 0]]
+        p[1] = .6 * p[1] + .4 * p[0]
+        matrix, metrics, mistakes = analyze(y, p)
+        self.assertEqual(matrix.shape, (10, 10))
+        self.assertEqual((matrix.sum(), matrix[0, 1], matrix[1, 0], matrix[9, 0]), (7, 2, 0, 1))
+        np.testing.assert_allclose(metrics[:2], [[.5, 1/3, .4], [1/3, .5, .4]])
+        np.testing.assert_array_equal(metrics[2:], 0)
+        self.assertAlmostEqual(metrics[:, 2].mean(), .08)
+        np.testing.assert_array_equal(mistakes, [2, 4, 5, 6, 1])
+        self.assertEqual(analyze([0], p[:1])[2].size, 0)
+
+    def test_error_report_rejects_misaligned_labels_and_invalid_probabilities(self):
+        analyze = run(cells("l6/errors.py"))["error_analysis"]
+        for labels, scores in [([0, 1], [[.1, .9]]), ([-1], [[.1, .9]]), ([2], [[.1, .9]]),
+                               ([.5], [[.1, .9]]), ([0], [[1.2, -.2]]), ([0], [[2, 3]]),
+                               ([0], [[np.nan, .9]]), ([], np.empty((0, 10)))]:
+            with self.subTest(labels=labels, scores=scores), self.assertRaises(ValueError):
+                analyze(labels, scores)
+
+    def test_workshop_accepts_tensor_metric_accumulators(self):
+        code = cells("l6/workshop.py")
+        expected = run(code)
+        for expression in ("criterion(scores, y)", "(scores.argmax(1) == y).sum()"):
+            self.assertEqual(code[3].count(expression + ".item()"), 1)
+            code[3] = code[3].replace(expression + ".item()", expression)
+        result = run(code)
+        for key in ("accuracy", "val_loss"):
+            self.assertIsInstance(result[key], float)
+            self.assertAlmostEqual(result[key], expected[key], places=6)
+        torch.testing.assert_close(result["history"], expected["history"], rtol=1e-5, atol=1e-7)
+
     def test_workshop_accepts_train_inside_update_and_learner_sample_counts(self):
         reference = cells("l6/workshop.py")[:4]
         expected = run(reference)
@@ -102,12 +141,20 @@ class NotebookChecks(unittest.TestCase):
     def test_workshop_rejects_incorrect_solutions(self):
         reference = cells("l6/workshop.py")
         for number, old, new, reason in [
+            (1, "DataLoader(stripes(64, 1)", "DataLoader(stripes(64, 2)", "overlap"),
+            (1, "DataLoader(stripes(64, 1)", "DataLoader(stripes(64, 3)", "training split"),
             (3, "        optimizer.zero_grad(set_to_none=True)", "", "gradient clearing"),
             (3, "loss = criterion(model(x), y)", "loss = criterion(model.eval()(x), y)", "train mode"),
             (3, "loss = criterion(model(x), y)", "loss = criterion(model(images), labels)", "batch arguments"),
             (3, "loss = criterion(model(x), y)", "loss = criterion(model(images), y)", "batch arguments"),
             (3, "loss = criterion(model(x), y)", "loss = criterion(model(x), labels)", "batch arguments"),
             (4, "    model.train()", "", "train mode"),
+            (4, "for x, y in batches:", "for x, y in valid:", "validation accuracy"),
+            (4, "correct += (scores.argmax(1) == y).sum().item()",
+             "correct += (scores.argmax(1) == y).float().mean().item() * len(batches.dataset) / len(batches)",
+             "validation accuracy"),
+            (4, "criterion(scores, y).item() * len(y)",
+             "criterion(scores, y).item() * len(batches.dataset) / len(batches)", "validation loss"),
             (4, "        update(xb, yb)", "        update(xb, yb)\n        break", "BN pass"),
             (4, "update(xb, yb)", "update(images, labels)", "training sample"),
             (4, "    for xb, yb in train:",
@@ -211,6 +258,29 @@ class NotebookChecks(unittest.TestCase):
                 else:
                     with self.assertRaisesRegex(AssertionError, "learning rate"):
                         run(trial)
+
+    def test_tiny_rejects_mixed_length_errors_and_mutable_resume_state(self):
+        code = cells("l11/tiny.py")
+        scope = run(code[:4])
+        for old, new, reason in [
+            ("count = (b != IGNORE).sum().item()",
+             "count = (b[0] != IGNORE).sum().item() * len(b)", "valid token"),
+            ("count = (b != IGNORE).sum().item()",
+             "count = (b != IGNORE).sum(1).max().item() * (b != IGNORE).any(1).sum().item()", "valid token"),
+            ("if count:", "if (b != IGNORE).any(dim=1).all():", "valid token"),
+            ('copy.deepcopy(saved["adam"])', 'saved["adam"]', "Adam snapshot"),
+        ]:
+            with self.subTest(replacement=new):
+                self.assertEqual(code[4].count(old), 1)
+                with self.assertRaisesRegex(AssertionError, reason):
+                    run([code[4].replace(old, new)], scope)
+
+        end = 'next_step = saved["step"] + 1'
+        self.assertEqual(code[4].count(end), 1)
+        for key in ("step", "exp_avg", "exp_avg_sq"):
+            mutation = f'next(iter(saved["adam"]["state"].values()))["{key}"].zero_()'
+            with self.subTest(field=key), self.assertRaisesRegex(AssertionError, "Adam snapshot"):
+                run([code[4].replace(end, end + "\n" + mutation)], scope)
 
     def test_tiny_cell_five_is_repeatable(self):
         code = cells("l11/tiny.py")

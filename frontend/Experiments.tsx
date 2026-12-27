@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import { notes, samplingChecks } from '../content/cs231n/electives'
 import type { Pair } from '../content/cs231n/lessons'
 import type { Language } from './journal'
-import { useMaterial } from './StudyItem'
+import { ClearSelectionContext, useMaterial } from './StudyItem'
 import { compact, Formula, Parallel } from './lessonUI'
 import { contrast, sequenceScore } from './electiveModel'
 
@@ -74,16 +74,22 @@ function ContrastLab({language}:{language:Language}) {
 
 function GenerationLab({language}:{language:Language}) {
   const en=language==='en'
+  const clearSelection=useContext(ClearSelectionContext)
   const [second,setSecond]=useState(.5)
   const [index,setIndex]=useState(0)
   const [open,reveal]=useState(false)
   const {probability,nll}=sequenceScore(second)
   const {question,answer}=samplingChecks[index]
+  function select(i:number) {
+    clearSelection()
+    setIndex(i)
+    reveal(false)
+  }
   const score=`p = 0.8 × ${second} × 0.25 = ${format(probability)}, −ln p = ${format(nll)}`
   useMaterial([score,...question,...(open?answer:[])].join('\n'))
   return <section className="simulation">
     <div className="row"><strong>p = 0.8 × p₂ × 0.25</strong>
-      <Reset en={en} reset={()=>{setSecond(.5);setIndex(0);reveal(false)}}/></div>
+      <Reset en={en} reset={()=>{setSecond(.5);select(0)}}/></div>
     <Range name={en?'Second conditional probability':'第二步条件概率'} min={0} max={1} step={.01} value={second} set={setSecond}/>
     <Reading name="p" value={probability}/>
     <output>−ln p = {format(nll)}</output>
@@ -91,9 +97,9 @@ function GenerationLab({language}:{language:Language}) {
       '任一步概率为零，整条序列的概率就为零，负对数似然趋于正无穷。'}</p>
     <h3>{en?'Which components do you need for sampling?':'生成时还需要哪些模块？'}</h3>
     <div className="sampling-checks">{samplingChecks.map((_,i)=>
-      <button className="secondary" key={i} aria-pressed={index===i} onClick={()=>{setIndex(i);reveal(false)}}>{en?'Case ':'情境 '}{i+1}</button>)}</div>
+      <button className="secondary" key={i} aria-pressed={index===i} onClick={()=>select(i)}>{en?'Case ':'情境 '}{i+1}</button>)}</div>
     <Parallel language={language} text={question}/>
-    <button className="secondary reveal" aria-expanded={open} onClick={()=>reveal(!open)}>
+    <button className="secondary reveal" aria-expanded={open} onClick={()=>open?select(index):reveal(true)}>
       {open?(en?'Hide':'收起'):(en?'Check explanation':'核对思路')}</button>
     {open && <Parallel language={language} text={answer}/>}
   </section>

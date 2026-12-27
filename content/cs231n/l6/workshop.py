@@ -20,10 +20,21 @@ def stripes(n, seed):
             images[i, 0, offset:offset+2, :] += 1
     return TensorDataset(images, labels)
 
+def sample_pairs(x, y):
+    # Exact comparisons are practical for these tiny, unaugmented images.
+    return zip(map(tuple, x.flatten(1).tolist()), y.tolist())
+
+def check_splits(training, validation):
+    pairs = sorted(sample_pairs(*training.tensors))
+    images = {image for image, _ in pairs}
+    assert images.isdisjoint(image for image, _ in sample_pairs(*validation.tensors)), "Train and validation images overlap"
+    assert pairs == sorted(sample_pairs(*stripes(64, 1).tensors)), "Use the specified training split and labels"
+
 # Task: Set train to a shuffled DataLoader for stripes(64, 1), batch size 8. / 用 stripes(64, 1) 建立 train，打乱，每批八张。
 train = DataLoader(stripes(64, 1), batch_size=8, shuffle=True)
 # END
 valid = DataLoader(stripes(18, 2), batch_size=8)
+check_splits(train.dataset, valid.dataset)
 images, labels = next(iter(train))
 print(images.shape, labels.shape, labels.dtype)
 assert len(train.dataset) == 64 and isinstance(train.sampler, torch.utils.data.RandomSampler)
@@ -101,7 +112,8 @@ def evaluate(net, batches):
         correct += (scores.argmax(1) == y).sum().item()
         total += len(y)
     # END
-    return loss_sum / total, correct / total
+    # The accumulators may be Python numbers or scalar tensors.
+    return float(loss_sum) / float(total), float(correct) / float(total)
 
 def train_batches(model, train, update):
     # Task: Train one epoch with update. / 用 update 遍历训练集，确保前向时处于训练模式。
@@ -111,10 +123,6 @@ def train_batches(model, train, update):
     # END
 
 def check_epoch():
-    # Exact comparisons are practical for our 64 tiny, unaugmented images.
-    def sample_pairs(x, y):
-        return zip(x.flatten(1).tolist(), y.tolist())
-
     seen = []
     def record_update(x, y):
         seen.extend(sample_pairs(x, y))
@@ -141,8 +149,20 @@ assert accuracy >= 0.9
 with torch.no_grad():
     xv, yv = valid.dataset.tensors
     scores = model(xv)
-    torch.testing.assert_close(val_loss, criterion(scores, yv).item(), rtol=1e-5, atol=1e-7)
-    assert accuracy == (scores.argmax(1) == yv).sum().item() / len(yv)
+    torch.testing.assert_close(val_loss, criterion(scores, yv).item(), rtol=1e-5, atol=1e-7,
+                               msg="Weight validation loss by sample count")
+    torch.testing.assert_close(accuracy, (scores.argmax(1) == yv).sum().item() / len(yv))
+
+    # Perfect accuracy hides equal averaging of unequal batches. Only the last two
+    # labels disagree with the predictions in this separate 8 + 8 + 2 control.
+    control_labels = scores.argmax(1)
+    control_labels[-2:] = 1 - control_labels[-2:]
+    control = DataLoader(TensorDataset(xv, control_labels), batch_size=8, generator=torch.Generator())
+    control_loss, control_accuracy = evaluate(model, control)
+    torch.testing.assert_close(control_accuracy, 16 / 18,
+                               msg="Compute validation accuracy over the supplied samples (16/18, not 2/3)")
+    torch.testing.assert_close(control_loss, criterion(scores, control_labels).item(), rtol=1e-5, atol=1e-7,
+                               msg="Compute validation loss over the supplied samples")
 
 # %% Restore and compare
 # Only load the checkpoint this notebook created.

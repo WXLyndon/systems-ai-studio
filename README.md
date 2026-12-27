@@ -86,15 +86,19 @@ npm start
 
 第 5 周做完 A2 Q1、Q2 后，用合成条纹图像练习训练流程。可先看 [Stanford PyTorch Review](https://colab.research.google.com/github/cs231n/cs231n.github.io/blob/master/pytorch.ipynb)。下载 `CS231n-PyTorch-Exercise.ipynb`，逐格替换 10 处 TODO 和对应的 `raise NotImplementedError`，在同一个 CPU 会话中依次运行七格。用新会话运行参考版 `CS231n-PyTorch-Workshop.ipynb` 或执行 `python3 content/cs231n/l6/workshop.py` 对照结果。
 
-1. 用 DataLoader 构建训练批次与独立验证集，检查最后一批为 (2, 1, 8, 8)。
+1. 用 `stripes(64, 1)` 和 `stripes(18, 2)` 分别生成训练集与验证集。核对图像与标签，确认两组图像没有重复，验证集最后一批的形状为 (2, 1, 8, 8)。
 2. 核对 106 个参数、(8, 2) 的原始分数和整数标签。
 3. 预填旧梯度，用训练模式下的干净副本核对第一步梯度。固定批次更新 40 次后，转置图像并交换标签，再核对梯度，确认 `update` 用到了传入的图像和标签。随后重新初始化模型和优化器。
-4. 训练六轮，每轮让全部 64 对图像和标签各参与一次更新。可在批次循环前或 `update` 内调用 `model.train()`。启用梯度记录的前向计算会检查训练模式。若更新后用 `model.eval()` 和 `torch.no_grad()` 另测准确率，下次训练前要切回训练模式。每轮 BN 和 Adam 的计数都应增加 8。按样本数聚合验证损失，确认验证没有更新 BN 缓冲区。
+4. 训练六轮，每轮让全部 64 对图像和标签各参与一次更新。可在批次循环前或 `update` 内调用 `model.train()`。若更新后用 `model.eval()` 和 `torch.no_grad()` 另测准确率，下次训练前要切回训练模式。每轮 BN 和 Adam 的计数都应增加 8，验证期间 BN 缓冲区保持不变。按样本数聚合损失和准确率，累加器可用 Python 数值或标量张量。独立对照让三批分别答对 8/8、8/8、0/2，总准确率应为 16/18。直接平均三批会得到 2/3。
 5. 在内存中恢复模型和 Adam，在固定批次上核对推理输出和下一次更新。第 5、6 格都用深拷贝恢复 Adam，重放后逐项核对快照中的张量和元数据，包括可选的数据集名称等字符串。
 6. 先用模拟轮次检查最佳权重和 BN 缓冲区是否随验证准确率的严格提升而更新。再训练并记录每轮训练和验证的交叉熵与准确率，连续两轮未提升就早停。用最佳权重复验，用最新检查点恢复 Adam 和 StepLR，重放一次固定批次更新。
 7. 排查转置后的 `view`、类别索引类型、设备不一致和误用 `detach`。换头后检查 AdamW 参数组有无遗漏或重复，用相同的梯度、学习率、`eps` 和 `betas` 对比统一与分组衰减。检查 FP16 溢出、下溢及缩放的影响。
 
-这组条纹很容易分对。观察准确率不变时交叉熵是否还在下降。第 6 周再用 CIFAR-10 做多分类混淆矩阵和错例分析。
+这组条纹很容易分对。观察准确率不变时交叉熵是否还在下降。第 6 周打开 L6「编程作业」下的「Q4 · CIFAR-10 多分类错误分析」，下载 `CS231n-CIFAR10-Errors.ipynb`，或用 NumPy 运行 [errors.py](content/cs231n/l6/errors.py)。
+
+- **先手算**　页面用三类共 22 张模拟图说明分母。行是真实类别，列是预测类别。猫误判为狗有 2 张，按行占 10 张猫的 20%，按列占 8 张预测为狗的图片的 25%。核对准确率 72.7% 和 Macro-F1 71.1%。
+- **再用十类验证结果**　在 `model.eval()` 和 `torch.no_grad()` 下，按同一顺序收集全部验证图像的编号、标签和十列 Softmax 概率。在新单元格调用 `counts, metrics, wrong = error_analysis(val_labels, val_probs)`。每类三列依次是精确率、召回率和 F1。分母为零时记 0，Macro-F1 对十类 F1 取算术平均。
+- **复查错例**　`wrong` 是按预测置信度从高到低排列的验证行号。首尾各取 5 张，对照原图和标签，记下最常见的误判方向与改进假设。固定划分和训练预算，只改一项再比较。方案确定后评估一次测试集。
 
 ### L11 · Tiny Transformer 综合实践
 
@@ -109,11 +113,11 @@ npm start
 | 1 · 切分输入与标签 | 输入 `aeafagah` 时，目标应是 `eafagaha`。先画出错开一位的两个窗口。 |
 | 2 · 多头因果注意力 | 拆头再合头能还原输入。遮住未来位置后，这些位置的权重和为 0。 |
 | 3 · Pre-Norm | 改动后半段字符，检查前半段的 logits 完全不变，后半段有变化。 |
-| 4 · 单批过拟合 | 核对 AdamW 首步和第 30 步学习率 0.0075。训练 80 步后反转标记顺序，比较损失。 |
+| 4 · 单批过拟合 | 首步学习率为 0.002。标量对照中，初值 2、梯度 0.5、权重衰减 0.01，AdamW 首次更新后权重约为 1.99796。第 30 步学习率为 0.0075。训练 80 步后反转标记顺序，比较损失。 |
 | 5 · 累积与续训 | 比较完整批次与 2+2+2+2、3+3+2 的梯度。把末两个样本各缩到 1 个有效预测，对照微批等权、按样本数和按有效词元数加权。重复运行本格，每次都从第 5 步的快照恢复，核对第 6 步权重、Adam 步数与矩估计。 |
 | 6 · 生成与估算 | 从 `a` 生成 `aeafagaha`。固定批量和序列长度均为 8，核对 17,472 个参数、279,552 字节训练状态和 2,260,992 次前向矩阵浮点运算。选做固定分数的采样对照。 |
 
-第 5 格采用右侧填充。注意力遮住未来与填充键，损失单独忽略目标 −100。输入占位仍用词表内编号。三个微批含 24、24、2 个有效目标时，按 48%、48%、4% 累积梯度。最后两条序列都为空时跳过末组，整批没有目标时报告错误。
+第 5 格采用右侧填充。注意力遮住未来与填充键，损失单独忽略目标 −100。输入占位仍用词表内编号。三个微批含 24、24、2 个有效目标时，按 48%、48%、4% 累积梯度。末组长度换成 (1, 0)、(0, 1)、(1, 5) 时，分别计入 1、1、6 个目标。只有整组为空才跳过，整批没有目标时报告错误。恢复时深拷贝 AdamW 状态，第 6 步更新后回查第 5 步快照的计数和两份矩估计均未改变。
 
 第 6 格的选做实验固定分数和种子 231。温度 1、k = 3、p = 0.8 时，贪心、温度采样、Top-k 和 Top-p 的八次独立抽样依次得到 `aaaaaaaa`、`aabfaced`、`aabcabcc`、`aabeabcc`。网页展示过滤后的分布。Notebook 另用训练好的模型逐步生成，观察前缀如何影响后续预测。
 
@@ -240,7 +244,7 @@ npm start
 1. 对照 [2025 视频](https://www.youtube.com/watch?v=aVJy4O5TOk8)、[2026 课件](https://cs231n.stanford.edu/slides/2026/lecture_6.pdf)、[视频配套课件](https://cs231n.stanford.edu/slides/2025/lecture_6.pdf)与 [ResNet 论文](https://arxiv.org/abs/1512.03385)。前八节覆盖架构演进、瓶颈、BatchNorm、训练与推理、LayerNorm、残差、投影、迁移学习。第 09–10 节练习归一化反传与 Dropout。
 2. 在「交互实验」中比较 64 → 16 → 64 与普通卷积的权重数。用默认输入更新一次 BN，应得运行均值 0.4、运行方差约 1.5667。改变第二个样本，比较 BN 训练模式、LN 和 BN 推理模式对第一个样本的影响。再检查斜率为 −1 时两条梯度路径如何抵消。
 3. 在「归一化反传」给第一个输出传入梯度 1。训练态 BN 在输入值 [1, 3, 5, 7] 处的梯度依次约为 [0.134, −0.179, −0.045, 0.089]。切到 LN，观察哪些位置发生变化。在「随机失活」对照 Y 和 dX，先调丢弃率，再重新采样或切到 eval。
-4. 顺序运行五格 Notebook 或 `python3 content/cs231n/l6/architecture.py`。前三格核对归一化轴、两种捷径和冻结的参数与缓冲区。第 4 格用 NumPy、中心差分与 PyTorch 核对 BN/LN 的 dx、dγ、dβ，第 5 格检查固定掩码反传和重复抽样均值。先做 [A2 Q1、Q2](https://cs231n.github.io/assignments2026/assignment2/)，完成 PyTorch 专项再做 Q4。
+4. 顺序运行五格 Notebook 或 `python3 content/cs231n/l6/architecture.py`。前三格核对归一化轴、两种捷径和冻结的参数与缓冲区。第 4 格用 NumPy、中心差分与 PyTorch 核对 BN/LN 的 dx、dγ、dβ，第 5 格检查固定掩码反传和重复抽样均值。先做 [A2 Q1、Q2](https://cs231n.github.io/assignments2026/assignment2/)，完成 PyTorch 专项再做 Q4，使用独立的错例分析 Notebook 评估 CIFAR-10 验证结果。
 
 ### L7 · 循环神经网络
 
@@ -279,11 +283,11 @@ npm start
 
 - `npm test` 检查 L1–L8、L11–L13 的公式、三个专项、交互计算、双语内容、资料入口与助教协议，并用临时数据库和随机回环端口测试读写、版本冲突和无效输入。
 - `npm run build` 执行 `tsc --noEmit` 和 Vite 生产构建。两条命令都无需安装课程用的 NumPy 或 PyTorch。
-- 在已有 NumPy 和 PyTorch 的课程环境中另跑 `python3 -B tests/notebook_checks.py -v`，检查训练循环常见错误、早停、AdamW 小学习率、检查点重复恢复、困惑度聚合和 BN 对照。
-- 用全新页面运行 [`checkTutorStudyMaterials(page,url)`](tests/tutor.browser.mjs)，验证旧单题升级、PyTorch 与 Tiny 练习切换、CS336 选文清理及模拟发送内容。
+- 在已有 NumPy 和 PyTorch 的课程环境中另跑 `python3 -B tests/notebook_checks.py -v`，检查数据划分、验证指标、十类错例分析、训练循环、早停、AdamW 小学习率、混合长度微批、检查点恢复、困惑度聚合和 BN 对照。
+- 用全新页面运行 [`checkTutorStudyMaterials(page,url)`](tests/tutor.browser.mjs)，验证旧单题升级、PyTorch 与 Tiny 练习切换、CS336 选文清理、L3 和 L13 切换与重置后的模拟发送内容，以及 Q4 统计视图与代码的同步。
 - 在已有 Playwright 环境中，将空白页面传给 [`checkChapterNavigation(page)`](tests/navigation.browser.mjs)。它使用 L6、L8 和 L11 的实际题库，检查三种阅读区宽度下的概念、自测和复习导航。
 - 将全新页面和本地构建地址传给 [`checkLearningLabs(page,url)`](tests/learning.browser.mjs)。它用混合学习记录验证 L3 的曲线判断、L5 的卷积输入梯度与 Notebook、L12 和 L13 的实验、窄屏布局及旧成绩回读。
-- 将全新页面和本地构建地址传给 [`checkVisionWorkshop(page,url)`](tests/vision.browser.mjs)。用例拦截学习记录请求，从旧版 L6 八题、专项五步均已完成的状态继续，检查两个实验、窄屏布局、Notebook 下载、补答和刷新续读。
+- 将全新页面和本地构建地址传给 [`checkVisionWorkshop(page,url)`](tests/vision.browser.mjs)。用例拦截学习记录请求，从旧版 L6 八题、专项五步均已完成的状态继续，检查两个实验、Q4 混淆矩阵与逐类指标、窄屏布局、Notebook 下载、补答和刷新续读。
 - 同样用全新页面运行 [`checkSequenceLabs(page,url)`](tests/sequence.browser.mjs)。检查 L7、L8 的旧成绩补答、代码格归属和窄屏实验，以及 Tiny Transformer 的掩码、变长权重和采样策略。两份练习 Notebook 用各自的参考代码填入 TODO 后，从头运行全部单元格。
 - 用全新页面运行 [`checkBridge(page,url)`](tests/bridge.browser.mjs)。从 L11 旧版十题满分和 Tiny 六步完成状态出发，核对新实验、下载、窄屏、补答与刷新后的独立进度。
 - 用全新页面分别运行 [`checkDailyReview(page,url)` 和 `checkEmptyReview(page,url)`](tests/review.browser.mjs)。验证混合版本成绩、卡片标记、保存失败重试、冲突保护、刷新回读和窄屏空记录。
@@ -335,7 +339,7 @@ L7、L8、L11 的阶段验收详情见 [Milestone 5 验收记录](MILESTONE5_PRO
 | --- | --- | --- |
 | 双语小节 / 自测题 / 复习卡 | 8 / 8 / 8 | 10 / 10 / 10 |
 | 交互实验 | 滑动卷积、池化梯度、感受野、输入梯度 | 瓶颈成本、BN/LN、残差路径、归一化反传、随机失活 |
-| A2 自学安排 | Q3 | Q1、Q2、PyTorch 专项、Q4 |
+| A2 自学安排 | Q3 | Q1、Q2、PyTorch 专项、Q4 与 CIFAR-10 错例分析 |
 
 | 检查项 | L7 | L8 | L11 |
 | --- | --- | --- | --- |

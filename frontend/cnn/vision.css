@@ -42,6 +42,13 @@
 .dropout-values th { width:3ch; font-weight:500 }
 .dropout-values td { background:#10141b; color:var(--muted); border-radius:4px }
 .dropout-values .kept { background:#16302a; color:var(--mint) }
+.error-analysis .l4-switch { margin-top:14px }
+.error-tables { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr)); gap:16px; margin-top:16px }
+.error-tables table { width:100%; table-layout:fixed; text-align:center; font:12px/2.5 var(--mono) }
+.error-tables caption,.error-tables th { color:var(--muted); font-weight:500 }
+.error-tables td { background:#10141b; border-radius:4px }
+.error-tables .hit { background:#16302a; color:var(--mint) }
+.error-tables .miss { background:#392820; color:#ffb18b }
 @container (max-width:570px) {
   .cnn-matrices { flex-wrap:wrap }
   .convolution .cnn-grid:first-child { flex:1 1 100%; max-width:100% }

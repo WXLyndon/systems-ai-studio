@@ -10,9 +10,24 @@ import {sections as l6} from '../content/cs231n/l6/sections.ts'
 import {questions as q5,cards as c5} from '../content/cs231n/l5/practice.ts'
 import {questions as q6,cards as c6} from '../content/cs231n/l6/practice.ts'
 import {steps,checks} from '../content/cs231n/l6/workshop.ts'
-import {inputGradient,square,pixels,convolve,kernels,pool,field,costs,normalization,initial,residual,normBackward,dropout} from '../frontend/cnn/model.ts'
+import {inputGradient,square,pixels,convolve,kernels,pool,field,costs,normalization,initial,residual,normBackward,dropout,classReport} from '../frontend/cnn/model.ts'
 import {starter} from '../frontend/starter.ts'
 import {readStudy,writeStudy,updateProgress} from '../frontend/progress.ts'
+
+test('Q4 normalizes true rows and predicted columns separately and averages F1 over the fixed class list',()=>{
+  const counts=[[8,2,0],[1,5,2],[0,1,3]]
+  const {byRow,byColumn,metrics,macroF1,accuracy}=classReport(counts)
+  assert.equal(byRow[0][1],.2)
+  assert.equal(byColumn[0][1],.25)
+  assert.deepEqual(metrics,[[8/9,.8,16/19],[5/8,5/8,5/8],[.6,.75,2/3]])
+  assert.equal(macroF1,(16/19+5/8+2/3)/3)
+  assert.equal(accuracy,16/22)
+  const sparse=classReport([[1,1,0],[0,0,0],[0,0,0]])
+  assert.deepEqual(sparse.byRow[1],[0,0,0])
+  assert.deepEqual(sparse.byColumn.map(row=>row[2]),[0,0,0])
+  assert.deepEqual(sparse.metrics,[[1,.5,2/3],[0,0,0],[0,0,0]])
+  assert.equal(sparse.macroF1,2/9)
+})
 
 test('each lecture has separate slides for both terms, including both parts of L1',()=>{
   for(const {id} of lessons) {

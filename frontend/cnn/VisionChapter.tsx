@@ -18,6 +18,7 @@ import { Parallel, Resource } from '../lessonUI'
 import { CodeCell, CodeDownloads, NotebookButton, Guide, makeNotebook, Title } from '../Chapter'
 import { Review, Test } from '../ChapterPractice'
 import { Lab, labs } from './Labs'
+import { ErrorAnalysis } from './ErrorAnalysis'
 
 const codeSections = {5:[6,4,7],6:[2,6,7,8,9]}
 const books = {
@@ -87,6 +88,7 @@ function Assignment({id,language}:{id:5|6;language:LessonView['language']}) {
       <h3>{t.name}</h3><Parallel language={language} text={t.task}/>
       <details><summary>{en?'Debugging hint':'调试提示'}</summary><Parallel language={language} text={t.hint}/></details>
     </section>)}
+    {id===6 && <ErrorAnalysis language={language}/>}
   </>
 }
 

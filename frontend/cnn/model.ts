@@ -11,6 +11,25 @@ export function square<T>(side:number, value:(row:number,col:number)=>T) {
   return Array.from({length:side},(_,r)=>Array.from({length:side},(_,c)=>value(r,c)))
 }
 
+// Rows are true classes. Keep all classes in the macro average, even absent ones.
+export function classReport(counts:number[][]) {
+  const ratio=(n:number,d:number)=>d?n/d:0
+  const sum=(a:number,b:number)=>a+b
+  const actual=counts.map(row=>row.reduce(sum,0))
+  const predicted=counts.map((_,i)=>counts.reduce((s,row)=>s+row[i],0))
+  const metrics=counts.map((row,i)=>{
+    const tp=row[i]
+    return [ratio(tp,predicted[i]),ratio(tp,actual[i]),ratio(2*tp,predicted[i]+actual[i])]
+  })
+  return {
+    byRow:counts.map((row,i)=>row.map(n=>ratio(n,actual[i]))),
+    byColumn:counts.map(row=>row.map((n,j)=>ratio(n,predicted[j]))),
+    metrics,
+    macroF1:ratio(metrics.map(m=>m[2]).reduce(sum,0),counts.length),
+    accuracy:ratio(counts.map((row,i)=>row[i]).reduce(sum,0),actual.reduce(sum,0)),
+  }
+}
+
 export function convolve(kernel:number[][], stride:number, pad:number) {
   const input = square(pixels.length+2*pad,(i,j)=>pixels[i-pad]?.[j-pad]??0)
   const side = Math.floor((input.length-kernel.length)/stride)+1

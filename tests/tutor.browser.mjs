@@ -693,6 +693,53 @@ export async function checkTutorStudyMaterials(page,url) {
   await selectText(heading)
   await button('收起 · CS336 衔接实验').click()
   assert.doesNotMatch(await content.textContent(),/\[Selection\]/)
+
+  for(const [lesson,show,feedback,next,current] of [
+    [3,'过拟合','验证损失触底后','组 B','Run B'],
+    [13,'核对思路','去掉判别器','情境 2','没有要重建的原图'],
+  ]) {
+    state={lesson,tab:'visualizer',language:'stack',entries:{}}
+    await page.goto(url)
+    await button('AI 助教').click()
+    await preview.click()
+    if(lesson===3) await button('训练诊断').click()
+    const draft='请解释本组结果'
+    await editor.fill(draft)
+    for(const action of lesson===13?['收起','重置',next]:['重置',next]) {
+      await button(show).click()
+      await selectText(page.locator('article').getByText(feedback).last())
+      await button(action).click()
+      const text=await content.textContent()
+      assert.ok(!text.includes(feedback))
+      assert.doesNotMatch(text,/\[Selection\]/)
+      assert.equal(await editor.inputValue(),draft)
+    }
+    await content.filter({hasText:current}).waitFor()
+    const count=asks.length
+    await button('发送').click()
+    await page.getByText('mock reply',{exact:true}).waitFor()
+    assert.equal(asks.length,count+1)
+    assert.ok(asks.at(-1).context.includes(current))
+    assert.ok(!asks.at(-1).context.includes(feedback))
+    assert.doesNotMatch(asks.at(-1).context,/\[Selection\]/)
+  }
+
+  state={lesson:6,tab:'assignment',language:'stack',entries:{}}
+  await page.goto(url)
+  await button('AI 助教').click()
+  await preview.click()
+  const report=page.locator('.error-analysis')
+  await button('按行').click()
+  await selectText(report.getByText('10 张猫中有 2 张',{exact:false}))
+  await button('按列').click()
+  await content.filter({hasText:'Column percentages'}).waitFor()
+  assert.match(await content.textContent(),/25\.0%/)
+  assert.doesNotMatch(await content.textContent(),/\[Selection\]|Row percentages|np\.add\.at/)
+  await button('展开 NumPy').click()
+  await content.filter({hasText:'np.add.at'}).waitFor()
+  await selectText(report.locator('pre code span').filter({hasText:'np.add.at'}))
+  await button('收起 NumPy').click()
+  assert.doesNotMatch(await content.textContent(),/\[Selection\]|np\.add\.at/)
 }
 
 export async function checkTutorPrompts(page,url) {

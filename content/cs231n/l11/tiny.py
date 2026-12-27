@@ -232,13 +232,13 @@ for micro in (2, 3):  # Also test a short final microbatch.
     print("micro", micro, "max gradient error", max(errors))
 
 # Right padding. Compare with a full batch and with physically truncated examples.
-for tail in (1, 0):
-    lengths = torch.tensor([8, 8, 8, 8, 8, 8, tail, tail])
+for tail in ((1, 1), (0, 0), (1, 0), (0, 1), (1, 5)):
+    lengths = torch.tensor([8, 8, 8, 8, 8, 8, *tail])
     valid = torch.arange(T) < lengths[:, None]
     targets = y.masked_fill(~valid, IGNORE)
     inputs = x.masked_fill(~valid, 0)  # Any in-vocabulary filler works here.
     counts = [int(chunk.sum()) for chunk in valid.split(3)]
-    assert counts == [24, 24, 2 * tail]
+    assert counts == [24, 24, sum(tail)]
     with torch.no_grad():
         cropped = sum(F.cross_entropy(branch(x[i:i+1, :n])[0], y[i, :n], reduction="sum")
                       for i, n in enumerate(lengths.tolist()) if n)
@@ -250,9 +250,10 @@ for tail in (1, 0):
     full = [p.grad.clone() for p in branch.parameters()]
     backward_chunks(branch, inputs, targets, 3)
     for p, ref in zip(branch.parameters(), full):
-        torch.testing.assert_close(p.grad, ref, rtol=1e-4, atol=2e-6)
-    print("valid counts", counts, "weights", [n / sum(counts) for n in counts])
-    if tail:
+        torch.testing.assert_close(p.grad, ref, rtol=1e-4, atol=2e-6,
+                                   msg=f"Count every valid token in the group with lengths {tail}")
+    print("tail", tail, "valid counts", counts, "weights", [n / sum(counts) for n in counts])
+    if tail == (1, 1):
         # Negative controls: neither equal groups nor sample shares match the token objective.
         for shares in ([1/3]*3, [3/8, 3/8, 2/8]):
             branch.zero_grad(set_to_none=True)
@@ -282,7 +283,7 @@ saved = torch.load(buffer, map_location="cpu", weights_only=True)
 resumed = TinyLM()
 resumed_opt = optimizer(resumed)
 resumed.load_state_dict(saved["weights"])
-# Task: Restore optimizer moments, RNG and the next schedule index. / 恢复优化器、随机状态和下一步编号。
+# Task: Restore a deep copy of AdamW state, RNG and the next schedule index. / 用深拷贝恢复 AdamW 状态，恢复随机状态和下一步编号。
 resumed_opt.load_state_dict(copy.deepcopy(saved["adam"]))
 torch.set_rng_state(saved["rng"])
 next_step = saved["step"] + 1
@@ -299,6 +300,8 @@ for a, b in zip(resumed.parameters(), branch.parameters()):
     for key in ("step", "exp_avg", "exp_avg_sq"):
         torch.testing.assert_close(resumed_opt.state[a][key], branch_opt.state[b][key])
 assert all(state["step"].item() == WARM for state in early[1]["state"].values())
+torch.testing.assert_close(saved["adam"]["state"], early[1]["state"], rtol=0, atol=0,
+                           msg="Resume changed the Adam snapshot. Load a deep copy of the optimizer state.")
 print("resume verified at step", next_step)
 
 # %% Generate and count · 生成与资源核算
