@@ -21,8 +21,9 @@ export async function checkCodeReading(page,url) {
     await page.setViewportSize({width:id===7?320:1440,height:760})
     await page.goto(url)
     const links=page.locator('.l4-block .cell-reading')
-    const jump=async button=>Promise.all([
-      page.waitForResponse(r=>r.url().endsWith('/api/journal') && r.request().method()==='PUT'),button.click(),
+    const jump=async (button,keyboard)=>Promise.all([
+      page.waitForResponse(r=>r.url().endsWith('/api/journal') && r.request().method()==='PUT'),
+      keyboard?button.press('Enter'):button.click(),
     ])
     for(const [cell,target] of targets) {
       const link=page.locator('.l4-block').nth(cell-1).locator('.cell-reading')
@@ -30,13 +31,21 @@ export async function checkCodeReading(page,url) {
       assert.equal(await links.count(),targets.length)
       assert.ok((await link.innerText()).includes(String(target).padStart(2,'0')))
       assert.ok(await link.evaluate(el=>el.scrollWidth<=el.clientWidth+1))
-      await jump(link)
-      assert.equal(state.entries[id][key+'Section'],target-1)
-      const back=page.locator('.takeaway .cell-reading')
-      await jump(back)
-      assert.deepEqual(state.entries[id],entry)
-      assert.equal(await link.evaluate(el=>document.activeElement===el && el.getBoundingClientRect().top<innerHeight),true)
-      assert.equal(await page.locator('.code-cell').count(),5)
+      for(const keyboard of [false,true]) {
+        await jump(link,keyboard)
+        assert.equal(state.entries[id][key+'Section'],target-1)
+        const heading=page.locator('.l4-section > h2')
+        assert.ok(await heading.evaluate(el=>{
+          const rect=el.getBoundingClientRect(), pane=el.closest('.scroll').getBoundingClientRect()
+          return document.activeElement===el && rect.top>=pane.top-1 && rect.bottom<=pane.bottom+1
+        }),'L'+id+' section '+target+' should focus the visible heading')
+        await page.keyboard.press('Tab')
+        assert.ok(await page.locator('.l4-section').evaluate(el=>el.contains(document.activeElement)))
+        await jump(page.locator('.takeaway .cell-reading'),keyboard)
+        assert.deepEqual(state.entries[id],entry)
+        assert.equal(await link.evaluate(el=>document.activeElement===el && el.getBoundingClientRect().top<innerHeight),true)
+        assert.equal(await page.locator('.code-cell').count(),5)
+      }
     }
   }
 }

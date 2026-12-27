@@ -287,7 +287,7 @@ npm start
 - 在已有 NumPy 和 PyTorch 的课程环境中另跑 `python3 -B tests/notebook_checks.py -v`，检查数据划分、验证指标、十类错例分析、训练循环、早停、AdamW 小学习率、混合长度微批、检查点恢复、困惑度聚合和 BN 对照。
 - 用全新页面运行 [`checkTutorStudyMaterials(page,url)`](tests/tutor.browser.mjs)，验证旧单题升级、PyTorch 与 Tiny 练习切换、基础补遗和 CS336 主题提问、CS336 选文清理。核对 L3 改选诊断或步数、L13 调整概率、Q4 切换统计视图或收起代码后，助教预览与模拟请求都已移除旧选文。
 - 在已有 Playwright 环境中，将空白页面传给 [`checkChapterNavigation(page)`](tests/navigation.browser.mjs)。它使用 L6、L8 和 L11 的实际题库，检查三种阅读区宽度下的概念、自测和复习导航。
-- 分别用全新页面运行 [`checkCodeReading(page,url)`](tests/navigation.browser.mjs) 和 [`checkElectiveNotes(page,url)`](tests/learning.browser.mjs)，检查五处代码与理论往返、选修摘录和公式预览。
+- 分别用全新页面运行 [`checkCodeReading(page,url)`](tests/navigation.browser.mjs) 和 [`checkElectiveNotes(page,url)`](tests/learning.browser.mjs)，检查五处代码与理论往返的鼠标和键盘焦点、选修摘录和公式预览。
 - 将全新页面和本地构建地址传给 [`checkLearningLabs(page,url)`](tests/learning.browser.mjs)。它用混合学习记录验证 L3 的曲线判断、L5 的卷积输入梯度与 Notebook、L12 和 L13 的实验、窄屏布局及旧成绩回读。
 - 将全新页面和本地构建地址传给 [`checkVisionWorkshop(page,url)`](tests/vision.browser.mjs)。用例拦截学习记录请求，从旧版 L6 八题、专项五步均已完成的状态继续，检查两个实验、Q4 混淆矩阵与逐类指标、窄屏布局、Notebook 下载、补答和刷新续读。
 - 同样用全新页面运行 [`checkSequenceLabs(page,url)`](tests/sequence.browser.mjs)。检查 L7、L8 的旧成绩补答、代码格归属和窄屏实验，以及 Tiny Transformer 的掩码、变长权重和采样策略。两份练习 Notebook 用各自的参考代码填入 TODO 后，从头运行全部单元格。
@@ -315,6 +315,7 @@ npm start
 - 精讲章节沿用稳定的 `l数字` 标识。扩展现有导读时，在对应目录提供 `sections.ts`、`practice.ts` 和页面，在注册表增加章节，并在 `frontend/chapters.ts` 绑定练习和按需加载的页面。增加全新讲次时还要补齐目录分组、讲次元数据与资料入口。
 - 扩充已发布的章节或专项时，将小节、题目、配套卡片或步骤追加到末尾，同步更新 `size`，保留原有下标。已开始整章自测的用户保留旧答案，补答新增题后才能再次通过。旧版单题仍在主动切换后才按整章计分。L7、L8、L11 在代码小节标注唯一的 `codeCells:true`，每个讲解块对应一格 Python，作业与下载的 Notebook 共用这组讲解。
 - 主讲自测与专项检查题按章节标识和题号固定显示顺序，助教预览沿用页面的 A/B/C 标记。判分和备份都使用题库原始选项下标。请保留已发布题目中的 `options` 顺序和 `correct` 对应关系。
+- 专项检查题和补遗卡放在各讲的 `workshopPractice.ts`，题干需写明独立作答所需的条件。每日复习直接载入题卡，专项正文按需加载。`workshop.ts` 保留原有导出。[`npm test` 中的构建检查](tests/bundle.test.mjs)会核对首屏依赖。
 - 运行时使用课程标识 `cs231n` 和各讲的 `chapters` 映射，每项包含小节位置、作答和掌握记录。L2 与基础补遗使用 `l2` 和 `foundations`，L6 与 PyTorch 专项使用 `l6` 和 `torch`，L11 与 Tiny Transformer 专项使用 `l11` 和 `capstone`。每讲可注册一个专项，和本讲共用笔记与助教会话。
 - `frontend/progress.ts` 在读写时转换新旧结构。SQLite 表、接口和导出的 JSON 继续使用原有的 `l2Section`、`l6Answers`、`torchKnown` 等字段，无须迁移。L2 补遗按需写入 `foundationsOpen`、`foundationsSection`、`foundationsAnswers` 和 `foundationsKnown`。L6 保留 `torchOpen`、`torchSection`、`torchAnswers` 和 `torchKnown`，L11 使用 `capstoneOpen`、`capstoneSection`、`capstoneAnswers` 和 `capstoneKnown`。旧记录中已有的同名 `chapters` 扩展字段在保存和导出时原样保留，应用只从扁平字段读取章节进度。保留旧版单题与已开始新版自测但清空作答两种状态的区别。更改已发布的章节标识或题目顺序前，应先处理历史记录对应关系。
 

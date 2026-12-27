@@ -190,6 +190,21 @@ export async function checkWorkshopReview(page,url) {
   await button('Recalled').click()
   await dialog.getByText('Round complete').waitFor()
   assert.equal(revision,3)
+
+  // No workshop page or grading feedback is visible to supply the batch sizes.
+  state={lesson:1,tab:'lecture',language:'split',entries:{6:{torchAnswers:{3:0}}}}
+  await page.reload()
+  await button('课程目录').click()
+  await button('每日复习').click()
+  await button('开始复习').click()
+  const prompt=dialog.locator('.daily-body .pair')
+  assert.match(await prompt.innerText(),/8, 8 and 2/)
+  assert.match(await prompt.innerText(),/8、8、2/)
+  assert.equal(await dialog.locator('.daily-feedback').count(),0)
+  await dialog.locator('.answers button').filter({hasText:'4/3'}).click()
+  await dialog.getByText('回答正确').waitFor()
+  await dialog.getByText('进度已同步到本地').waitFor()
+  assert.deepEqual(state.entries,{6:{torchAnswers:{3:1}}})
 }
 
 export async function checkEmptyReview(page,url) {

@@ -1,4 +1,4 @@
-import type { ChapterSection, Question } from '../chapter'
+import type { ChapterSection } from '../chapter'
 import type { Pair } from '../lessons'
 
 export const steps:ChapterSection[] = [
@@ -84,23 +84,4 @@ export const readiness:Pair[] = [
   ['Decode from a single prompt. Derive parameter, state and FLOP counts and name the excluded costs.','从一个提示字符生成序列，手算参数、状态和 FLOPs，指出未计入的成本。'],
 ]
 
-export const checks:Question[] = [
-  {ask:["For cue a, which target follows the input prefix aeaf?","提示字符为 a 时，前缀 aeaf 的下一个目标是什么？"],
-    options:["f","a","g"], correct:1,
-    why:["The next character repeats the cue. The last input is f.","目标重复提示字符 a，当前输入末位为 f。"]},
-  {ask:["At query index 3, how many keys may one causal head read, with no padding?","没有填充时，因果注意力下标 3 的查询可读取几个键？"],
-    options:["3","5","4"], correct:2,
-    why:["Indices 0 through 3 are visible, including the current token.","从 0 到 3 都可见，包括当前词元。"]},
-  {ask:["Which tensor enters the second LayerNorm in a pre-norm block?","前置归一化模块中，第二个 LayerNorm 接收什么输入？"],
-    options:["U","X","LN₁(X)"], correct:0,
-    why:["Both paths of the second residual start at the first residual sum U.","第二次残差相加的两条路径都从第一次相加的结果 U 出发。"]},
-  {ask:["With peak 0.01 at step 5 and cosine decay through step 80, what is the rate at step 30?","第 5 步达到 0.01 峰值，再余弦衰减到第 80 步。第 30 步学习率是多少？"],
-    options:["0.005","0.0075","0.01"], correct:1,
-    why:["The decay phase is 25/75. The cosine of π/3 is 0.5, giving 75% of peak.","衰减进度为 25/75，π/3 的余弦为 0.5，学习率为峰值的 75%。"]},
-  {ask:["Split eight equal-length examples into 3, 3 and 2. Which weight belongs to the last mean loss?","八个等长样本分成 3、3、2。最后一组的平均损失应乘多少？"],
-    options:["1/3","3/8","1/4"], correct:2,
-    why:["The last group contains 16 of 64 valid tokens. Equal weighting would overcount it.","末组有 16 个有效词元，总数 64。平均分配会高估末组权重。"]},
-  {ask:["Which part of dense attention quadruples when T doubles at fixed batch, width and depth?","固定批次、宽度和深度，T 翻倍时哪部分计算量变为四倍？"],
-    options:["QKᵀ, AV","QKV projection / 投影","FFN"], correct:0,
-    why:["Both products involve all pairs of positions. Token-wise projections and FFN work scale linearly in T.","两次矩阵乘覆盖所有位置对。逐词元投影和前馈层计算量随 T 线性增长。"]},
-]
+export { checks } from './workshopPractice.ts'

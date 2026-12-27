@@ -1,4 +1,4 @@
-import type { ChapterSection, Question } from '../chapter'
+import type { ChapterSection } from '../chapter'
 
 export const steps:ChapterSection[] = [
   {
@@ -78,12 +78,4 @@ export const steps:ChapterSection[] = [
   },
 ]
 
-export const checks:Question[] = [
-  {ask:['What is the last validation input shape?','验证集最后一批输入的形状是什么？'],options:['(8,1,8,8)','(2,1,8,8)','(2,8,8)'],correct:1,why:['18 = 8 + 8 + 2. The single channel stays.','18 = 8 + 8 + 2。单通道维仍然保留。']},
-  {ask:['What should the loss receive?','损失函数应该接收什么？'],options:['logits + int64 labels','softmax + int64 labels','argmax + int64 labels'],correct:0,why:['Pass raw scores so the loss can compute log-softmax stably.','传入原始分数，让损失函数稳定地计算 log-softmax。']},
-  {ask:['Which call actually changes the parameters?','哪一步真正更新参数？'],options:['zero_grad()','backward()','step()'],correct:2,why:['Backward fills gradients. The optimizer applies the update.','反向传播计算梯度，优化器执行更新。']},
-  {ask:['The three mean losses are 1, 1 and 4. What is their sample mean?','三批平均损失为 1、1、4，全部样本的平均损失是多少？'],options:['2','4/3','1'],correct:1,why:['(8 + 8 + 2 × 4) / 18 = 4/3.','按样本数加权得 (8 + 8 + 2 × 4) / 18 = 4/3。']},
-  {ask:['Which state holds Adam moments?','Adam 的矩估计保存在哪里？'],options:['optimizer.state_dict()','model.state_dict()','model.training'],correct:0,why:['Matching network weights leaves Adam history unspecified.','只恢复模型参数无法找回 Adam 的历史统计量。']},
-  {ask:['Validation accuracy is 90%, 95%, 95%, 95%. With patience two and strict improvement, which epochs are best and last?','验证准确率依次为 90%、95%、95%、95%，严格提升且耐心值为二。最佳和最后轮次分别是？'],options:['2 / 4','3 / 4','4 / 4'],correct:0,why:['The two ties count as misses after epoch two.','第 2 轮后两次平局都算未提升。']},
-  {ask:['A replacement head has gradients but its weights never change. What should you inspect first?','换头后新层有梯度，权重却一直不变。先检查什么？'],options:['Batch size','Optimizer parameter IDs','Input stride'],correct:1,why:['The optimizer may still hold the old head.','优化器可能仍持有旧头的参数。']},
-]
+export { checks } from './workshopPractice.ts'

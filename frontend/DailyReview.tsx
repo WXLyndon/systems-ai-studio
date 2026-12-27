@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowRight, Check, ChevronLeft, ChevronRight, Layers, RotateCcw, X } from 'lucide-react'
 import { diagnostics, type Diagnostic } from '../content/cs231n/diagnostics'
-import { cards as foundationCards } from '../content/cs231n/l2/workshop'
+import { cards as foundationCards } from '../content/cs231n/l2/workshopPractice'
 import { lessons, type Pair } from '../content/cs231n/lessons'
 import { chapterFor } from './chapters'
 import type { Language, SaveStatus, Study } from './journal'

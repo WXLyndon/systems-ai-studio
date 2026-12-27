@@ -7,7 +7,7 @@ const vite=await createServer({configFile:false,envDir:false,server:{middlewareM
   optimizeDeps:{noDiscovery:true}})
 after(()=>vite.close())
 const load=path=>vite.ssrLoadModule('/frontend/'+path+'.ts')
-const {dailyDeck,overview,recordReview,reviewDay,coreLessons}=await load('review')
+const {dailyDeck,overview,recordReview,reviewDay,coreLessons,workshopChecks}=await load('review')
 const {readStudy,writeStudy,mainKey}=await load('progress')
 const {chapterFor}=await load('chapters')
 const {diagnostics}=await vite.ssrLoadModule('/content/cs231n/diagnostics.ts')
@@ -45,9 +45,28 @@ test('empty, metadata-only, opened workshops and optional records do not bring i
   assert.ok(mastered.every(x=>x.kind==='known'))
 })
 
+test('standalone workshop questions give the necessary assumptions before revealing the answer',()=>{
+  for(const [key,number,en,zh,answer] of [
+    ['foundations',2,/prediction − (observation|target)/i,/预测值 − (观测值|目标值)/,'−1'],
+    ['foundations',8,/strictly lower.*tie.*two consecutive/i,/严格低于.*持平.*连续两轮/,'2'],
+    ['torch',1,/18 single-channel 8 × 8.*NCHW.*8.*keep/i,/18 张单通道 8 × 8.*NCHW.*8.*保留/,'(2,1,8,8)'],
+    ['torch',2,/CrossEntropyLoss.*class indices/i,/CrossEntropyLoss.*类别索引/,'logits + int64 labels'],
+    ['torch',4,/8, 8 and 2.*1, 1 and 4/,/8、8、2.*1、1、4/,'4/3'],
+    ['capstone',1,/alternat.*e, f, g, h/i,/交替.*e、f、g、h/,'a'],
+    ['capstone',3,/U = X \+ Attn\(LN₁\(X\)\)/,/U = X \+ Attn\(LN₁\(X\)\)/,'U'],
+    ['capstone',4,/cosine.*zero at step 80/i,/余弦.*第 80 步.*零/,'0.0075'],
+  ]) {
+    const q=workshopChecks[key][number-1]
+    assert.match(q.ask[0],en,key+' '+number+' EN')
+    assert.match(q.ask[1],zh,key+' '+number+' ZH')
+    assert.equal(q.options[q.correct],answer)
+  }
+})
+
 test('workshop-only corrections honor locked steps and never update the host or open a case',async()=>{
   for(const [lesson,workshop] of [[2,'foundations'],[6,'torch'],[11,'capstone']]) {
     const {checks}=await import('../content/cs231n/l'+lesson+'/workshop.ts')
+    assert.deepEqual(workshopChecks[workshop],checks)
     const wrong=i=>(checks[i].correct+1)%3
     const answers=workshop+'Answers'
     const entry={[answers]:{0:wrong(0),1:checks[1].correct,2:wrong(2)},[workshop+'Known']:[2],

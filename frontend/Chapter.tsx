@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties } from 'react'
+import { useRef, useState, type CSSProperties, type Ref } from 'react'
 import { ArrowLeft, ArrowRight, Check, Code2, Copy, Download, Lightbulb, NotebookPen } from 'lucide-react'
 import type { Pair } from '../content/cs231n/lessons'
 import type { ChapterSection } from '../content/cs231n/chapter'
@@ -62,8 +62,10 @@ export function CodeDownloads({book,en,id}: {book:Notebook; en:boolean; id?:numb
   </>
 }
 
-export function Title({text,language}: {text:Pair;language:Language}) {
-  return <h2>{language==='zh'||language==='en'?compact(text,language):<>{text[0]}<span>{text[1]}</span></>}</h2>
+export function Title({text,language,ref}: {text:Pair;language:Language;ref?:Ref<HTMLHeadingElement>}) {
+  return <h2 ref={ref} tabIndex={ref?-1:undefined}>
+    {language==='zh'||language==='en'?compact(text,language):<>{text[0]}<span>{text[1]}</span></>}
+  </h2>
 }
 
 const twoDigits = (n:number) => String(n).padStart(2,'0')
@@ -86,11 +88,21 @@ export function Guide({language, patchProgress, progress, capture, sections, ill
   const nav = useRef<HTMLElement>(null)
   const codeIndex=sections.findIndex(s=>s.codeCells)
   const cell=sections[codeIndex]?.blocks.findIndex(b=>b.reading===idx+1)??-1
-  const returnTo=useRef<number>(-1)
-  function select(i:number,block=-1) {
-    returnTo.current=block
+  // Focus only after an explicit jump between a code cell and its theory.
+  type Target='heading'|number
+  const pendingFocus=useRef<Target|undefined>(undefined)
+  function select(i:number,target?:Target) {
+    pendingFocus.current=target
     patchProgress({section:i})
-    if(block<0) nav.current?.scrollIntoView({block:'start'})
+    if(target===undefined) nav.current?.scrollIntoView({block:'start'})
+  }
+  function focusOnMount(target:Target) {
+    return (el:HTMLElement|null)=>{
+      if(!el || pendingFocus.current!==target) return
+      pendingFocus.current=undefined
+      el.focus({preventScroll:true})
+      el.scrollIntoView({block:target==='heading'?'start':'center'})
+    }
   }
   function excerpt() {
     const texts = [section.heading, section.intro, section.tip].map(pair=>
@@ -108,19 +120,13 @@ export function Guide({language, patchProgress, progress, capture, sections, ill
         <span className="eyebrow">SECTION {twoDigits(idx+1)} / {twoDigits(sections.length)}</span>
         <button className="excerpt" onClick={excerpt}><NotebookPen size={15}/>{en?'Save summary':'摘录本节要点'}</button>
       </div>
-      <Title text={section.heading} language={language}/>
+      <Title text={section.heading} language={language} ref={cell>=0?focusOnMount('heading'):undefined}/>
       <Parallel text={section.intro} language={language}/>
       {illustration?.(idx)}
       {section.blocks.map(({text,math,reading},i)=><div className="l4-block" key={i}>
         {math && <Formula expression={math}/>}
         <Parallel text={text} language={language}/>
-        {reading!==undefined && <button className="cell-reading" onClick={()=>select(reading-1)}
-          ref={button=>{
-            if(!button || returnTo.current!==i) return
-            returnTo.current=-1
-            button.focus({preventScroll:true})
-            button.scrollIntoView({block:'center'})
-          }}>
+        {reading!==undefined && <button className="cell-reading" onClick={()=>select(reading-1,'heading')} ref={focusOnMount(i)}>
           {en?`Cell ${i+1} · Read section ${twoDigits(reading)}`:`第 ${i+1} 格 · 先读第 ${twoDigits(reading)} 节`} · {compact(sections[reading-1].label,language)}
           <ArrowRight size={14}/>
         </button>}
