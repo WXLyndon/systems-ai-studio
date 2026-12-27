@@ -25,8 +25,8 @@ export const steps:ChapterSection[] = [
       '对同一批八个样本反复更新 40 次，排除数据顺序与增强的影响。这里的目标是让训练损失明显下降。'],
     blocks:[{text:['Clear old gradients, run the model, compute loss, backpropagate, then call step(). Compare a parameter before and after. If gradients exist but weights stay still, inspect optimizer ownership and learning rate. Reinitialize both model and optimizer after this diagnostic.',
       '清空历史梯度，前向计算，求损失，反向传播，再调用 step()。对比更新前后的权重。如果有梯度却没变化，检查优化器是否包含该参数及其学习率。诊断后重新初始化模型和优化器。']}],
-    tip:['Cell 3 seeds old gradients with ones and checks against a clean copy. After 40 updates it transposes the stripes and swaps labels to test both arguments. Try a zero learning rate. Why does the loss stop falling? Restore 0.03 and rerun from cell 1.',
-      '第 3 格把旧梯度填成 1，与干净副本的梯度对照。固定批次更新 40 次后，转置图像并交换标签，再检查一次，确认两个实参都生效。试把学习率设为零，解释为什么损失不再下降。恢复 0.03，从第 1 格顺序重跑。'],
+    tip:['Cell 3 seeds old gradients with ones and compares against a clean copy in train mode so BN uses batch statistics. After 40 updates it transposes the stripes and swaps labels to test both arguments. Try a zero learning rate. Why does the loss stop falling? Restore 0.03 and rerun from cell 1.',
+      '第 3 格把旧梯度填成 1，与训练模式下的干净副本对照，确保 BN 使用当前批次的统计量。固定批次更新 40 次后，转置图像并交换标签，再检查一次，确认两个实参都生效。试把学习率设为零，解释为什么损失不再下降。恢复 0.03，从第 1 格顺序重跑。'],
   },
   {
     label:['Validate','验证'], heading:['Weight validation loss by sample count','按样本数加权验证指标'],
@@ -34,8 +34,8 @@ export const steps:ChapterSection[] = [
       '每轮训练后进入推理模式并暂停梯度记录。用全部 18 个验证样本评估，对照验证前后的 BN 批次数计数器。'],
     blocks:[{math:String.raw`L_{\rm val}=\frac{8L_1+8L_2+2L_3}{18}`,text:['Each batch returns its mean loss. A small final batch should contribute in proportion to its size. Sum correct predictions and divide by the number of examples. Validation accuracy on these simple stripes only tests this pipeline.',
       '各批输出的是平均损失。最后的小批应按其实际大小贡献。正确数先累加，再除以总样本数。简单条纹上的验证准确率只用于检查这套流程。']}],
-    tip:['In cell 4, call model.train() before the loop or inside update before the forward pass. Pass each image and label pair once per epoch. BN and Adam should each advance by eight. Verify that num_batches_tracked stays fixed during validation.',
-      '第 4 格可以在批次循环前调用 model.train()，也可以在 update 内、前向计算前调用。每轮每对图像和标签恰好传入一次，BN 计数器和 Adam 步数都应增加 8。确认验证期间 num_batches_tracked 保持不变。'],
+    tip:['In cell 4, call model.train() before the loop or inside update before the training forward pass. For a separate accuracy check after a step, use model.eval() with torch.no_grad() and restore train mode before the next update. Use each image and label pair once per epoch. BN and Adam should each advance by eight. Verify that num_batches_tracked stays fixed during validation.',
+      '第 4 格可以在批次循环前调用 model.train()，也可以在 update 内、训练前向计算前调用。若更新后单独测准确率，可配合使用 model.eval() 和 torch.no_grad()，下次训练前切回训练模式。每轮每对图像和标签恰好传入一次，BN 计数器和 Adam 步数都应增加 8。确认验证期间 num_batches_tracked 保持不变。'],
   },
   {
     label:['Restore','恢复'], heading:['Reproduce the next optimizer step','验证能否接着训练'],

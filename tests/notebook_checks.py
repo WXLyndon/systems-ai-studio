@@ -47,6 +47,37 @@ class NotebookChecks(unittest.TestCase):
                 for name in ("model", "optimizer"):
                     torch.testing.assert_close(actual[name].state_dict(), expected[name].state_dict(), rtol=0, atol=0)
 
+    def test_workshop_accepts_inference_and_local_training_loop_variables(self):
+        reference = cells("l6/workshop.py")[:4]
+        expected = run(reference)
+        clear = "        optimizer.zero_grad(set_to_none=True)"
+        step = "        optimizer.step()"
+        train = "    model.train()\n"
+        for variant, edits in [
+            ("measure accuracy after a step", [
+                (3, step, step + """
+        model.eval()
+        with torch.no_grad():
+            accuracy = (model(x).argmax(1) == y).float().mean().item()
+        model.train()"""),
+            ]),
+            ("rebind model and loader", [(4, train, "    model = model.train()\n    train = iter(train)\n")]),
+            ("leave each update in eval mode", [
+                (3, clear, "        model.train()\n" + clear),
+                (3, step, step + "\n        model.eval()"),
+                (4, train, ""),
+            ]),
+        ]:
+            with self.subTest(variant=variant):
+                code = reference.copy()
+                for number, old, new in edits:
+                    self.assertEqual(code[number-1].count(old), 1)
+                    code[number-1] = code[number-1].replace(old, new)
+                actual = run(code)
+                self.assertEqual(actual["curve"], expected["curve"])
+                for name in ("model", "optimizer"):
+                    torch.testing.assert_close(actual[name].state_dict(), expected[name].state_dict(), rtol=0, atol=0)
+
     def test_workshop_training_guard_is_removed_after_a_failed_forward(self):
         code = cells("l6/workshop.py")
         scope = run(code[:3])
@@ -54,7 +85,8 @@ class NotebookChecks(unittest.TestCase):
         model.eval()
         with self.assertRaisesRegex(AssertionError, "train mode"):
             scope["update"](scope["images"], scope["labels"])
-        with torch.no_grad():
+        # Keep gradients enabled so a leaked training hook would still reject this call.
+        with torch.enable_grad():
             self.assertTrue(torch.isfinite(model(scope["images"])).all())
 
     def test_workshop_accepts_eval_immediately_after_the_training_loop(self):

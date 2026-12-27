@@ -51,7 +51,9 @@ assert sum(p.numel() for p in model.parameters()) == 106
 optimizer = torch.optim.Adam(model.parameters(), lr=0.03)
 
 def check_train_mode(net, inputs):
-    assert net.training, "Switch to train mode before the training forward pass"
+    # A separate no-grad pass may measure accuracy after the update.
+    if torch.is_grad_enabled():
+        assert net.training, "Switch to train mode before the training forward pass"
 
 def update(x, y):
     # Check at forward time. The hook is removed even if the exercise raises.
@@ -66,8 +68,8 @@ def update(x, y):
     return loss.item()
 
 def check_update(x, y, message):
-    # The clean copy leaves the training model's BN buffers untouched.
-    clean = deepcopy(model)
+    # Use batch statistics even if the previous update ended in eval mode.
+    clean = deepcopy(model).train()
     expected = torch.autograd.grad(criterion(clean(x), y), tuple(clean.parameters()))
     for p in model.parameters():
         p.grad = torch.ones_like(p)
@@ -101,7 +103,7 @@ def evaluate(net, batches):
     # END
     return loss_sum / total, correct / total
 
-def train_batches(update):
+def train_batches(model, train, update):
     # Task: Train one epoch with update. / 用 update 遍历训练集，确保前向时处于训练模式。
     model.train()
     for xb, yb in train:
@@ -121,7 +123,7 @@ def check_epoch():
     expected = sorted(sample_pairs(*train.dataset.tensors))
     tracked_before = model[1].num_batches_tracked.item()
     steps_before = int(optimizer.state.get(model[0].weight, {}).get("step", 0))
-    train_batches(record_update)
+    train_batches(model, train, record_update)
     tracked = model[1].num_batches_tracked.clone()
     assert tracked.item() - tracked_before == len(train), "Expected one training BN pass per batch"
     assert optimizer.state[model[0].weight]["step"].item() - steps_before == len(train), "Expected one Adam step per batch"
