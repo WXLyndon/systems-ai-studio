@@ -646,6 +646,25 @@ export async function checkTutorStudyMaterials(page,url) {
     },endSelector)
     await content.filter({hasText:'[Selection]'}).waitFor()
   }
+  // Chromium only keeps one native range. Model disjoint selections using
+  // real document ranges, restoring the browser API before the next action.
+  async function selectRanges(...selectors) {
+    await page.evaluate(selectors=>{
+      const ranges=selectors.map(selector=>{
+        const range=document.createRange()
+        range.selectNodeContents(document.querySelector(selector))
+        return range
+      })
+      const original=window.getSelection
+      try {
+        window.getSelection=()=>({rangeCount:ranges.length,isCollapsed:false,
+          getRangeAt:i=>ranges[i],toString:()=>ranges.join('\n')})
+        document.dispatchEvent(new Event('selectionchange'))
+      } finally {
+        window.getSelection=original
+      }
+    },selectors)
+  }
   await page.setViewportSize({width:1440,height:900})
   await page.goto(url)
   await button('开始新版自测').waitFor()
@@ -786,12 +805,59 @@ export async function checkTutorStudyMaterials(page,url) {
   await page.getByRole('slider',{name:'x',exact:true}).press('Home')
   await checkRequest('x=-5, f(x)=-2.292e-7, slope=-1.546e-6','-0.0000',await paragraph.innerText())
 
+  // A triple-click can end just inside the next experiment, before its first character.
+  await openExperiment(4,'concepts',{4:{l4Section:2}})
+  const intro=page.locator('.l4-section > .pair p[lang=zh-CN]').first()
+  await intro.click({clickCount:3,position:{x:24,y:12}})
+  await content.filter({hasText:'[Selection]'}).waitFor()
+  assert.equal(await page.evaluate(()=>getSelection().toString().trim()),await intro.innerText())
+  await editor.focus()
+  await page.getByRole('slider',{name:'x',exact:true}).press('End')
+  await checkRequest('x=5, f(x)=5.0000','x=1, f(x)=1.0000',await intro.innerText())
+
   await openExperiment(8)
   const heatmap=page.locator('.study-lab output')
   const width=page.getByRole('slider',{name:'log₂ dₖ'})
   await selectText(heatmap)
   await width.press('End')
   await checkRequest('dₖ = 1024','dₖ = 64','S[1] =')
+
+  // Touch the first character boundary of the independent example, without selecting it.
+  await openExperiment(8)
+  await heatmap.evaluate(el=>{
+    const selection=window.getSelection()
+    selection.setBaseAndExtent(document.querySelector('.scaling-demo strong').firstChild,0,el,0)
+  })
+  await content.filter({hasText:'[Selection]'}).waitFor()
+  await width.press('End')
+  await checkRequest('dₖ = 1024','dₖ = 64','S[1] =')
+
+  // Keep the native highlight as well as the saved passage when the start
+  // just touches the preceding experiment. One extra character must count.
+  await openExperiment(8)
+  for(const extra of [0,1]) {
+    await heatmap.evaluate((el,extra)=>{
+      const title=document.querySelector('.scaling-demo strong')
+      const last=el.lastChild
+      getSelection().setBaseAndExtent(last,last.length-extra,title,title.childNodes.length)
+    },extra)
+    await content.filter({hasText:extra?'[Selection]\n0':'[Selection]\n维度与权重集中程度'}).waitFor()
+    await button(extra?'Q1':'Q0').evaluate(el=>el.click())
+    assert.equal(await page.evaluate(()=>getSelection().toString().trim()),extra?'':'维度与权重集中程度 · dₖ = 64')
+    assert.equal((await content.textContent()).includes('[Selection]'),!extra)
+  }
+
+  await openExperiment(8)
+  await selectRanges('.study-lab output','.scaling-demo strong')
+  await content.filter({hasText:'[Selection]'}).waitFor()
+  assert.match(await content.textContent(),/\[Selection\]\nS\[1\].*?\n维度与权重集中程度 · dₖ = 64/s)
+  await editor.focus()
+  await width.press('End')
+  await checkRequest('dₖ = 1024','dₖ = 64')
+
+  await openExperiment(8)
+  await selectRanges('.study-lab output','.crumb')
+  await checkRequest('dₖ = 64','[Selection]')
 
   await openExperiment(8)
   await selectText(page.locator('.scaling-demo strong'))

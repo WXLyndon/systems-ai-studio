@@ -25,11 +25,21 @@ const shortLabels = {
 const narrow = '(max-width: 1119px)'
 type Side = 'left' | 'right'
 
-// Capture every region touched by the passage before focusing a control or
-// the tutor collapses the DOM selection. A passage can span two experiments.
-function selectedExamples(root:Element,range:Range) {
-  return [...root.querySelectorAll<HTMLElement>('[data-example]')]
-    .filter(node=>range.intersectsNode(node)).map(node=>node.dataset.example!)
+// A triple-click may end inside the next control, before any of its text.
+// Clip a copy so checking the overlap never moves the user's selection.
+function selectsText(range:Range, node:Element) {
+  if (range.collapsed || !range.intersectsNode(node)) return false
+  const overlap=range.cloneRange()
+  if (!node.contains(range.startContainer)) overlap.setStart(node,0)
+  if (!node.contains(range.endContainer)) overlap.setEnd(node,node.childNodes.length)
+  return overlap.toString().trim().length>0
+}
+
+function readerRanges(root:Element,selection:Selection) {
+  // Selection.toString() can include several disjoint ranges. Only accept
+  // a reader selection if all of them belong to the reader.
+  const ranges=Array.from({length:selection.rangeCount},(_,i)=>selection.getRangeAt(i))
+  if (ranges.every(range=>root.contains(range.commonAncestorContainer))) return ranges
 }
 
 function App({start}: {start: Snapshot}) {
@@ -52,6 +62,7 @@ function App({start}: {start: Snapshot}) {
   const [tutoring,setTutoring] = useState(false)
   const [answering,setAnswering] = useState<number>()
   const [passage,setPassage] = useState<{text:string;examples:string[]}>()
+  const liveExamples=useRef(new WeakMap<Range,string[]>())
   const [material] = useState(()=>new LiveMaterial())
   const [item,setItem] = useState<StudyItem>()
   const [drafts] = useState(()=>new TutorDrafts(import.meta.env.DEV?'dev':'study'))
@@ -109,12 +120,23 @@ function App({start}: {start: Snapshot}) {
     // A reused text node can keep its DOM range when its question changes.
     // Clear only reader selections, leaving the notes and prompt cursors alone.
     const selection=window.getSelection()
-    if (!selection?.rangeCount || selection.isCollapsed) return
-    const range=selection.getRangeAt(0)
     const reader=scroll.current
-    if (reader?.contains(range.commonAncestorContainer) &&
-        (!example || selectedExamples(reader,range).includes(example))) {
+    if (!reader || !selection?.rangeCount || selection.isCollapsed) return
+    const ranges=readerRanges(reader,selection)
+    if (!ranges) return
+    if (!example) return selection.removeAllRanges()
+    const node=[...reader.querySelectorAll<HTMLElement>('[data-example]')].find(el=>el.dataset.example===example)
+    if (!node) return
+    if (ranges.some(range=>liveExamples.current.get(range)?.includes(example) ?? selectsText(range,node))) {
       selection.removeAllRanges()
+      return
+    }
+    // Replacing a text node can move its end offset to zero, expanding a
+    // boundary-only selection into the new value. Keep that edge outside.
+    for (const range of ranges) {
+      if (!selectsText(range,node)) continue
+      if (node.contains(range.startContainer)) range.setStartAfter(node)
+      else if (node.contains(range.endContainer)) range.setEndBefore(node)
     }
   },[])
   useLayoutEffect(clearSelection,[scope,clearSelection])
@@ -124,12 +146,19 @@ function App({start}: {start: Snapshot}) {
   useEffect(()=>{
     function selectText() {
       const selection = window.getSelection()
-      if (!selection?.rangeCount || selection.isCollapsed) return
-      const range = selection.getRangeAt(0)
       const article = scroll.current?.querySelector('article')
-      if (!article?.contains(range.commonAncestorContainer)) return
+      if (!article || !selection?.rangeCount || selection.isCollapsed) return
+      const ranges=readerRanges(article,selection)
+      if (!ranges) return
       const text = selection.toString().trim()
-      if (text) setPassage({text,examples:selectedExamples(article,range)})
+      if (!text) return
+      const nodes=[...article.querySelectorAll<HTMLElement>('[data-example]')]
+      const examples=ranges.flatMap(range=>{
+        const ids=nodes.filter(node=>selectsText(range,node)).map(node=>node.dataset.example!)
+        liveExamples.current.set(range,ids)
+        return ids
+      })
+      setPassage({text,examples})
     }
     document.addEventListener('selectionchange',selectText)
     return ()=>document.removeEventListener('selectionchange',selectText)
