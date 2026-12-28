@@ -70,6 +70,11 @@ export function Title({text,language,ref}: {text:Pair;language:Language;ref?:Ref
 
 const twoDigits = (n:number) => String(n).padStart(2,'0')
 
+export function sectionExcerpt(section:ChapterSection,language:Language) {
+  return [section.heading,section.intro,section.tip].map(pair=>
+    language==='en'||language==='zh'?compact(pair,language):pair.join('\n')).join('\n\n')
+}
+
 // Spread items across the fewest rows that fit, then balance their widths.
 export function navigationColumns(count:number,wide:number,compact:number) {
   const columns=(limit:number)=>Math.ceil(count/Math.ceil(count/limit))
@@ -105,9 +110,7 @@ export function Guide({language, patchProgress, progress, capture, sections, ill
     }
   }
   function excerpt() {
-    const texts = [section.heading, section.intro, section.tip].map(pair=>
-      language==='en'||language==='zh'?compact(pair,language):pair.join('\n'))
-    capture(texts.join('\n\n'))
+    capture(sectionExcerpt(section,language))
   }
   return <>
     <nav ref={nav} className="l4-index" style={navigationColumns(sections.length,6,5)} aria-label={en?'Chapter sections':'本讲小节'}>

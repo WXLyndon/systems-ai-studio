@@ -12,3 +12,20 @@ export interface ChapterSection {
 
 export type Question = { ask: Pair; options: [string, string, string]; correct: number; why: Pair }
 export type Card = { front: Pair; back: Pair }
+
+type Extension = { level:'deeper'|'advanced'; title:Pair }
+
+export interface GuidedSection extends ChapterSection {
+  // A whole section can be optional without changing its saved index.
+  optional?: Extension
+  detail?: Extension & { blocks:ChapterSection['blocks'] }
+}
+
+export interface LecturePath {
+  goal:Pair
+  flow:Pair[]
+  checks:{question:Pair; answer:Pair; section:number}[]
+  recall:Pair
+  summary:{term:Pair; text:Pair}[]
+  next:Pair
+}

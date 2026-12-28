@@ -117,6 +117,7 @@ export async function checkDailyReview(page,url) {
   await page.reload()
   await link.waitFor()
   assert.deepEqual(await link.locator('b').allTextContents(),['4/54','4/21'])
+  await page.getByRole('button',{name:'本讲目录与选学',exact:true}).click()
   await page.locator('.l4-index button:nth-child(3)[aria-current=step]').waitFor()
   conflict=true
   await link.click()

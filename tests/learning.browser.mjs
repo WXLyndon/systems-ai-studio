@@ -69,6 +69,64 @@ async function learningSession(page,url,lesson,entries) {
   return {button,tab,choose,slider,modes,narrow,saved:()=>state.entries}
 }
 
+export async function checkLecturePath(page,url) {
+  const old={note:'keep',l2Answers:{0:1},l2Known:[0]}
+  const {button,slider,narrow,saved}=await learningSession(page,url,2,{2:old})
+  const next=page.locator('.section-pages .primary')
+  const menu=button('本讲目录与选学')
+  const savedWhen=predicate=>page.waitForResponse(r=>r.url().endsWith('/api/journal') &&
+    r.request().method()==='PUT' && predicate(r.request().postDataJSON().state.entries[2]))
+  await page.locator('.path-goal').waitFor()
+  for(let i=1;i<=7;i++) {
+    assert.equal(await page.locator('.path-tools strong').innerText(),'核心必学 0'+i+' / 07')
+    assert.equal(await menu.getAttribute('aria-expanded'),'false')
+    const more=page.locator('.path-fold>button')
+    assert.equal(await more.getAttribute('aria-expanded'),'false')
+    await more.press('Enter')
+    await page.locator('.path-fold .l4-block').first().waitFor()
+    assert.equal(await page.locator('.katex-error').count(),0)
+    if(i===6) {
+      const bars=page.locator('.p-bar')
+      const probabilities=await bars.allTextContents()
+      await button('全部平移 +1000').click()
+      assert.deepEqual(await bars.allTextContents(),probabilities)
+    }
+    if(i===7) {
+      const metrics=page.locator('.scores [aria-live=polite]')
+      assert.match(await metrics.textContent(),/狗.*1\.4076/)
+      for(let k=0;k<5;k++) await slider('飞机 logit').press('ArrowRight')
+      assert.match(await metrics.textContent(),/狗.*1\.05/)
+    }
+    await next.click()
+  }
+  const recap=page.locator('.path-recap')
+  assert.equal(await recap.locator('.path-feedback').count(),0)
+  await narrow()
+  const questions=recap.locator('.path-fold:not(.path-summary)>button')
+  assert.equal(await questions.count(),4)
+  await questions.last().press('Enter')
+  await recap.locator('.path-feedback button').click()
+  await page.locator('.loss-curve').waitFor()
+  await next.click()
+  await button('展开本讲总结核对').click()
+  await button('摘录本讲总结').click()
+  await Promise.all([savedWhen(e=>e.read),button('已读完本讲概念').click()])
+  assert.ok(saved()[2].note.startsWith('keep\n\n> '))
+  assert.deepEqual(saved()[2].l2Answers,old.l2Answers)
+  assert.deepEqual(saved()[2].l2Known,old.l2Known)
+  assert.equal(saved()[2].l2Section,6)
+  await menu.press('Enter')
+  const extras=page.locator('.path-option')
+  assert.equal(await extras.count(),3)
+  await extras.first().click()
+  await next.click()
+  await Promise.all([savedWhen(e=>e.l2Section===9),next.click()])
+  await page.reload()
+  await page.locator('.code-cell').first().waitFor()
+  assert.equal(await page.locator('.code-cell').count(),3)
+  assert.equal(await page.locator('#notes').inputValue(),saved()[2].note)
+}
+
 export async function checkLearningLabs(page,url) {
   const entries={
     3:{l3Section:8,l3Known:[0,9],l3Answers:{0:2}},

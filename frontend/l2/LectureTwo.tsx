@@ -3,7 +3,9 @@ import { BookOpen, Code2, FileText } from 'lucide-react'
 import type { Pair } from '../../content/cs231n/lessons'
 import { sections } from '../../content/cs231n/l2/sections'
 import python from '../../content/cs231n/l2/classification.py?raw'
-import { CodeCell, CodeDownloads, Guide, makeNotebook, NotebookButton, Title } from '../Chapter'
+import { CodeCell, CodeDownloads, makeNotebook, NotebookButton, Title } from '../Chapter'
+import { path } from '../../content/cs231n/l2/path'
+import { LectureGuide } from '../LectureGuide'
 import { Review, Test } from '../ChapterPractice'
 import { Classifier } from '../Classifier'
 import { Formula, Parallel, Resource } from '../lessonUI'
@@ -19,14 +21,14 @@ const book = makeNotebook('CS231n-L2-Classification.ipynb','cs231n_l2.py',python
 
 function Concepts(props:LessonView) {
   const en=props.language==='en'
-  return <Guide {...props} sections={sections} illustration={i=>{
+  return <LectureGuide view={props} path={path} sections={sections} illustration={i=>{
     switch(i) {
       case 0: return <Classifier english={en}/>
       case 1: return <Neighbors en={en}/>
       case 3: return <MatrixProduct en={en}/>
       case 4: return <Classifier english={en} details/>
-      case 5: return <Scores en={en}/>
-      case 6: return <Scores en={en} lossMode/>
+      case 5: return <Scores en={en} guided/>
+      case 6: return <Scores en={en} guided lossMode/>
       case 9: return <CodeDownloads book={book} en={en}/>
     }
   }} afterBlock={(i,block)=>{

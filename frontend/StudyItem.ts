@@ -2,7 +2,7 @@ import { createContext, useContext, useId, useLayoutEffect, useState } from 'rea
 import type { LiveMaterial, MaterialKind } from './liveMaterial'
 import type { Pair } from '../content/cs231n/lessons'
 
-export type StudyItem = {kind:'quiz'|'card'|'lab'|'assignment'|'notice'; index:number; label:Pair; text:string; revealed?:boolean}
+export type StudyItem = {kind:'quiz'|'card'|'lab'|'assignment'|'notice'|'recap'; index:number; label:Pair; text:string; revealed?:boolean}
 export const ItemContext = createContext<(item?:StudyItem)=>void>(()=>{})
 
 export const MaterialContext = createContext<LiveMaterial|null>(null)
@@ -37,7 +37,7 @@ export function useDynamicExample(text:string) {
 export function useStudyItem(kind:StudyItem['kind'], index:number, content:Pair, options:readonly string[]=[], revealed=false) {
   const publish=useContext(ItemContext)
   const numbered = kind==='quiz'?['Question','题目']:['Card','复习卡']
-  const named = kind==='lab' || kind==='assignment'
+  const named = kind==='lab' || kind==='assignment' || kind==='recap'
   const [en,zh] = named ? content : kind==='notice'
     ? ['Previous single-question result','旧版单题结果']
     : numbered.map(label=>label+' '+(index+1))

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import katex from 'katex'
 import { lessons } from '../content/cs231n/lessons.ts'
 import { sections } from '../content/cs231n/l2/sections.ts'
+import { path } from '../content/cs231n/l2/path.ts'
 import { questions, cards } from '../content/cs231n/l2/practice.ts'
 import {
   neighbors, linear, distribution, product, transpose, features, weights, gradients, logits, labels,
@@ -103,9 +104,20 @@ test('L2 is bilingual, renders its math, and keeps the original answer positions
   assert.deepEqual(questions[0].ask,old.ask)
   assert.deepEqual(questions[0].options,old.choices)
   assert.equal(questions[0].correct,old.correct)
+  assert.deepEqual(sections.map((s,i)=>s.optional?i+1:null).filter(Boolean),[8,9,10])
+  for(const pair of [path.goal,...path.flow,path.recall,path.next]) check(pair)
+  for(const {term,text} of path.summary) {check(term);check(text)}
+  assert.ok(path.checks.length>=3 && path.checks.length<=5)
+  for(const {question,answer,section} of path.checks) {
+    check(question)
+    check(answer)
+    assert.ok(sections[section-1] && !sections[section-1].optional)
+  }
   for(const section of sections) {
     for(const text of [section.heading,section.intro,section.tip]) check(text)
-    for(const {math,text} of section.blocks) {
+    if(section.detail) check(section.detail.title)
+    if(section.optional) check(section.optional.title)
+    for(const {math,text} of [...section.blocks,...section.detail?.blocks??[]]) {
       if(math) katex.renderToString(math,{throwOnError:true,strict:'error'})
       check(text)
     }

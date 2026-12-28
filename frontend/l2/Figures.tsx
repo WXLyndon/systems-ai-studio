@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from 'react'
-import { useMaterial } from '../StudyItem'
+import { useDynamicExample, useMaterial } from '../StudyItem'
 import { Move, RotateCcw } from 'lucide-react'
-import { distribution, examples, logits, neighbors, type Metric } from './model'
+import { distribution, examples, labels, logits, neighbors, type Metric } from './model'
 
 const colors = ['#83b5ff','#51d7bb','#ffa16d']
 const shade = (label:string)=>colors[label==='A'?0:1]
@@ -123,27 +123,27 @@ function LossCurve({p,loss,color,en}:{p:number; loss:number; color:string; en:bo
   </svg>
 }
 
-const defaults = logits[0]
 const fmt = (n:number)=>Math.abs(n)>0 && Math.abs(n)<0.00005?n.toExponential(1):n.toFixed(4)
 
-export function Scores({en,lossMode=false}:{en:boolean; lossMode?:boolean}) {
+export function Scores({en,lossMode=false,guided=false}:{en:boolean; lossMode?:boolean; guided?:boolean}) {
   const names = en?['Cat','Plane','Dog']:['猫','飞机','狗']
-  const [base,setBase] = useState(defaults)
-  const [target,setTarget] = useState(0)
+  const sample=guided && lossMode ? 1 : 0
+  const [base,setBase] = useState(logits[sample])
+  const [target,setTarget] = useState(labels[sample])
   const [temp,setTemp] = useState(1)
   const [offset,setOffset] = useState(false)
   const scores=base.map(s=>s+(offset?1000:0))
   const {probabilities,gradient,loss,shifted}=distribution(scores,target,temp)
-  useMaterial(`p=softmax(s/T), s=[${scores.join(", ")}], T=${temp}, offset=${offset?1000:0}${lossMode?", ℓ=−log p[y], y="+target:""}`)
+  const example=useDynamicExample(`p=softmax(s/T), s=[${scores.join(", ")}], T=${temp}, offset=${offset?1000:0}${lossMode?", ℓ=−log p[y], y="+target:""}`)
   function reset() {
-    setBase(defaults)
-    setTarget(0)
+    setBase(logits[sample])
+    setTarget(labels[sample])
     setTemp(1)
     setOffset(false)
   }
-  return <figure className="l4-board scores">
+  return <figure className="l4-board scores" data-example={example}>
     <div className="row score-actions">
-      {lossMode ? <>
+      {guided && lossMode ? <strong>{en?'Photo 2 · Plane':'样本 2 · 真实类别为飞机'}</strong> : lossMode ? <>
         <b>{en?'Target':'真实类别'}</b>
         <div className="l4-switch">{names.map((name,i)=>
           <button key={i} aria-pressed={target===i} onClick={()=>setTarget(i)}>{name}</button>)}</div>
@@ -152,8 +152,8 @@ export function Scores({en,lossMode=false}:{en:boolean; lossMode?:boolean}) {
       </div>}
       <Reset en={en} reset={reset}/>
     </div>
-    <div className="score-grid">
-      <span>Logits</span><span>{en?'Probability':'概率'} p</span><span>{lossMode?'∂ℓ / ∂s':'(s − max) / T'}</span>
+    <div className={guided?'score-grid simple-scores':'score-grid'}>
+      <span>Logits</span><span>{en?'Probability':'概率'} p</span>{!guided && <span>{lossMode?'∂ℓ / ∂s':'(s − max) / T'}</span>}
       {names.map((name,i)=><div key={i} className="score-item">
         <label style={{color:colors[i]}}>
           <span>{name}</span>
@@ -165,19 +165,23 @@ export function Scores({en,lossMode=false}:{en:boolean; lossMode?:boolean}) {
           <i style={{width:100*probabilities[i]+'%',background:colors[i]}}/>
           <b>{fmt(probabilities[i])}</b>
         </div>
-        <b className={lossMode && target===i?'truth':''}>{fmt(lossMode?gradient[i]:shifted[i])}</b>
+        {!guided && <b className={lossMode && target===i?'truth':''}>{fmt(lossMode?gradient[i]:shifted[i])}</b>}
       </div>)}
     </div>
+    {guided && <div className="row metrics" aria-live="polite">
+      <span>{en?'Highest score':'最高分'} · {names.filter((_,i)=>scores[i]===Math.max(...scores)).join(' / ')}</span>
+      <span>{lossMode?(en?'Loss ':'损失 ')+fmt(loss):'∑ p = 1'}</span>
+    </div>}
     {lossMode ? <div className="loss-output">
       <div className="row metrics">
         <span>ℓ = −ln({fmt(probabilities[target])})</span><strong>{fmt(loss)}</strong>
       </div>
       <LossCurve p={probabilities[target]} loss={loss} color={colors[target]} en={en}/>
-      <div className="row metrics">
+      {!guided && <div className="row metrics">
         <span>∑ ∂ℓ / ∂s = {Number(gradient.reduce((a,b)=>a+b,0).toFixed(10))}</span>
         <span>N = 1 · T = 1</span>
-      </div>
-    </div> : <>
+      </div>}
+    </div> : !guided && <>
       <label className="l4-slider">{en?'Temperature':'温度'} T
         <input type="range" min=".25" max="3" step=".05" value={temp} onChange={e=>setTemp(e.target.valueAsNumber)}/>
         <b>{temp.toFixed(2)}</b>

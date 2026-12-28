@@ -161,11 +161,11 @@ export function Reader(props: LessonView) {
       <button aria-pressed={!!opened} onClick={()=>patch({[practice.open]:true})}>{compact(practice.title,language)}</button>
     </div>}
     {WorkshopPage?<WorkshopPage {...props}/>:<Activity {...props}/>}
-    <footer className="reader-actions">
+    {!(tab==='concepts' && chapterFor(lesson.id)?.guided) && <footer className="reader-actions">
       {active.id !== 'quiz' && !opened && <button aria-pressed={done} className={done?'finished':'primary'} onClick={()=>patch({[active.field]:!done})}>
         <Check/>{done?(en?'Completed · Undo':'已完成 · 撤销'):(en?'Mark complete':action)}
       </button>}
       {next && <button className="secondary" aria-label={en?'Next activity: '+next.en:'下一项 · '+next.label} onClick={()=>go(next.id)}>{en?next.en:next.label}<ArrowRight/></button>}
-    </footer>
+    </footer>}
   </div>
 }
