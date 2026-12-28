@@ -92,6 +92,32 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(self.request()[1], {"revision": 2, "state": data})
         self.assertEqual(self.preview(data)[1], {"state": data, "normalized": False})
 
+    def test_learning_path_preview_roundtrip_and_invalid_positions_are_atomic(self):
+        old = study("before")
+        self.assertEqual(self.put(old)[0], 200)
+        path = {"lessons": {"1": {"tab": "review", "review": 4},
+                            "2": {"tab": "concepts", "sections": [0, 9], "quiz": 8, "recap": True},
+                            "12": {"tab": "visualizer"}}, "returnTo": 1}
+        new = {**old, "learningPath": path, "tab": "assignment"}
+        new["entries"] = {**old["entries"], "2": {**old["entries"]["2"], "foundationsOpen": True,
+                                                   "l2Section": 6, "foundationsSection": 4}}
+        self.assertEqual(self.preview(new)[1]["state"], new)
+        self.assertEqual(self.put(new, 1)[0], 200)
+        for invalid in [None, [], {}, {"lessons": []}, {"lessons": {"01": {}}},
+                        {"lessons": {"9": {}}}, {**path, "returnTo": True}, {**path, "returnTo": 10},
+                        {"lessons": {"13": {"sections": [0]}}},
+                        *({"lessons": {"1": item}} for item in [
+                            None, {"tab": "unknown"}, {"sections": [0, 0]}, {"sections": [[1]]},
+                            {"sections": [-1]}, {"sections": [5]}, {"sections": [True]},
+                            {"quiz": 5}, {"review": -1}, {"review": False}, {"recap": 1}])]:
+            with self.subTest(invalid=invalid):
+                bad = {**new, "learningPath": invalid}
+                self.assertEqual(self.preview(bad)[0], 400)
+                self.assertEqual(self.put(bad, 2)[0], 400)
+        self.assertEqual(self.request()[1], {"revision": 2, "state": new})
+        self.assertEqual(self.put(self.preview(old)[1]["state"], 2)[0], 200)
+        self.assertEqual(self.request()[1]["state"], old)
+
     def test_preview_rejects_duplicate_and_invalid_imports_without_side_effects(self):
         self.put(study("keep"))
         for entries in ({"2": {}, "02": {}}, {"²": {}, "０２": {}}):

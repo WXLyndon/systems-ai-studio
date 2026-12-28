@@ -3,6 +3,7 @@ import { ArrowUpRight, CheckCheck, Download, FileJson, FileText, Search, Upload,
 import { lessons } from '../content/cs231n/lessons'
 import { completed, type Study, type SaveStatus, type RestoreResult, type Snapshot } from './journal'
 import { lectureChanges, readStudy, workshopChanges, writeStudy } from './progress'
+import { positionChanges } from './learningPath'
 import { notesFor, notebookMarkdown, noteChanges, searchNotes } from './noteLibrary'
 import { download } from './Notes'
 import './notebookLibrary.css'
@@ -37,6 +38,8 @@ function Comparison({study,candidate,t}:{study:Study;candidate:Candidate;t:Trans
   const current=summary(study), incoming=summary(candidate.state)
   const changes=noteChanges(study,candidate.state)
   const lectures=lectureChanges(study,candidate.state)
+  const positions=positionChanges(study,candidate.state)
+  const origin=study.learningPath?.returnTo
   const workshops=workshopChanges(study,candidate.state)
   const labels={
     watched:t('视频','Video'),read:t('阅读','Reading'),lab:t('实验','Lab'),
@@ -64,8 +67,14 @@ function Comparison({study,candidate,t}:{study:Study;candidate:Candidate;t:Trans
           </tr>)}
       </tbody>
     </table>
-    {!!lectures.length && <div className="lecture-changes">
+    {origin!==undefined && origin!==candidate.state.learningPath?.returnTo &&
+      <p className="loss">{t('专项返回位置将更改或清除','Workshop return point changes or clears')} · L{origin}</p>}
+    {!!(lectures.length || positions.length) && <div className="lecture-changes">
       <strong>{t('逐讲进度变化','Lecture progress changes')}</strong>
+      {positions.map(({id,sections,moved})=><p key={'path-'+id}><b>L{id}</b>
+        {!!sections.length && <span className="loss">{t('将清除已读小节','Section marks lost')} · {sections.join(', ')}</span>}
+        {moved && <span>{t('续读位置将更改或清除','Resume position changes or clears')}</span>}
+      </p>)}
       {lectures.map(({id,flags,answer,quizMode,answers,removed,section})=>
         <p key={id}><b>L{id}</b>
           {!!flags.length && <span className="loss">{t('将清除标记','Marks lost')} · {flags.map(f=>labels[f]).join(', ')}</span>}

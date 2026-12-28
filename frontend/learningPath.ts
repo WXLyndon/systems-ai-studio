@@ -1,0 +1,78 @@
+import type { Entry, Study, Tab } from './journal'
+import { activeWorkshop, mainKey, workshopFor } from './progress'
+
+// The existing section cursor stays in the chapter. These fields describe the
+// reader, independently of grades, mastered cards and the workshop cursor.
+export type Position = {
+  tab?:Tab
+  sections?:number[]
+  recap?:boolean
+  quiz?:number
+  review?:number
+}
+export type LearningPath = {
+  lessons:Record<number,Position>
+  returnTo?:number
+}
+
+export function remember(study:Study,change:Position):Study {
+  const {lesson,learningPath}=study
+  const lessons=learningPath?.lessons
+  return {...study,learningPath:{...learningPath,lessons:{
+    ...lessons,[lesson]:{...lessons?.[lesson],...change},
+  }}}
+}
+
+export function resumeTab(study:Study,id:number):Tab {
+  const entry=study.entries[id]??{}
+  if(study.lesson===id && !activeWorkshop(id,study.tab,entry)) return study.tab
+  const last=study.learningPath?.lessons[id]?.tab
+  if(last) return last
+  const key=mainKey(id)
+  // For an old journal we know the section, but not the last activity per lecture.
+  return entry.watched || entry.read || (key && entry.chapters?.[key]?.section!==undefined) ? 'concepts':'lecture'
+}
+
+export function returnLesson(study:Study) {
+  return study.learningPath?.returnTo ?? study.lesson
+}
+
+export function visit(study:Study,lesson:number,options:{tab?:Tab;workshop?:boolean}={}):Study {
+  const origin=study.lesson
+  const current=activeWorkshop(origin,study.tab,study.entries[origin]??{})
+  const target=workshopFor(lesson)
+  const opening=options.workshop && target
+  const tab=opening?'assignment':options.tab??resumeTab(study,lesson)
+  if(origin===lesson && tab===study.tab && !!opening===!!current) return study
+
+  // Visiting several workshops in a row retains the original lecture as home.
+  let next=current?study:remember(study,{tab:study.tab})
+  const path:LearningPath={...next.learningPath,lessons:next.learningPath?.lessons??{}}
+  if(opening) path.returnTo=current?returnLesson(study):origin
+  else delete path.returnTo
+  next={...next,lesson,tab,learningPath:path}
+  function setWorkshop(id:number,open:boolean) {
+    const practice=workshopFor(id)
+    if(!practice || !!next.entries[id]?.[practice.open]===open) return
+    next={...next,entries:{...next.entries,[id]:{...next.entries[id],[practice.open]:open}}}
+  }
+  if(current && origin!==lesson) setWorkshop(origin,false)
+  setWorkshop(lesson,!!opening)
+  return opening?next:remember(next,{tab})
+}
+
+export function coreProgress(entry:Entry) {
+  const done=[entry.read,entry.lab,entry.reviewed].filter(Boolean).length
+  return {done,mastered:done===3}
+}
+
+export function positionChanges(current:Study,incoming:Study) {
+  return Object.entries(current.learningPath?.lessons??{}).flatMap(([id,before])=>{
+    const after=incoming.learningPath?.lessons[Number(id)]
+    const sections=before.sections?.filter(i=>!after?.sections?.includes(i)).map(i=>i+1)??[]
+    const moved=!!((before.tab && before.tab!==after?.tab) || (before.recap && !after?.recap) ||
+      (before.quiz!==undefined && before.quiz!==after?.quiz) ||
+      (before.review!==undefined && before.review!==after?.review))
+    return sections.length || moved ? [{id,sections,moved}]:[]
+  })
+}

@@ -81,7 +81,17 @@ export function navigationColumns(count:number,wide:number,compact:number) {
   return {'--nav-columns':columns(wide),'--compact-columns':columns(compact)} as CSSProperties
 }
 
-export function Guide({language, patchProgress, progress, capture, sections, illustration, afterBlock, extra}: LessonView & {
+export function SectionMark({index,marked,patchProgress,en}:{
+  index:number;marked:number[];patchProgress:LessonView['patchProgress'];en:boolean
+}) {
+  const done=marked.includes(index)
+  return <button className="study-link section-mark" aria-pressed={done}
+    onClick={()=>patchProgress({section:index},{sections:done?marked.filter(i=>i!==index):[...marked,index]})}>
+    <Check size={14}/>{done?(en?'Section read · Undo':'本节已读 · 撤销'):(en?'Mark section read':'标记本节已读')}
+  </button>
+}
+
+export function Guide({language, patchProgress, progress, position, capture, sections, illustration, afterBlock, extra}: LessonView & {
   sections: ChapterSection[]
   illustration?: (index:number) => React.ReactNode
   afterBlock?: (section:number, block:number) => React.ReactNode
@@ -89,6 +99,7 @@ export function Guide({language, patchProgress, progress, capture, sections, ill
 }) {
   const idx = progress.section ?? 0
   const section = sections[idx]
+  const marked=position?.sections??[]
   const en = language==='en'
   const nav = useRef<HTMLElement>(null)
   const codeIndex=sections.findIndex(s=>s.codeCells)
@@ -115,7 +126,7 @@ export function Guide({language, patchProgress, progress, capture, sections, ill
   return <>
     <nav ref={nav} className="l4-index" style={navigationColumns(sections.length,6,5)} aria-label={en?'Chapter sections':'本讲小节'}>
       {sections.map((s,i)=><button key={i} aria-current={idx===i?'step':undefined} onClick={()=>select(i)}>
-        <span>{twoDigits(i+1)}</span>{compact(s.label,language)}
+        <span>{twoDigits(i+1)}</span>{compact(s.label,language)}{marked.includes(i) && <Check size={13} aria-label={en?'Read':'已读'}/>}
       </button>)}
     </nav>
     <section className="l4-section" key={idx}>
@@ -137,6 +148,7 @@ export function Guide({language, patchProgress, progress, capture, sections, ill
       </div>)}
       <div className="takeaway"><h3><Lightbulb size={16}/>{en?'Check your understanding':'停下来想一想'}</h3>
         <Parallel text={section.tip} language={language}/>
+        <SectionMark index={idx} marked={marked} patchProgress={patchProgress} en={en}/>
         {cell>=0 && <button className="cell-reading" onClick={()=>select(codeIndex,cell)}>
           <ArrowLeft size={14}/>
           {en?`See section ${twoDigits(codeIndex+1)}, cell ${cell+1}`:`查看第 ${twoDigits(codeIndex+1)} 节第 ${cell+1} 格`}

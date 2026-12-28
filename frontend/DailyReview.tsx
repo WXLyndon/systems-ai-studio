@@ -9,6 +9,7 @@ import { compact, Parallel } from './lessonUI'
 import { mainKey, workshopFor } from './progress'
 import { quizOptions } from './quizOptions'
 import { dailyDeck, overview, recordReview, reviewDay, workshopChecks, type ReviewItem } from './review'
+import type { LessonView } from './Reader'
 import './dailyReview.css'
 
 type Props={
@@ -17,6 +18,7 @@ type Props={
   status:SaveStatus
   retry:()=>void
   close:()=>void
+  nextLecture?:LessonView['nextLecture']
 }
 
 const labels:Record<ReviewItem['kind'],Pair>={
@@ -25,8 +27,14 @@ const labels:Record<ReviewItem['kind'],Pair>={
 }
 
 function Progress({study}:{study:Study}) {
-  const {tasks,workshops}=overview(study)
-  const rows=[{title:['Core tasks','主线任务'] as Pair,done:tasks.done,size:tasks.total},...workshops]
+  const {core,videos,quizzes,coding,workshops}=overview(study)
+  const rows=[
+    {title:['Core mastered','核心掌握'] as Pair,done:core.done,size:core.total},
+    {title:['Videos watched','视频观看'] as Pair,done:videos,size:core.total},
+    {title:['Quizzes passed','深入学习 · 自测通过'] as Pair,done:quizzes,size:core.total},
+    {title:['Coding practice','编程实践'] as Pair,done:coding,size:core.total},
+    ...workshops,
+  ]
   return <div className="daily-overview">
     {rows.map(({title,done,size})=><div key={title[0]}>
       <div className="row"><span>{compact(title,study.language)}</span><b>{done} / {size}</b></div>
@@ -117,7 +125,7 @@ function Practice({item,study,save,blocked,finish}:Pick<Props,'study'|'save'> & 
   </>
 }
 
-export default function DailyReview({study,save,status,retry,close}:Props) {
+export default function DailyReview({study,save,status,retry,close,nextLecture}:Props) {
   const language=study.language, en=language==='en'
   const t=(zh:string,english:string)=>en?english:zh
   const dialog=useRef<HTMLDialogElement>(null)
@@ -188,6 +196,8 @@ export default function DailyReview({study,save,status,retry,close}:Props) {
         <Progress study={study}/>
         <div className="daily-actions">
           <button className="secondary" onClick={again}><RotateCcw/>{t('再来一轮','New round')}</button>
+          {nextLecture && !nextLecture.optional && <button className="secondary" disabled={blocked}
+            onClick={()=>{close();nextLecture.open()}}>{t('下一讲','Next lecture')} · L{nextLecture.id}<ArrowRight/></button>}
           <button className="primary" onClick={close}>{t('返回课程','Back to course')}</button>
         </div>
       </>)}

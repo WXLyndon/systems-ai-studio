@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 const codex={id:'codex',name:'Codex',available:true,defaultChoice:{provider:'codex',model:null,effort:'high'}}
 const other={id:'other',name:'Example AI',available:true,defaultChoice:null}
 const emptyChat={protocol:1,providers:[codex],available:true,sessions:[],turns:[]}
+// Formula prompts depend on a concepts page. A brand-new journal opens L1 video.
+const concepts={lesson:2,tab:'concepts',language:'stack',entries:{}}
 
 // Run with a fresh Playwright Page against a local build. Intercept every API
 // call before navigation so the test cannot access a real journal or tutor.
@@ -504,7 +506,7 @@ export async function checkTutorContext(page,url) {
     provider:i===4?'other':'codex',question:'previous '+i,answer:i===1?'x'.repeat(16000):'reply '+i}))
   await page.route('**/api/**',route=>{
     const req=route.request(), path=new URL(req.url()).pathname
-    if (path==='/api/journal') return route.fulfill({headers:{'X-Studio-Instance':'test'},json:{revision:0,state:null}})
+    if (path==='/api/journal') return route.fulfill({headers:{'X-Studio-Instance':'test'},json:{revision:0,state:concepts}})
     if (path==='/api/tutor') return route.fulfill({json:{...emptyChat,session,providers:[codex,other],turns,
       sessions:[{session,title:'Example',count:turns.length}]}})
     if (path==='/api/tutor/ask') {
@@ -1056,7 +1058,7 @@ export async function checkTutorPrompts(page,url) {
   const asks=[],unexpected=[]
   await page.route('**/api/**',route=>{
     const req=route.request(), path=new URL(req.url()).pathname
-    if (path==='/api/journal') return route.fulfill({headers:{'X-Studio-Instance':'test'},json:{revision:0,state:null}})
+    if (path==='/api/journal') return route.fulfill({headers:{'X-Studio-Instance':'test'},json:{revision:0,state:concepts}})
     if (path==='/api/tutor') return route.fulfill({json:emptyChat})
     if (path==='/api/tutor/ask') {
       asks.push(req.postDataJSON())
@@ -1194,6 +1196,7 @@ export async function checkTutorPrompts(page,url) {
   await tab('自测')
   for (const [id,expected] of [[12,['A0','B1','C−1']],[13,['A0.9','B0.2','C0.1']]]) {
     await page.locator('.catalog .outline-item').filter({has:page.getByText(String(id),{exact:true})}).click()
+    await tab('自测')
     await options.first().waitFor()
     assert.deepEqual(await options.allTextContents(),expected)
     await checkVisibleOptions()
@@ -1212,6 +1215,7 @@ export async function checkTutorPrompts(page,url) {
   await content.filter({hasText:'现在没有要重建的原图'}).waitFor()
   assert.doesNotMatch(await content.textContent(),/去掉判别器|从先验中采样 z/)
   await choose(12)
+  await tab('交互实验')
   await button('模拟表征坍塌').click()
   await preview.click()
   await content.filter({hasText:'InfoNCE = 1.0986'}).waitFor()
@@ -1230,6 +1234,7 @@ export async function checkTutorPrompts(page,url) {
   await page.locator('.diagnosis input').press('End')
   await content.filter({hasText:'gap (val − train)=0.82'}).waitFor()
   await choose(5)
+  await tab('交互实验')
   await page.locator('.cnn .lab-modes button').last().click()
   await button('dY = j − i').click()
   await preview.click()
@@ -1246,7 +1251,7 @@ export async function checkTutorDraftRecovery(page,url) {
     question:'local '+i,answer:'old '+i,mode:'explain'}))
   await page.route('**/api/**',route=>{
     const req=route.request(),u=new URL(req.url())
-    if (u.pathname==='/api/journal') return route.fulfill({headers:{'X-Studio-Instance':'test'},json:{revision:0,state:null}})
+    if (u.pathname==='/api/journal') return route.fulfill({headers:{'X-Studio-Instance':'test'},json:{revision:0,state:concepts}})
     if (u.pathname==='/api/tutor') {
       const current=u.searchParams.get('session')||session
       return route.fulfill({json:{...emptyChat,session:current,sessions:[{session,title:'old',count:2}],
@@ -1515,7 +1520,7 @@ export async function checkTutorModePreferences(page,url) {
   const asks=[]
   await page.route('**/api/**',route=>{
     const req=route.request(),u=new URL(req.url())
-    if (u.pathname==='/api/journal') return route.fulfill({headers:{'X-Studio-Instance':'test'},json:{revision:0,state:null}})
+    if (u.pathname==='/api/journal') return route.fulfill({headers:{'X-Studio-Instance':'test'},json:{revision:0,state:concepts}})
     if (u.pathname==='/api/tutor') return route.fulfill({json:{...emptyChat,session:u.searchParams.get('session')||null}})
     if (u.pathname==='/api/tutor/providers') return route.fulfill({json:[{...codex,
       models:[{id:'demo',name:'Demo',efforts:['high'],defaultEffort:'high'}]}]})

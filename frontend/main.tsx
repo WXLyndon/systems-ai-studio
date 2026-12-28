@@ -3,7 +3,8 @@ import { createRoot } from 'react-dom/client'
 import { Bot, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Languages, Maximize, Minimize, NotebookPen, PanelLeft, Video } from 'lucide-react'
 import { groups, lessons } from '../content/cs231n/lessons'
 import { JournalRecovery, loadJournal, useJournal, type Language, type Snapshot, type Tab } from './journal'
-import { activeKey, updateProgress, workshopFor, writeStudy } from './progress'
+import { activeKey, activeWorkshop, updateProgress, workshopFor, writeStudy } from './progress'
+import { remember, returnLesson, visit } from './learningPath'
 import { Reader, tabs, type LessonView } from './Reader'
 import { Sidebar } from './Sidebar'
 import { coreLessons as core } from './review'
@@ -53,6 +54,7 @@ function App({start}: {start: Snapshot}) {
   const lesson = lessons[index]
   const entry = entries[id] ?? {}
   const chapter = activeKey(id,tab,entry)
+  const title = activeWorkshop(id,tab,entry)?.title??lesson.title
   const progress = chapter ? entry.chapters?.[chapter]??{} : {}
   const en = language==='en'
   const bilingual = language==='stack'||language==='split'
@@ -175,14 +177,14 @@ function App({start}: {start: Snapshot}) {
     else setPanes({...panes,[side]:open})
   }
   function select(n:number, openWorkshop=false) {
-    const practice=workshopFor(n)
-    const updated = practice && (openWorkshop || entries[n]?.[practice.open])
-      ? {...entries,[n]:{...entries[n],[practice.open]:openWorkshop}} : entries
-    save({...study,lesson:n,tab:practice && openWorkshop?'assignment':tab,entries:updated})
+    const next=visit(study,n,{workshop:openWorkshop})
+    if(next!==study) save(next)
     setDrawer(undefined)
   }
-  function go(t:Tab) {
-    save({...study,tab:t})
+  const go:LessonView['go']=(t,changes)=>{
+    const next=visit(study,id,{tab:t})
+    if(changes) save({...next,entries:{...next.entries,[id]:{...next.entries[id],...changes}}})
+    else if(next!==study) save(next)
     setDrawer(undefined)
   }
   function toggleFocus() {
@@ -190,15 +192,17 @@ function App({start}: {start: Snapshot}) {
     setDrawer(undefined)
   }
   const patch: LessonView['patch'] = changes=>save({...study,entries:{...entries,[id]:{...entry,...changes}}})
-  const patchProgress:LessonView['patchProgress'] = changes=>{
+  const patchProgress:LessonView['patchProgress'] = (changes,position)=>{
     if (!chapter) throw new Error('No active chapter')
-    patch(updateProgress(entry,chapter,changes))
+    const next=position?remember(study,position):study
+    // Moving to another card or question must not start a chapter or change a grade.
+    save(Object.keys(changes).length?{...next,entries:{...entries,[id]:updateProgress(entry,chapter,changes)}}:next)
   }
   function openNote(n:number,start:number,end:number) {
     setLibrary(false)
     setPreview(false)
     setTutoring(false)
-    if(n!==id) save({...study,lesson:n})
+    if(n!==id) save(visit(study,n))
     changePanel('right',true)
     requestAnimationFrame(()=>{
       const editor=document.querySelector<HTMLTextAreaElement>('#notes')
@@ -236,7 +240,12 @@ function App({start}: {start: Snapshot}) {
       }}/>
   }
 
-  const view = {lesson,entry,language,tab,go,patch,capture,progress,patchProgress}
+  const following=lessons[index+1]
+  const view:LessonView = {lesson,entry,language,tab,go,patch,capture,progress,patchProgress,
+    position:study.learningPath?.lessons[id]??{},
+    nextLecture:following && {id:following.id,optional:!core.includes(following),open:()=>select(following.id)},
+    workshop:workshopFor(id) && {open:()=>select(id,true),origin:returnLesson(study),back:()=>select(returnLesson(study))},
+  }
   const outline = en?'Course outline':'课程目录'
   const notes = en?'Notebook':'笔记'
   const tutor = en?'AI tutor':'AI 助教'
@@ -306,7 +315,7 @@ function App({start}: {start: Snapshot}) {
       </aside>}
       <main inert={!!drawer}>
         <nav className="tabs" aria-label={en?'Lesson activities':'学习页签'}>
-          {tabs.map(t=><button key={t.id} onClick={()=>go(t.id)} aria-label={en?t.en:t.label} aria-current={tab===t.id?'page':undefined}>
+          {tabs.map(t=><button key={t.id} onClick={()=>{if(t.id!==tab) go(t.id)}} aria-label={en?t.en:t.label} aria-current={tab===t.id?'page':undefined}>
             <t.icon size={16}/><span>{en?t.en:t.label}</span><span className="short">{shortLabels[t.id][en?0:1]}</span>
           </button>)}
         </nav>
@@ -320,8 +329,8 @@ function App({start}: {start: Snapshot}) {
                 <button className="icon" disabled={index===lessons.length-1} aria-label={en?'Next lecture':'下一讲'} title={en?'Next lecture':'下一讲'} onClick={()=>select(lessons[index+1].id)}><ChevronRight/></button>
               </div>
             </div>
-            <h1>{lesson.title[language==='zh'?1:0]}</h1>
-            {bilingual && <div className="subtitle">{lesson.title[1]}</div>}
+            <h1>{title[language==='zh'?1:0]}</h1>
+            {bilingual && <div className="subtitle">{title[1]}</div>}
             <PanelBoundary key={restored+'-'+id+'-'+tab} en={en}>
               <MaterialContext.Provider value={material}>
                 <ClearSelectionContext.Provider value={clearSelection}>
@@ -346,7 +355,8 @@ function App({start}: {start: Snapshot}) {
         </PanelBoundary>
       </aside>}
     </div>
-    {review && <DailyReview study={study} save={save} status={status} retry={retry} close={()=>setReview(false)}/>}
+    {review && <DailyReview study={study} save={save} status={status} retry={retry}
+      nextLecture={activeWorkshop(id,tab,entry)?undefined:view.nextLecture} close={()=>setReview(false)}/>}
     {library && <NotebookLibrary study={study} original={start} status={status} generating={generating}
       close={()=>setLibrary(false)} jump={openNote} restore={restore}
       restored={()=>{setRecovery(false);setPreview(false);setRestored(n=>n+1);scroll.current?.scrollTo(0,0)}}/>}

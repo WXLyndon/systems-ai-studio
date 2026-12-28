@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { lessons, type Lesson } from '../content/cs231n/lessons'
 import { chapterFor } from './chapters'
+import type { LearningPath } from './learningPath'
 import { courseId, defaultLesson, mainKey, readStudy, writeStudy, type Chapters, type StoredEntry, type WorkshopKey } from './progress'
 
 export type Language = 'en' | 'zh' | 'stack' | 'split'
@@ -22,6 +23,7 @@ export interface Study {
   tab: Tab
   language: Language
   entries: Record<number, Entry>
+  learningPath?: LearningPath
 }
 export interface Snapshot {
   instance: string
@@ -34,7 +36,7 @@ export interface Snapshot {
 export type RestoreResult = 'restored'|'busy'|'conflict'|'invalid'|'unverified'
 export type SaveStatus = 'saved' | 'saving' | 'failed' | 'conflict' | 'unverified'
 export const initial: Study = {
-  course: courseId, lesson: defaultLesson, tab: 'concepts', language: 'stack', entries: { 1: { watched: true }, 2: { watched: true } },
+  course: courseId, lesson: lessons[0].id, tab: 'lecture', language: 'stack', entries: {},
 }
 export function completed(entry: Entry, lesson: Lesson) {
   const chapter=chapterFor(lesson.id)
@@ -68,7 +70,7 @@ export async function loadJournal(): Promise<Snapshot> {
   record.state = record.state===null ? initial : readStudy(record.state)
   if (!lessons.some(l => l.id === record.state.lesson)) {
     if (!Number.isInteger(record.state.lesson)) throw new Error('Invalid lecture')
-    return {...record,recoveredLesson:record.state.lesson,state:{...record.state,lesson:initial.lesson}}
+    return {...record,recoveredLesson:record.state.lesson,state:{...record.state,lesson:defaultLesson}}
   }
   return record
 }

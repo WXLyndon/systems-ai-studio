@@ -1,6 +1,8 @@
 import { useRef } from 'react'
 import { Check, CheckCheck, Code, Download, List, NotebookPen, PanelRightClose, Quote, Search, Eye, Pencil } from 'lucide-react'
 import { completed, type SaveStatus } from './journal'
+import { coreProgress } from './learningPath'
+import { activeWorkshop } from './progress'
 import { tabs, type LessonView } from './Reader'
 import { formatSelection } from './noteLibrary'
 import { deferred, PanelBoundary } from './PanelBoundary'
@@ -44,6 +46,8 @@ export function Notes({view,status,close,preview,toggle,library}: {
   const {lesson,entry,language,tab,go,patch} = view
   const en = language==='en'
   const done = completed(entry,lesson)
+  const core=coreProgress(entry)
+  const opened=activeWorkshop(lesson.id,tab,entry)
   const note = entry.note || ''
   const editor = useRef<HTMLTextAreaElement>(null)
   const closeTitle = en?'Close notebook':'收起学习面板'
@@ -56,24 +60,34 @@ export function Notes({view,status,close,preview,toggle,library}: {
     el.focus()
     requestAnimationFrame(()=>el.setSelectionRange(start,end))
   }
-  return <>
-    <section className="checklist">
-      <div className="row">
-        <h3>{en?'Lesson progress':'本讲进度'}<span>{done.filter(Boolean).length} / {done.length}</span></h3>
-        <button className="icon" onClick={close} aria-label={closeTitle} title={closeTitle}><PanelRightClose/></button>
-      </div>
-      <div className="segments">{tabs.map((t,i)=><i key={t.id} className={done[i]?'filled':''}/>)}</div>
-      {tabs.map((t,i)=><div key={t.id} className={`task ${done[i]?'done':''}`}>
+  function task(id:LessonView['tab']) {
+    const i=tabs.findIndex(t=>t.id===id)
+    const t=tabs[i]
+    const label=!en?t.task:id==='visualizer'?'Test an example':id==='review'?'Explain from memory':t.en
+    return <div key={t.id} className={`task ${done[i]?'done':''}`}>
         <button className="check" role={t.id==='quiz'?'button':'checkbox'} aria-checked={t.id==='quiz'?undefined:done[i]}
-          aria-label={t.id==='quiz'?(en?'Open quiz':'打开自测'):(en?t.en:t.task)}
+          aria-label={t.id==='quiz'?(en?'Open quiz':'打开自测'):label}
           title={t.id==='quiz'?(en?'Open quiz':'通过自测后自动完成'):undefined}
           onClick={()=>t.id==='quiz'?go(t.id):patch({[t.field]:!done[i]})}>
           {done[i] && <Check size={12} strokeWidth={3}/>}
         </button>
-        <button className="task-name" onClick={()=>go(t.id)}>{en?t.en:t.task}
-          {!done[i] && tab===t.id && <i>{en?'Current':'当前'}</i>}
+        <button className="task-name" onClick={()=>go(t.id)}>{label}
+          {!done[i] && tab===t.id && !opened && <i>{en?'Current':'当前'}</i>}
         </button>
-      </div>)}
+      </div>
+  }
+  return <>
+    <section className="checklist">
+      <div className="row">
+        <h3>{opened && 'L'+lesson.id+' · '}{en?'Core self-check':'核心掌握'}<span>{core.done} / 3</span></h3>
+        <button className="icon" onClick={close} aria-label={closeTitle} title={closeTitle}><PanelRightClose/></button>
+      </div>
+      <div className="segments">{[entry.read,entry.lab,entry.reviewed].map((value,i)=><i key={i} className={value?'filled':''}/>)}</div>
+      {task('concepts')}{task('visualizer')}{task('review')}
+      <div className="task-label">{en?'Video':'视频观看'}</div>
+      {task('lecture')}
+      <div className="task-label">{en?'Optional · In depth & code':'选学 · 深入与编程'}</div>
+      {task('quiz')}{task('assignment')}
     </section>
     <div className="notebook">
       <div className="row">

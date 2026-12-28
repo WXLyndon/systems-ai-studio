@@ -4,6 +4,8 @@ import { useStudyItem } from './StudyItem'
 import { labeledOptions } from './quizOptions'
 import { chapterFor, workshopPages } from './chapters'
 import { workshopFor, activeWorkshop, type ChapterProgress } from './progress'
+import type { Position } from './learningPath'
+import { CoreCheck, NextLecture } from './CoreCheck'
 import { ArrowRight, BookOpen, Check, CirclePlay, ClipboardList, Code2, FileText, FlaskConical, Lightbulb, NotebookPen, RotateCcw, SquareArrowOutUpRight, Video } from 'lucide-react'
 import { readings, schedule, slides } from '../content/cs231n/resources'
 import { type Lesson } from '../content/cs231n/lessons'
@@ -14,27 +16,38 @@ import { electiveExcerpt, ElectiveNotes, ExperimentPanel } from './Experiments'
 export const tabs = [
   { id: 'lecture', label: '课程视频', en: 'Lecture', icon: Video, field: 'watched', task: '观看视频', action: '视频已看完' },
   { id: 'concepts', label: '核心概念', en: 'Concepts', icon: BookOpen, field: 'read', task: '阅读核心概念', action: '已读完本节' },
-  { id: 'visualizer', label: '交互实验', en: 'Visualizer', icon: FlaskConical, field: 'lab', task: '完成交互实验', action: '实验已完成' },
+  { id: 'visualizer', label: '交互实验', en: 'Visualizer', icon: FlaskConical, field: 'lab', task: '动手验证（含正文）', action: '实验已完成' },
   { id: 'assignment', label: '编程作业', en: 'Assignment', icon: Code2, field: 'practice', task: '完成编程练习', action: '练习已完成' },
   { id: 'quiz', label: '自测', en: 'Quiz', icon: ClipboardList, field: 'answer', task: '通过自测', action: '' },
-  { id: 'review', label: '复习', en: 'Review', icon: RotateCcw, field: 'reviewed', task: '独立复述知识点', action: '已完成复习' },
+  { id: 'review', label: '复习', en: 'Review', icon: RotateCcw, field: 'reviewed', task: '能独立复述', action: '能独立复述' },
 ] as const
 
 export type LessonView = {
   lesson: Lesson; language: Language; entry: Entry; tab: Tab
   progress: ChapterProgress
-  patchProgress: (changes:ChapterProgress) => void
-  go: (tab: Tab) => void
+  position: Position
+  patchProgress: (changes:ChapterProgress,position?:Position) => void
+  go: (tab: Tab,changes?:Entry) => void
+  nextLecture?: {id:number;optional:boolean;open:()=>void}
+  workshop?: {origin:number;open:()=>void;back:()=>void}
   patch: (changes: Entry) => void
   capture: (text: string) => void
 }
 
-function Lecture({lesson, language}: LessonView) {
+function Lecture({lesson, language, entry, go}: LessonView) {
   const en = language === 'en'
   const video = `https://www.youtube.com/watch?v=${lesson.video}`
   const links = (year:2025|2026)=>slides(lesson.id,year).map((url,i,parts)=>
     <Resource key={url} href={url}><FileText/>{year} {year===2025?(en?'Video slides':'视频配套课件'):(en?'Slides':'课件')}{parts.length>1?' '+(i+1):''}</Resource>)
   return <>
+    <div className="study-start">
+      <strong>{en?'After the lecture':'看完这讲，怎样巩固？'}</strong>
+      <p>{en?'Read the key ideas, try one example and explain it without notes. If you tried the example in the text, count it as your lab. Full quizzes and coding are optional.':
+        '读懂核心概念，动手验证一个例子，再合上笔记讲一遍。正文里的实验做过就算数，完整自测和编程可以以后再做。'}</p>
+      <button className="study-link" onClick={()=>go('concepts',{watched:true})}>
+        {entry.watched?(en?'Continue with concepts':'继续巩固本讲'):(en?'Already watched · Start studying':'我已看完视频，开始巩固')}<ArrowRight size={15}/>
+      </button>
+    </div>
     <div className="lecture-video">
       <Resource href={video}>
         <CirclePlay/>
@@ -148,24 +161,33 @@ export function Reader(props: LessonView) {
   const en = language === 'en'
   const idx = tabs.findIndex(t=>t.id===tab)
   const active = tabs[idx]
-  const next = tabs[idx+1]
+  const next = tab==='visualizer'?tabs.find(t=>t.id==='review'):tabs[idx+1]
   const practice=tab==='assignment'?workshopFor(lesson.id):undefined
   const opened=activeWorkshop(lesson.id,tab,entry)
   const WorkshopPage=opened && workshopPages[opened.key]
   const done = completed(entry,lesson)[idx]
-  const action = chapterFor(lesson.id) && tab==='concepts' ? '已读完本讲概念' : active.action
+  const guided=chapterFor(lesson.id)?.guided
+  const back=props.workshop
   return <div className="reader">
+    {opened && back && <button className="study-link workshop-back" onClick={back.back}>
+      <ArrowRight size={15}/>{en?'Return to L':'返回 L'}{back.origin}{en?' · Resume':' · 继续上次学习'}
+    </button>}
     {practice && <div className="l4-switch workshop-switch">
-      <button aria-pressed={!opened} onClick={()=>patch({[practice.open]:false})}>
+      <button aria-pressed={!opened} onClick={()=>go('assignment')}>
         L{lesson.id} {en?'assignments':'作业'}</button>
-      <button aria-pressed={!!opened} onClick={()=>patch({[practice.open]:true})}>{compact(practice.title,language)}</button>
+      <button aria-pressed={!!opened} onClick={back?.open}>{compact(practice.title,language)}</button>
     </div>}
+    {tab==='visualizer' && <p className="study-hint">{entry.lab?
+      (en?'Lab already confirmed. Try a new variation if you like.':'实验已确认，可以选一个新条件再试。'):
+      (en?'Already tested an example in the text? You can mark the lab complete here.':'正文里的实验也算。做过了可以直接标记完成。')}</p>}
     {WorkshopPage?<WorkshopPage {...props}/>:<Activity {...props}/>}
-    {!(tab==='concepts' && chapterFor(lesson.id)?.guided) && <footer className="reader-actions">
-      {active.id !== 'quiz' && !opened && <button aria-pressed={done} className={done?'finished':'primary'} onClick={()=>patch({[active.field]:!done})}>
-        <Check/>{done?(en?'Completed · Undo':'已完成 · 撤销'):(en?'Mark complete':action)}
+    {tab==='concepts' && !guided && <CoreCheck view={props}/>}
+    {tab!=='concepts' && !opened && <footer className="reader-actions">
+      {active.id !== 'quiz' && <button aria-pressed={done} className={done?'finished':'primary'} onClick={()=>patch({[active.field]:!done})}>
+        <Check/>{done?(en?'Completed · Undo':'已完成 · 撤销'):(en?'Mark complete':active.action)}
       </button>}
       {next && <button className="secondary" aria-label={en?'Next activity: '+next.en:'下一项 · '+next.label} onClick={()=>go(next.id)}>{en?next.en:next.label}<ArrowRight/></button>}
+      {tab==='review' && <NextLecture {...props}/>}
     </footer>}
   </div>
 }

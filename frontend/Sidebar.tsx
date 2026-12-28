@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { Bookmark, Check, ChevronDown, ChevronRight, CirclePlay, Code2, Layers, PanelLeftClose, Search, X } from 'lucide-react'
 import { groups, lessons } from '../content/cs231n/lessons'
-import { completed, type Study } from './journal'
-import { activeWorkshop, workshopFor } from './progress'
+import type { Study } from './journal'
+import { coreProgress, resumeTab } from './learningPath'
+import { tabs } from './Reader'
+import { activeWorkshop, mainKey, workshopFor } from './progress'
 import { compact } from './lessonUI'
 import { overview } from './review'
 
@@ -11,7 +13,7 @@ export function Sidebar({study, select, close, review}: {study: Study;select:(id
   const [stars,setStars] = useState(false)
   const [folded,setFolded] = useState<number[]>([])
   const en = study.language==='en'
-  const {tasks,steps}=overview(study)
+  const {core,steps}=overview(study)
   const search = query.toLowerCase().trim()
   const visible = lessons.filter(l => (!stars || study.entries[l.id]?.favorite)
     && [`L${l.id}`, `Lecture ${String(l.id).padStart(2,'0')}`, ...l.title, ...l.topic, ...(l.keywords ?? []), ...(workshopFor(l.id)?.title??[])].join(' ').toLowerCase().includes(search))
@@ -25,7 +27,7 @@ export function Sidebar({study, select, close, review}: {study: Study;select:(id
       <h2>Deep Learning for<br/>Computer Vision</h2>
       <button className="daily-link" aria-haspopup="dialog" aria-label={en?'Daily review':'每日复习'} onClick={review}>
         <span><Layers size={16}/>{en?'Daily review':'每日复习'}<small>{en?'10 min':'10 分钟'}</small><ChevronRight size={14}/></span>
-        <span>{en?'Core':'主线任务'} <b>{tasks.done}/{tasks.total}</b>
+        <span>{en?'Core':'核心掌握'} <b>{core.done}/{core.total}</b>
           {en?'Workshop':'专项步骤'} <b>{steps.done}/{steps.total}</b></span>
       </button>
       <div className="search-row">
@@ -48,11 +50,21 @@ export function Sidebar({study, select, close, review}: {study: Study;select:(id
           {expanded && items.map(l=>{
             const record = study.entries[l.id] || {}
             const active = study.lesson===l.id && !workshop
-            const all = completed(record,l).every(Boolean)
+            const all = coreProgress(record).mastered
+            const position=study.learningPath?.lessons[l.id]
+            const tab=tabs.find(t=>t.id===resumeTab(study,l.id))!
+            const key=mainKey(l.id)
+            const section=key?record.chapters?.[key]?.section:undefined
+            const caption=tab.id==='concepts' && position?.recap ? (en?'Recap':'理解检查与复述') :
+              (en?tab.en:tab.label)+(tab.id==='concepts' && section!==undefined?' · '+String(section+1).padStart(2,'0'):'')
             return <button key={l.id} className="outline-item" aria-current={active?'page':undefined}
               onClick={()=>select(l.id)} title={l.title.join(' · ')}>
               <span className={`number ${all?'mastered':''}`}>{all?<Check size={14}/>:String(l.id).padStart(2,'0')}</span>
-              <span>{compact(l.title,study.language)}</span>
+              <span>{compact(l.title,study.language)}
+                {(active || position?.tab || section!==undefined) && <small className="resume-caption">
+                  {active?'':en?'Resume · ':'续读 · '}{caption}
+                </small>}
+              </span>
               {record.favorite && <Bookmark size={13} fill="currentColor" className="marked"/>}
               {active ? <CirclePlay size={16}/> : record.watched && !all && <Check className="watched" size={14} aria-label={en?'Video watched':'已看视频'}/>}
             </button>

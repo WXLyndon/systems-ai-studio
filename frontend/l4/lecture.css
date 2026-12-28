@@ -17,6 +17,7 @@
 }
 .l4-index button { justify-content:flex-start; gap:10px; white-space:normal; overflow-wrap:anywhere }
 .l4-index button span { color:var(--dim); font:11px var(--mono) }
+.l4-index button svg { color:var(--mint); margin-left:auto }
 .l4-index button:hover,.number-strip button:hover,.lab-modes button:hover { border-color:#697181 }
 .l4-index [aria-current],.lab-modes [aria-pressed=true] { background:#34231e; color:#ffab80; border-color:#79462f }
 .l4-index [aria-current] span { color:var(--accent) }

@@ -22,13 +22,17 @@ const legacyNotice:Pair=[
   '原单题结果已保留。开始新版自测后，本讲将按整章成绩判定，旧答案会自动计入第 1 题。',
 ]
 
-export function Test({entry,lesson,progress,patchProgress,language}:LessonView) {
+export function Test({entry,lesson,progress,position,patchProgress,language}:LessonView) {
   const {questions}=chapterFor(lesson.id)!
   const en = language==='en'
   const answers = progress.answers ?? {}
   const correct = (i:number)=>answers[i]===questions[i].correct
   const first = questions.findIndex((_,i)=>!correct(i))
-  const [index,setIndex] = useState(first===-1?0:first)
+  const [index,setIndex] = useState(position?.quiz??(first===-1?0:first))
+  function jump(i:number) {
+    setIndex(i)
+    patchProgress({},{quiz:i})
+  }
   const q = questions[index]
   const {choices,lines}=quizOptions(mainKey(lesson.id)!,index,q.options)
   const legacy=entry.answer!==undefined && !progress.answers
@@ -48,7 +52,7 @@ export function Test({entry,lesson,progress,patchProgress,language}:LessonView) 
   const advance = ()=>{
     for (let offset=1;offset<=questions.length;offset++) {
       const j=(index+offset)%questions.length
-      if (!correct(j)) {setIndex(j);return}
+      if (!correct(j)) {jump(j);return}
     }
   }
   return <>
@@ -56,14 +60,14 @@ export function Test({entry,lesson,progress,patchProgress,language}:LessonView) 
       <h3>{en?'Chapter quiz':'章节自测'}</h3>
       <span className="score">{score} / {questions.length} {allCorrect?(en?'· Passed':'· 已通过'):(en?'correct':'答对')}</span>
     </div>
-    <NumberStrip label={en?'Question':'题目'} total={questions.length} index={index} jump={setIndex}
+    <NumberStrip label={en?'Question':'题目'} total={questions.length} index={index} jump={jump}
       checked={i=>correct(i)?'good':answers[i]===undefined?'':'miss'}/>
-    <p className="guide">{en?'Answer every question correctly. Retry individual mistakes.':'全部答对后通过，可单独重答错题。'}</p>
+    <p className="guide">{en?'Optional in-depth quiz. Retry individual mistakes for a perfect score.':'深入选学，全部答对后通过，可单独重答错题。成绩不影响核心掌握。'}</p>
     <div className="l4-question">
       <Parallel text={q.ask} language={language}/>
       <div className="answers">{choices.map(({index:i,label,text})=>
         <button key={i} disabled={answered} className={answered && i===q.correct?'correct':answers[index]===i?'wrong':''}
-          onClick={()=>patchProgress({answers:{...answers,[index]:i}})}>
+          onClick={()=>patchProgress({answers:{...answers,[index]:i}},{quiz:index})}>
           <span>{label}</span>{text}{answered && i===q.correct && <Check size={16}/>}
         </button>)}</div>
       {answered && <div className="explanation">
@@ -79,22 +83,26 @@ export function Test({entry,lesson,progress,patchProgress,language}:LessonView) 
   </>
 }
 
-export function Review({lesson,progress,patchProgress,language}:LessonView) {
+export function Review({lesson,progress,position,patchProgress,language}:LessonView) {
   const {cards}=chapterFor(lesson.id)!
   const en = language==='en'
   const known=progress.known ?? []
-  const [index,setIndex] = useState(()=>Math.max(0,cards.findIndex((_,i)=>!known.includes(i))))
+  const [index,setIndex] = useState(()=>position?.review??Math.max(0,cards.findIndex((_,i)=>!known.includes(i))))
   const [open,setOpen] = useState(false)
   useStudyItem('card',index,cards[index].front,[],open)
-  function jump(i:number) {setIndex((i+cards.length)%cards.length);setOpen(false)}
+  function jump(i:number,updated?:number[]) {
+    const review=(i+cards.length)%cards.length
+    setIndex(review)
+    setOpen(false)
+    patchProgress(updated?{known:updated}:{},{review})
+  }
   function grade(mastered:boolean) {
     const list = known.filter(i=>i!==index)
     if(mastered)list.push(index)
-    patchProgress({known:list})
     for(let n=1;n<cards.length;n++){
-      if(!list.includes((index+n)%cards.length))return jump(index+n)
+      if(!list.includes((index+n)%cards.length))return jump(index+n,list)
     }
-    jump(mastered ? index+1 : index)
+    jump(mastered ? index+1 : index,list)
   }
   return <>
     <div className="row"><h3>{en?'Recall cards':'复习卡片'}</h3><span className="score">{en?'Known':'已掌握'} {known.length} / {cards.length}</span></div>
@@ -112,6 +120,6 @@ export function Review({lesson,progress,patchProgress,language}:LessonView) {
           <button className="primary" onClick={()=>grade(true)}><Check/>{en?'Got it':'已掌握'}</button></div>
       </> : <button className="secondary" onClick={()=>setOpen(true)}>{en?'Reveal answer':'查看答案'}</button>}
     </section>
-    <p className="guide">{en?'Explain the idea aloud, then reveal the answer. Green cards are saved as known. Mark the session complete separately.':'先独立复述，再查看答案。绿色卡片代表已掌握。复述完本组后，单独标记本讲复习进度。'}</p>
+    <p className="guide">{en?'Use as many cards as you need. Green marks are separate from your self-check. Confirm below when you can explain the main idea without notes.':'按需选卡练习，先复述再查看答案。绿色代表已掌握的卡片。能合上笔记讲清本讲要点，就可以在下方确认。'}</p>
   </>
 }

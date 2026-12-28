@@ -120,10 +120,36 @@ def check_state_size(state):
         raise OverflowError
 
 
+def valid_learning_path(path):
+    if not isinstance(path, dict) or not isinstance(path.get("lessons"), dict):
+        return False
+    if "returnTo" in path and not tutor.valid_lesson(path["returnTo"]):
+        return False
+    for key, position in path["lessons"].items():
+        if key not in catalog.LESSON_KEYS or not isinstance(position, dict):
+            return False
+        if "tab" in position and position["tab"] not in TABS:
+            return False
+        if "recap" in position and type(position["recap"]) is not bool:
+            return False
+        size = catalog.LECTURE_SIZES.get(key, 0)
+        sections = position.get("sections", [])
+        if (not isinstance(sections, list) or len(sections) > size
+                or any(type(i) is not int or i not in range(size) for i in sections)
+                or len(set(sections)) != len(sections)):
+            return False
+        for field in ("quiz", "review"):
+            if field in position and (type(position[field]) is not int or position[field] not in range(size)):
+                return False
+    return True
+
+
 def valid_state(state, *, legacy=False):
     if not isinstance(state, dict) or not tutor.valid_lesson(state.get("lesson")):
         return False
     if not legacy and read_only_reason(state):
+        return False
+    if "learningPath" in state and not valid_learning_path(state["learningPath"]):
         return False
     if state.get("tab") not in TABS or state.get("language") not in ("stack", "split", "en", "zh"):
         return False

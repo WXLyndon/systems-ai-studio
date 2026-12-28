@@ -3,7 +3,8 @@ import { ArrowLeft, ArrowRight, Check, ChevronDown, Lightbulb, List, NotebookPen
 import type { GuidedSection, LecturePath } from '../content/cs231n/chapter'
 import type { Pair } from '../content/cs231n/lessons'
 import type { LessonView } from './Reader'
-import { sectionExcerpt, Title } from './Chapter'
+import { SectionMark, sectionExcerpt, Title } from './Chapter'
+import { CoreCheck } from './CoreCheck'
 import { compact, Formula, Parallel } from './lessonUI'
 import { useClearSelectionOnUnmount, useDynamicExample, useStudyItem } from './StudyItem'
 import './lectureGuide.css'
@@ -44,7 +45,7 @@ function Feedback({children}:{children:ReactNode}) {
 }
 
 function Recap({path,view,jump}:{path:LecturePath;view:LessonView;jump:(index:number)=>void}) {
-  const {language,go,entry,patch,capture}=view
+  const {language,capture}=view
   const en=language==='en'
   const title:Pair=['Explain it without notes','合上笔记，讲给自己听']
   const notes=path.summary.map(({term,text}):Pair=>[term[0]+' · '+text[0],term[1]+' · '+text[1]])
@@ -82,12 +83,7 @@ function Recap({path,view,jump}:{path:LecturePath;view:LessonView;jump:(index:nu
       </Feedback>
     </Disclosure>
     <Parallel text={path.next} language={language}/>
-    <footer className="reader-actions">
-      <button className={entry.read?'finished':'primary'} aria-pressed={!!entry.read} onClick={()=>patch({read:!entry.read})}>
-        <Check/>{entry.read?(en?'Completed · Undo':'已完成 · 撤销'):(en?'Mark concepts read':'已读完本讲概念')}
-      </button>
-      <button className="secondary" onClick={()=>go('quiz')}>{en?'Full quiz incl. extensions':'完整自测（含选学）'}<ArrowRight/></button>
-    </footer>
+    <CoreCheck view={view}/>
   </section>
 }
 
@@ -107,7 +103,8 @@ export function LectureGuide({view,sections,path,illustration,afterBlock,extra}:
   const section=sections[index]
   const {optional,detail}=section
   const core=sections.filter(s=>!s.optional)
-  const [recap,setRecap]=useState(false)
+  const recap=!!view.position?.recap && index===core.length-1
+  const marked=view.position?.sections??[]
   const [menu,setMenu]=useState(false)
   const menuId=useId()
   const top=useRef<HTMLDivElement>(null)
@@ -115,8 +112,7 @@ export function LectureGuide({view,sections,path,illustration,afterBlock,extra}:
   function jump(i:number,review=false) {
     moving.current=true
     setMenu(false)
-    setRecap(review)
-    if(i!==index) patchProgress({section:i})
+    if(i!==index || review!==recap) patchProgress({section:i},{recap:review})
   }
   // A recap is a view of the last core section, not a new stored section.
   const finish=()=>jump(core.length-1,true)
@@ -141,14 +137,14 @@ export function LectureGuide({view,sections,path,illustration,afterBlock,extra}:
       <nav hidden={!menu} id={menuId} aria-label={en?'Lecture outline':'本讲目录'}>
         <div className="l4-index">
           {core.map((s,i)=><button key={i} aria-current={!recap && i===index?'step':undefined} onClick={()=>jump(i)}>
-            <span>{number(i+1)}</span>{compact(s.label,language)}
+            <span>{number(i+1)}</span>{compact(s.label,language)}{marked.includes(i) && <Check size={13} aria-label={en?'Read':'已读'}/>}
           </button>)}
           <button aria-current={recap?'step':undefined} onClick={finish}>{recapName}</button>
         </div>
         {sections.map(({label,optional:opt},i)=>opt && <button className="path-option" key={i}
           aria-current={i===index?'step':undefined} onClick={()=>jump(i)}>
           <b className={opt.level}>{compact(levels[opt.level],language)}</b>
-          <strong>{number(i+1)} · {compact(label,language)}</strong>
+          <strong>{marked.includes(i)?'✓ ':''}{number(i+1)} · {compact(label,language)}</strong>
           <span>{compact(opt.title,language)}</span>
         </button>)}
       </nav>
@@ -177,6 +173,7 @@ export function LectureGuide({view,sections,path,illustration,afterBlock,extra}:
             </button>
           </div>
           <Parallel text={section.tip} language={language}/>
+          <SectionMark index={index} marked={marked} patchProgress={patchProgress} en={en}/>
         </div>
         {detail && <Disclosure label={<><b className={detail.level}>{compact(levels[detail.level],language)}</b>{compact(detail.title,language)}</>}>
           <More blocks={detail.blocks} language={language}/>

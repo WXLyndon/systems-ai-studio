@@ -5,17 +5,24 @@ import { checks as capstone } from '../content/cs231n/l11/workshopPractice'
 import { groups, lessons } from '../content/cs231n/lessons'
 import { chapterFor } from './chapters'
 import { completed, type Entry, type Study } from './journal'
+import { coreProgress } from './learningPath'
 import { mainKey, updateProgress, workshopFor, type WorkshopKey } from './progress'
 
 export const coreLessons=lessons.filter(l=>groups.some(g=>!('optional' in g && g.optional) && g.ids.includes(l.id)))
 
 export function overview(study:Study) {
-  const tasks=coreLessons.map(l=>completed(study.entries[l.id]??{},l)).flat()
+  const records=coreLessons.map(l=>study.entries[l.id]??{})
+  const results=coreLessons.map((l,i)=>completed(records[i],l))
+  const tasks=results.flat()
   const workshops=coreLessons.flatMap(({id})=>{
     const w=workshopFor(id)
     return w ? [{...w,done:study.entries[id]?.chapters?.[w.key]?.known?.length??0}] : []
   })
   return {
+    core:{done:records.filter(e=>coreProgress(e).mastered).length,total:records.length},
+    videos:records.filter(e=>e.watched).length,
+    coding:records.filter(e=>e.practice).length,
+    quizzes:results.filter(row=>row[4]).length,
     tasks:{done:tasks.filter(Boolean).length,total:tasks.length},
     steps:{done:workshops.reduce((n,w)=>n+w.done,0),total:workshops.reduce((n,w)=>n+w.size,0)},
     workshops,
