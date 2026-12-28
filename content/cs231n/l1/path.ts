@@ -1,0 +1,40 @@
+import type { LecturePath } from '../chapter'
+
+export const path:LecturePath = {
+  duration:'15–20',
+  goal:[
+    'What does a computer see in a photo? Start with the vision tasks from the lecture. Then use four pixels to prepare for L2. Can you predict a label without seeing the answer?',
+    '计算机看到一张图时，手里有什么？先回顾导论里的视觉任务，再用四个像素为 L2 热身。遮住真实标签，你还能做出预测吗？',
+  ],
+  flow:[['Image','图像'],['Features','特征'],['Scores','分数'],['Prediction','预测']],
+  checks:[
+    {section:1,question:['A photo contains two cars. Which output lets you draw a box around each one?',
+      '照片里有两辆车。想分别框出它们，需要模型给出什么？'],
+      answer:['Object detection gives a class and a box for each object. A single yes/no answer loses the locations.',
+        '用目标检测，给每个物体一个类别和一个框。整图只回答“有车”就丢掉了位置信息。']},
+    {section:2,question:['How many input values does a 2 × 2 RGB image have? What happens to that count after division by 255?',
+      '一张 2 × 2 的 RGB 图片有几个输入数值？除以 255 后呢？'],
+      answer:['Four pixels with three values each give 12. Scaling changes the values but keeps all 12 positions.',
+        '4 个像素，每个有 3 个通道，共 12 个数。缩放改变数值，仍然有 12 个位置。']},
+    {section:3,question:['The training and inference vectors both have length 12. Could a channel mix-up still matter?',
+      '训练和推理都用了长度为 12 的向量，为什么还可能读错颜色？'],
+      answer:['A weight trained on red might receive green if the layout changed. Trace one pixel through both layouts to check.',
+        '排列顺序一变，原来接收红色的权重就可能读到绿色。跟踪一个像素在两种布局中的位置就能检查。']},
+    {section:4,question:['A new pixel changes the predicted class. Did the model learn? When do you need the true label?',
+      '换了一个像素，预测类别变了。这说明模型学到了东西吗？什么时候才需要真实标签？'],
+      answer:['A fixed rule can give different outputs for different inputs. In supervised training the label lets us measure the error. The update changes the parameters.',
+        '固定的规则也会对不同输入给出不同答案。监督训练用标签衡量预测误差，再通过更新改变参数。单纯预测用不到标签。']},
+  ],
+  recall:['Explain what goes into a classifier, what comes out, and which numbers change when it learns.',
+    '给朋友讲清楚，分类器接收什么、输出什么、学习时改变哪些数字。'],
+  summary:[
+    {term:['Task','任务'],text:['The question determines what to label. A class, boxes and a pixel mask answer different questions.',
+      '问题决定了标签要记录什么。整图类别、物体框和像素掩码各有用途。']},
+    {term:['Input x','输入 x'],text:['A sample has features in a fixed order. A batch stacks several samples.',
+      '一个样本带有顺序固定的特征。把多个样本叠在一起就得到一个批次。']},
+    {term:['Target y','标签 y'],text:['Predict with the current weights and biases. Use the label to evaluate or train.',
+      '用当前权重和偏置就能预测。核对预测或进行监督训练才需要标签。']},
+  ],
+  next:['In L2, replace a single pixel with a whole photo. How should the model learn its scoring rule?',
+    '到了 L2，我们会把一个像素换成一整张图。模型要怎样从样本中学会打分？'],
+}

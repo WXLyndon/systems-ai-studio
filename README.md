@@ -54,8 +54,8 @@ npm start
 
 | 视频 | 学习重点 | 动手练习 |
 | --- | --- | --- |
-| [L1](https://www.youtube.com/watch?v=2fq9wYslV0A) · Introduction | 视觉任务、张量与广播 | NumPy 独立练习 |
-| [L2](https://www.youtube.com/watch?v=pdqofxJeBN8) · Linear Classification | 线性分类、Softmax、交叉熵 | [A1 Q2](https://cs231n.github.io/assignments2026/assignment1/) · 实现数值稳定的 Softmax 分类器 |
+| [L1](https://www.youtube.com/watch?v=2fq9wYslV0A) · Introduction | 视觉任务、像素与预测 | NumPy 独立练习（含广播） |
+| [L2](https://www.youtube.com/watch?v=pdqofxJeBN8) · Linear Classification | 线性分类、Softmax、交叉熵与逐步训练 | [A1 Q2](https://cs231n.github.io/assignments2026/assignment1/) · 实现数值稳定的 Softmax 分类器 |
 | [L3](https://www.youtube.com/watch?v=dyNGd06MWn4) · Regularization & Optimization | 正则化、优化器、学习率调度、曲线诊断 | A1 Q2 · 固定初始权重做学习率对比 |
 | [L4](https://www.youtube.com/watch?v=25zD5qJHYsk) · Neural Networks & Backpropagation | 非线性、链式法则、矩阵反传 | A1 Q3、Q5 · 手写多层感知机并检查梯度 |
 | [L5](https://www.youtube.com/watch?v=f3g1zGdxptI)–[L6](https://www.youtube.com/watch?v=aVJy4O5TOk8) · CNNs | 卷积与输入梯度、归一化、残差连接 | [A2 Q1–4](https://cs231n.github.io/assignments2026/assignment2/) · 手写卷积与池化，核对归一化和 Dropout，独立完成 PyTorch 训练和验证 |
@@ -71,16 +71,16 @@ npm start
 
 ### L2 · 深度学习基础补遗（M7）
 
-八节可按学习周次跳读。每节有双语推导、一个可重置实验、一格代码、一道检查题和一张翻面复习卡。点「确认完成本节」记录进度，翻卡只做回忆练习。
+按问题选一节即可。在 L2 第 04 节可跳到回归，第 06 节可看似然、多标签，第 07 节可看阈值和选学的 KL。先试实验，按需展开推导和 Python 代码。点「返回 L2 · 继续上次学习」回到原小节或复述页。想记录专项进度，再答对检查题并点「确认完成本节」。翻卡只做回忆练习。
 
 | 学习时机 | 练习 | 核对结果 |
 | --- | --- | --- |
-| 第 1 周 · L2 | 01 似然、02 回归、03 标签、04 熵与 KL | 三正一反的有序似然在 0.75 处最大。两分数同为 4 时，独立标签概率都超过 0.98，互斥分类各为 0.5。 |
-| 第 2 周 · L3 | 05 阈值与指标 | 阈值 0.70 与 0.90 均有 90% 准确率，漏检和误报的总代价分别为 1 与 5。 |
+| 第 1 周 · L2 | 01 似然、02 回归、03 标签，选学 04 熵与 KL | 三正一反的有序似然在 0.75 处最大。两分数同为 4 时，独立标签概率都超过 0.98，互斥分类各为 0.5。 |
+| L2 初看，第 2 周用在 L3 | 05 阈值与指标 | 阈值 0.70 与 0.90 均有 90% 准确率，漏检和误报的总代价分别为 1 与 5。 |
 | 第 3 周 · L4 | 06 初始化、07 信号传播 | 64 入、32 出时 He 目标方差为 1/32。宽度 32、深度 8 的 He 示例中，末层激活和输入梯度的均方根约为 0.83603 和 1.47752。 |
 | 第 5 周 · L6 | 08 标准化、增强与早停 | 训练统计量把留出像素 9 映射到约 2.68328。耐心值设 2 时，图中 Best 为第 3 轮（评估），Latest 为第 5 轮（停训时的完整状态）。 |
 
-下载 `CS231n-Foundations.ipynb` 后，每格都可以独立运行。用本地 NumPy 和 PyTorch 运行整份脚本时，在项目根目录执行 `python3 content/cs231n/l2/foundations.py`。网页控件不会自动改写下载内容。先预测，再把相同的参数填到对应格开头重跑，固定样例会单独校验。
+**选学验证**　下载 `CS231n-Foundations.ipynb` 后，每格都可以独立运行。用本地 NumPy 和 PyTorch 运行整份脚本时，在项目根目录执行 `python3 content/cs231n/l2/foundations.py`。网页控件不会自动改写下载内容。先预测，再把相同的参数填到对应格开头重跑，固定样例会单独校验。
 
 - 第 02 格只把 `outlier` 从 10 改到 100，保留 `delta = 1`。MSE 的最优常数从 2 变为 20，MAE 和 Huber 分别保持 0 和 0.25。
 - 第 04 格设 `p, q = 1., .5`。正向 KL 为 ln 2，反向为无穷大。两者同为 0 或同为 1 时，两个方向都是 0。
@@ -207,17 +207,20 @@ npm start
 
 ### L1 · 计算机视觉导论与 NumPy 热身
 
-1. 首次打开仍在 L2。需要复习张量时，选左侧 L1，预留约 15–20 分钟。第 01 节对应[导论视频](https://www.youtube.com/watch?v=2fq9wYslV0A)中的视觉任务，第 02–05 节是为 L2 增加的准备练习，可对照 [Stanford Python 与 NumPy 教程](https://cs231n.github.io/python-numpy-tutorial/)。
-2. 在「RGB 通道」中选一格修改颜色，切到「展平顺序」观察对应的数值。重置后选右上角的 R，数值 48 在 HWC 和 CHW 中的下标分别为 3 和 1。「广播对齐」固定用原始像素，对照 [NumPy 广播规则](https://numpy.org/doc/stable/user/basics.broadcasting.html)，把偏置从 `(2,)` 改成 `(2,1)`。两个样本时比较分数，再切到三个样本定位冲突轴。
+1. 新学习库从 L1 视频开始。看完[导论视频](https://www.youtube.com/watch?v=2fq9wYslV0A)，预留约 15–20 分钟做 01–04 节。先区分分类、检测与分割，再用一张小图为 L2 热身。
+2. 先改一个像素的颜色，再在原图的 HWC 和 CHW 排列里找右上角的 R。数值 48 的下标分别是 3 和 1。第 04 节选择「新像素」，先看预测，再点「核对真实标签」。解释为什么单看标签不会让模型改判，然后到「理解检查与复述」核对。
+   - 选学第 05 节和 [Stanford NumPy 教程](https://cs231n.github.io/python-numpy-tutorial/)。在「广播对齐」里把偏置从 `(2,)` 改成 `(2,1)`。两个样本时比较分数，再切到三个样本定位冲突轴。可对照 [NumPy 广播规则](https://numpy.org/doc/stable/user/basics.broadcasting.html)。
 3. 「编程作业」提供独立的 NumPy 练习。在 Colab 的 CPU 会话依次运行三格，或在已有 NumPy 的环境中运行 `python3 content/cs231n/l1/pixels.py`。第三格会捕获预期的广播错误。确认正确分数为 `[[245, 138], [38, 206]]`，再前往 L2 做 A1。
 4. 自测 5 道题，全部答对后通过。5 张复习卡的掌握标记与自测分开保存。
 
 ### L2 · 图像分类与线性分类器
 
 1. 对照 [L2 视频](https://www.youtube.com/watch?v=pdqofxJeBN8)、[2026 课件](https://cs231n.stanford.edu/slides/2026/lecture_2.pdf)（[2025 视频配套版](https://cs231n.stanford.edu/slides/2025/lecture_2.pdf)）、[近邻分类笔记](https://cs231n.github.io/classification/)与[线性分类笔记](https://cs231n.github.io/linear-classify/)。看过视频后，如果能说明如何选 k，可以从第 04 节开始。
-2. 看完视频，进入「核心概念」按 01–07 节巩固。先复习分类、近邻与数据划分，再用两张照片理解打分、Softmax 和交叉熵。在第 07 节把飞机分数从 1 调到 1.5，解释为什么预测没变，损失却下降了。做完 4 道口述检查和一分钟复述，对照「本讲核心自评」勾选。复述页刷新后仍在复述页，点「返回正文」回到第 07 节。
+2. 看完视频，进入「核心概念」按 01–07 节巩固。先复习分类、近邻与数据划分，再用两张照片理解打分、Softmax 和交叉熵。
+   - 第 07 节先把飞机分数从 1 调到 1.5，观察单张照片的损失。下面的训练从原始参数另起一步，用两张图一起「计算梯度」和「更新并重新预测」。前两次平均损失从 0.9076 降至 0.5754，训练准确率仍是 50%。第三次才变为 100%。这两张训练图不能代表新照片的表现。
+   - 在「理解检查与复述」口答 4 题，换个任务选损失与指标，再闭卷讲一分钟。练习不计分，离开页面会重置实验和情境选择。复述页本身可以续读，点「返回正文」回到第 07 节。
    - 每节的深入内容可按需展开。「本讲目录与选学」可直接跳转到 08 梯度推导、09 数值稳定、10 代码验证。在 04 和 08 节可点击矩阵的结果，检查点积的行与列。
-3. 「交互实验」包含近邻投票、线性边界、Softmax 温度、交叉熵与梯度。尝试在原点切换 L1/L2，固定输入调偏置，给全部分数加 1,000，最后测试只换标签时损失和梯度的变化。
+3. 「交互实验」包含近邻投票、线性边界、Softmax 温度、交叉熵与梯度、逐步训练。正文做过的实验不用重做。尝试在原点切换 L1/L2，固定输入调偏置，给全部分数加 1,000，最后测试只换标签时损失和梯度的变化。
 4. 「编程作业」对应 [2026 A1](https://cs231n.github.io/assignments2026/assignment1/)。自学时可选做 Q1 的向量化部分，重点完成 Q2。下载独立示例 Notebook，上传到 Colab 并在 CPU 依次执行三格。也可在已有 NumPy 和 PyTorch 的环境中运行 `python3 content/cs231n/l2/classification.py`。网页不依赖这两个库。
 5. 预期平均损失约为 0.907606，`dW[1, 0]` 约为 −0.212395。将标签从 `[0, 1]` 改成 `[0, 2]` 后重新运行全部单元格，平均损失应降到约 0.407606。
 6. 口述检查不计分。完整自测包含选学内容，10 题全部答对后通过。10 张复习卡的掌握标记独立保存，复习完成状态手动确认。

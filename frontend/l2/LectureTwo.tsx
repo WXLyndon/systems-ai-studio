@@ -13,6 +13,8 @@ import { useStudyItem } from '../StudyItem'
 import type { LessonView } from '../Reader'
 import { Neighbors, Scores } from './Figures'
 import { MatrixProduct } from './MatrixProduct'
+import { TrainingLab } from './TrainingLab'
+import { Decisions, FoundationsLink } from './Decisions'
 import './lecture.css'
 
 const book = makeNotebook('CS231n-L2-Classification.ipynb','cs231n_l2.py',python,i=>
@@ -21,7 +23,8 @@ const book = makeNotebook('CS231n-L2-Classification.ipynb','cs231n_l2.py',python
 
 function Concepts(props:LessonView) {
   const en=props.language==='en'
-  return <LectureGuide view={props} path={path} sections={sections} illustration={i=>{
+  const explore=(step:number)=><FoundationsLink language={props.language} workshop={props.workshop} step={step}/>
+  return <LectureGuide view={props} path={path} sections={sections} application={<Decisions {...props}/>} illustration={i=>{
     switch(i) {
       case 0: return <Classifier english={en}/>
       case 1: return <Neighbors en={en}/>
@@ -32,9 +35,13 @@ function Concepts(props:LessonView) {
       case 9: return <CodeDownloads book={book} en={en}/>
     }
   }} afterBlock={(i,block)=>{
+    if(i===6 && block===1) return <TrainingLab en={en}/>
     if(i===7 && block===3) return <MatrixProduct en={en} backward/>
     if(i===9) return <CodeCell book={book} id={block} en={en}/>
   }} extra={i=><>
+    {i===3 && explore(1)}
+    {i===5 && <>{explore(0)}{explore(2)}</>}
+    {i===6 && <>{explore(4)}{explore(3)}</>}
     {i===2 && <Resource href="https://cs231n.github.io/classification/"><BookOpen/>Stanford · Image Classification</Resource>}
     {i===5 && <Resource href="https://cs231n.github.io/linear-classify/"><BookOpen/>Stanford · Linear Classification</Resource>}
     {i===8 && <Resource href="https://docs.pytorch.org/docs/2.11/generated/torch.logsumexp.html"><BookOpen/>PyTorch · logsumexp</Resource>}
@@ -51,12 +58,14 @@ const prompts:Pair[] = [
     '保持 [2, 1, 0]，分别试 T = 0.5 和 T = 2。哪个分布更集中？再将全部分数加 1,000，比较操作前后的平移结果与概率条。'],
   ['Keep the logits fixed. Change the target from cat to dog. The axes show target probability and loss. The marked point moves up the curve by 2 and the negative derivative moves to dog. Raise that score and watch how both the loss and its gradient magnitude fall.',
     '固定分数，把真实类别从猫换成狗。横轴是真实类别的概率，纵轴是损失。标记点沿曲线上移，损失增加 2，负梯度转移到狗所在的位置。提高狗的分数，观察损失与该项梯度的绝对值怎样下降。'],
+  ['Train the same two photos as in section 07. Track the gradient signs and predict when the second label will change.',
+    '用第 07 节的两张照片重做训练。这次看梯度的正负，预测第二张图什么时候改判。'],
 ]
 
 function Lab({language}:LessonView) {
   const en=language==='en'
   const [mode,setMode]=useState(0)
-  const names=[['k-NN','近邻投票'],['Linear','线性边界'],['Softmax','Softmax'],['Loss & grad','损失与梯度']] as const
+  const names=[['k-NN','近邻投票'],['Linear','线性边界'],['Softmax','Softmax'],['Loss & grad','损失与梯度'],['Train','逐步训练']] as const
   useStudyItem('lab',mode,names[mode],prompts[mode])
   return <>
     <div className="lab-modes">
@@ -65,8 +74,8 @@ function Lab({language}:LessonView) {
     </div>
     {mode===0 && <Neighbors en={en}/>}
     {mode===1 && <Classifier english={en} details/>}
-    {mode>=2 && <Scores key={mode} en={en} lossMode={mode===3}/>}
-    <Parallel language={language} text={prompts[mode]}/>
+    {(mode===2 || mode===3) && <Scores key={mode} en={en} lossMode={mode===3}/>}
+    {mode===4?<TrainingLab en={en}/>:<Parallel language={language} text={prompts[mode]}/>}
     {mode===1 && <Formula expression={String.raw`s_{\rm cat}=w_1 x_1+0.8x_2+b`}/>}
     {mode===2 && <Formula expression={String.raw`p_i=\frac{\exp((s_i-\max s)/T)}{\sum_j\exp((s_j-\max s)/T)}`}/>}
     {mode===3 && <Formula expression={String.raw`\ell=-\log p_y,\quad \nabla_s\ell=p-\operatorname{onehot}(y)`}/>}

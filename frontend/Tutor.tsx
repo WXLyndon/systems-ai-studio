@@ -128,7 +128,10 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
   const destination=choice?providerName(choice.provider,providers):''
   // The one-turn grant must never rewrite the ordinary history preference.
   const included = shareHistory ? {...enabled,history:true} : enabled
-  const sources = references(current,entry,section,questions,answers,selected,code,turns,item?.text,view.tab,
+  // Folded foundation blocks are supplied by More only while expanded.
+  const reading=section && practice?.key==='foundations' && foundations.steps[index].foldMath
+    ? {...section,blocks:[]} : section
+  const sources = references(current,entry,reading,questions,answers,selected,code,turns,item?.text,view.tab,
     choice?.provider??null,shareHistory,historySize)
   const subscribe=visible && !pending ? material.subscribe : noUpdates
   const snapshot = useSyncExternalStore(subscribe,material.read)

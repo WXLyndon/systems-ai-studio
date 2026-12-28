@@ -1,7 +1,7 @@
-import type { ChapterSection } from '../chapter'
+import type { GuidedSection } from '../chapter'
 
 const m = String.raw
-export const sections: ChapterSection[] = [
+export const sections: GuidedSection[] = [
   {
     label: ['Vision', '视觉任务'], heading: ['One street, three questions', '同一条街，三种提问'],
     intro: ['Look at the two cars below. A parking app needs to know where each car is. A traffic filter might only need to know whether a car is present. What should each system predict?',
@@ -9,11 +9,13 @@ export const sections: ChapterSection[] = [
     blocks: [
       {text: ['For binary classification, one yes or no describes the whole image. Object detection returns a class and box for each car. Semantic segmentation labels every pixel. Two cars share the car label, even when their paint colors differ.',
         '二分类用一个“有”或“无”描述整张图。目标检测为每辆车给出类别和矩形框。语义分割给每个像素分类，两辆车的车漆颜色不同，所属的类别都是“汽车”。']},
-      {text: ['An earlier approach was to design features such as edge directions by hand and train a classifier on them. In 2012, AlexNet showed how well a deep convolutional network could learn features and classify images together on ImageNet. Large labeled datasets and GPU training helped make that possible.',
-        '早期常见的做法是人工设计边缘方向等特征，再用这些特征训练分类器。2012 年，AlexNet 在 ImageNet 上展示了深层卷积网络同时学习特征与分类的效果。大规模标注数据和 GPU 训练为此提供了条件。']},
       {text: ['Start this course with classification. Each training example pairs an image x with a label y. In L2 you will turn the numbers in x into one score per class.',
         '这门课从分类入手。每个训练样本把图像 x 与标签 y 配成一对。到了 L2，你会把 x 里的数字变成每个类别的分数。']},
     ],
+    detail: {level:'deeper',title:['How did feature learning change vision?', '图像特征是怎样学出来的？'],blocks:[
+      {text: ['An earlier approach was to design features such as edge directions by hand and train a classifier on them. In 2012, AlexNet showed how well a deep convolutional network could learn features and classify images together on ImageNet. Large labeled datasets and GPU training helped make that possible.',
+        '早期常见的做法是人工设计边缘方向等特征，再用这些特征训练分类器。2012 年，AlexNet 在 ImageNet 上展示了深层卷积网络同时学习特征与分类的效果。大规模标注数据和 GPU 训练为此提供了条件。']},
+    ]},
     tip: ['If two cars touch in the image, can a single car/background mask always tell you how many cars there are? What extra information would you ask for?',
       '如果两辆车在图里紧挨着，仅凭一张“车或背景”的掩码，能保证数清有几辆车吗？还需要什么信息？'],
   },
@@ -37,34 +39,45 @@ export const sections: ChapterSection[] = [
     intro: ['Trace the red value 48 at row 0, column 1. HWC keeps a pixel’s three channels together. CHW groups the red plane first, then green, then blue. Read both strips from left to right, starting at zero.',
       '跟踪第 0 行、第 1 列的红色分量 48。HWC 把同一像素的三个通道放在一起。CHW 依次排列红、绿、蓝三个平面。从 0 开始，按从左到右、从上到下的顺序读两组数字。'],
     blocks: [
+      {text:['Flattening gives one list of features. Look at the first three numbers. In HWC they describe one pixel. In CHW they come from three different pixels. The red value 48 moves from index 3 to index 1.',
+        '把图片展平，就得到一串特征。看前三个数，HWC 里它们属于同一个像素，CHW 里却来自三个像素。右上角的红色分量 48 从下标 3 移到了下标 1。']},
+      {text:['Stacking several images makes a batch. If each image becomes one row, two tiny RGB images give two rows of 12 numbers. The labels stay separate.',
+        '多张图放在一起就是一个批次。把每张图展平成一行，两张 2 × 2 的 RGB 图就得到两行，每行 12 个数。标签单独保存。']},
+    ],
+    detail: {level:'deeper',title:['Compute offsets and move axes in NumPy','手算下标与 NumPy 换轴'],blocks:[
       {math: m`i_{HWC}=(hW+w)C+c,\qquad i_{CHW}=cHW+hW+w`,
         text: ['These are positions within one image after flattening in row-major order. For (h,w,c) = (0,1,0), the offsets are 3 and 1. In NumPy, transpose(2,0,1) moves the channel axis to the front. Reshaping directly to (3,2,2) groups the wrong values together.',
           '按行优先顺序展平单张图像，(h,w,c) = (0,1,0) 对应的下标分别为 3 和 1。NumPy 的 transpose(2,0,1) 能把通道轴移到最前面。直接 reshape 成 (3,2,2) 会把不同通道的值混在一起。']},
       {math: m`(N,H,W,C)\to(N,C,H,W)\to(N,CHW)`,
         text: ['Stack N images along a new batch axis. For a batch, use transpose(0,3,1,2) so the sample index stays first. Flatten each image separately with reshape(N, -1). Sixteen CIFAR-10 images give a 16 × 3072 matrix, one row per image.',
           '把 N 张图片叠成一批，增加一个批次轴。对整批用 transpose(0,3,1,2)，保留最前面的样本轴。再用 reshape(N, -1) 逐张展平，16 张 CIFAR-10 图片得到 16 × 3072 的矩阵，每行一张图。']},
-    ],
+    ]},
     tip: ['Both layouts produce the same vector length. If you change the layout only at inference time, will the same weights still see the same features?',
       '两种布局展平后的长度相同。如果仅在推理时改变布局，同一个权重还能读到原来那个特征吗？'],
   },
   {
     label: ['Training', '训练与推理'], heading: ['Which step actually learns?', '模型在哪一步学到东西？'],
-    intro: ['Classify a pixel as red-dominant or green-dominant. You could compare R and G directly. Instead, suppose someone gives you examples with labels and asks you to learn a scoring rule.',
-      '要判断一个像素偏红还是偏绿，可以直接比较 R 和 G。现在换一种设定，给你一批带标签的样本，要求你从样本里学出一条打分规则。'],
+    intro: ['Treat one pixel as a sample. Its three RGB numbers are features. Our label is red if R exceeds G and green otherwise. Try the top row, then predict the new pixel before checking its label.',
+      '这次把一个像素当作样本，RGB 三个数是特征。我们规定 R 大于 G 时标为红类，否则标为绿类。先试原图上排的两个像素，再预测新像素，最后才看标签。'],
     blocks: [
+      {text:['The red score uses weights [1, 0, 0] to keep R and ignore G and B. Its bias subtracts 10. Green keeps G and adds 10. These weights and biases are the parameters. We set them by hand for this example.',
+        '红类的权重 [1, 0, 0] 表示只取 R，忽略 G 和 B，再加上偏置 −10。绿类只取 G，再加 10。权重和偏置统称参数，这次先由我们手动设定。']},
+      {text:['At inference, keep the parameters fixed and use the same scaling and channel order as in training. The highest score wins. In supervised training, measure the error with a loss using the true label. The gradient guides the update that changes the parameters.',
+        '推理时固定参数，沿用训练时的缩放方式和通道顺序，得分最高的类别胜出。监督训练时，先用真实标签算出预测的代价（损失），再用梯度判断往哪个方向调整。真正改变参数的是更新这一步。']},
+    ],
+    detail: {level:'deeper',title:['Read the forward pass and update equations','读懂前向计算和参数更新公式'],blocks:[
       {math: m`s=f_\theta(x),\quad \hat y=\arg\max_k s_k`,
         text: ['A forward pass computes scores with the current parameters θ. If class 0 means red and class 1 means green, scores [245, 138] predict class 0. These numbers need not be probabilities. A deep network can also learn intermediate features before it scores a whole image.',
           '前向传播用当前参数 θ 计算分数。假设类别 0 代表偏红，类别 1 代表偏绿，分数 [245, 138] 就会选中类别 0。分数不一定是概率。深层网络还可以在为整张图打分之前学习中间特征。']},
       {math: m`L=\ell(s,y),\qquad \theta\leftarrow\theta-\eta\nabla_\theta L`,
         text: ['During supervised training, compare scores to the label with a loss. Backpropagation computes gradients. An optimizer then changes the parameters. The equation shows one gradient descent step with learning rate η. L3 and L4 unpack these operations.',
           '监督训练时，用损失函数衡量分数和真实标签的差异。反向传播计算梯度，随后优化器修改参数。这里展示的是学习率为 η 的一步梯度下降。L3 和 L4 会展开讲解。']},
-      {text: ['For ordinary inference, keep the learned parameters fixed and run the forward pass on a new input. Use the same scaling and channel order as in training. A label is useful for checking accuracy later, but the prediction itself needs no label.',
-        '常规推理时固定学到的参数，对新输入做前向传播。缩放方式和通道顺序要与训练一致。之后可以用标签检查准确率，预测本身无需标签。']},
-    ],
-    tip: ['A training script computes gradients but never calls the optimizer update. What happens to the weights? What changes if you only replace the input?',
-      '训练脚本算出了梯度，却从未调用优化器更新。权重会怎样？如果只更换输入，什么会发生变化？'],
+    ]},
+    tip: ['You checked the label but skipped the update. If you score that same pixel again, will the prediction change? What if you change the input?',
+      '只核对标签，跳过更新。再给同一个像素打分，预测会变吗？如果换一个像素呢？'],
   },
   {
+    optional: {level:'advanced',title:['For the NumPy exercise · check the bias axis','做 NumPy 练习时核对偏置加在哪个轴上']},
     label: ['NumPy', 'NumPy 广播'], heading: ['Score two pixels in one operation', '一次给两个像素打分'],
     intro: ['Take the top row of the original image. Treat each pixel as a training example with three features. Here we choose the weights by hand to check the arithmetic. In L2 a row will represent a whole image.',
       '取原图的第一行，每个像素作为一个有三个特征的样本。这里手动指定权重，方便核对计算。到了 L2，一行样本会代表整张图。'],

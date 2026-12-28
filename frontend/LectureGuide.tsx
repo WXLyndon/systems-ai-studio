@@ -23,12 +23,12 @@ function Reading({blocks,language,after}:{blocks:Blocks;language:Language;after?
 }
 
 // Only mounted explanations contribute to the current tutor context.
-function More({blocks,language}:{blocks:Blocks;language:Language}) {
+export function More({blocks,language}:{blocks:Blocks;language:Language}) {
   const id=useDynamicExample(blocks.flatMap(b=>[...b.text,b.math]).filter(Boolean).join('\n'))
   return <div data-example={id}><Reading blocks={blocks} language={language}/></div>
 }
 
-function Disclosure({label,children,kind=''}:{label:ReactNode;children:ReactNode;kind?:string}) {
+export function Disclosure({label,children,kind=''}:{label:ReactNode;children:ReactNode;kind?:string}) {
   const [open,setOpen]=useState(false)
   const id=useId()
   return <div className={'path-fold '+kind}>
@@ -44,7 +44,7 @@ function Feedback({children}:{children:ReactNode}) {
   return <div className="path-feedback">{children}</div>
 }
 
-function Recap({path,view,jump}:{path:LecturePath;view:LessonView;jump:(index:number)=>void}) {
+function Recap({path,view,jump,application}:{path:LecturePath;view:LessonView;jump:(index:number)=>void;application?:ReactNode}) {
   const {language,capture}=view
   const en=language==='en'
   const title:Pair=['Explain it without notes','合上笔记，讲给自己听']
@@ -67,6 +67,7 @@ function Recap({path,view,jump}:{path:LecturePath;view:LessonView;jump:(index:nu
           </button>
         </Feedback>
       </Disclosure>)}
+    {application}
     <div className="takeaway">
       <h3><Lightbulb size={16}/>{en?'One-minute recall':'一分钟复述'}</h3>
       <Parallel text={path.recall} language={language}/>
@@ -91,12 +92,13 @@ type Props = {
   view:LessonView
   sections:GuidedSection[]
   path:LecturePath
+  application?:ReactNode
   illustration?:(index:number)=>ReactNode
   afterBlock?:(index:number,block:number)=>ReactNode
   extra?:(index:number)=>ReactNode
 }
 
-export function LectureGuide({view,sections,path,illustration,afterBlock,extra}:Props) {
+export function LectureGuide({view,sections,path,illustration,afterBlock,extra,application}:Props) {
   const {language,progress,patchProgress,capture}=view
   const en=language==='en'
   const index=progress.section??0
@@ -149,10 +151,10 @@ export function LectureGuide({view,sections,path,illustration,afterBlock,extra}:
         </button>)}
       </nav>
     </div>
-    {recap?<Recap path={path} view={view} jump={jump}/>:<>
+    {recap?<Recap path={path} view={view} jump={jump} application={application}/>:<>
       {index===0 && <section className="path-goal">
         <div className="row">
-          <strong>{en?'After the lecture · 30–45 min':'课后巩固 · 30–45 分钟'}</strong>
+          <strong>{en?'After the lecture':'课后巩固'} · {path.duration??'30–45'} {en?'min':'分钟'}</strong>
           <small>{en?'Extras are optional':'选学内容可跳过'}</small>
         </div>
         <Parallel text={path.goal} language={language}/>

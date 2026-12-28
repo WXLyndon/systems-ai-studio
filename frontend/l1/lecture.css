@@ -1,5 +1,17 @@
 .l1 .l4-index button { padding:9px 7px; gap:6px; justify-content:center }
 .l1 .lab-modes button { overflow-wrap:anywhere }
+.pixel-prediction .l4-switch { max-width:100%; flex-wrap:wrap }
+.pixel-route { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); margin:14px 0; gap:8px }
+.pixel-route>div { display:grid; padding:14px; border-radius:9px; gap:6px; background:#111620; align-content:start }
+.pixel-route small { color:var(--muted); margin-bottom:4px }
+.pixel-route strong { display:flex; gap:8px; align-items:center; color:var(--mint); font-size:14px }
+.pixel-route i { width:20px; height:20px; border-radius:4px }
+.pixel-route code { font:13px/1.6 var(--mono) }
+.pixel-prediction figcaption { margin-top:12px; font-size:14px; line-height:1.7; color:var(--copy) }
+@container (max-width:715px) {
+  .pixel-route { grid-template-columns:1fr }
+  .pixel-route>div { padding:10px 14px }
+}
 .broadcast { font-size:14px }
 .broadcast-controls { display:flex; flex-wrap:wrap; gap:8px; margin:14px 0 }
 .broadcast code { font:13px/1.6 var(--mono) }

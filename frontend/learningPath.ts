@@ -1,5 +1,5 @@
 import type { Entry, Study, Tab } from './journal'
-import { activeWorkshop, mainKey, workshopFor } from './progress'
+import { activeWorkshop, mainKey, updateProgress, workshopFor } from './progress'
 
 // The existing section cursor stays in the chapter. These fields describe the
 // reader, independently of grades, mastered cards and the workshop cursor.
@@ -37,13 +37,16 @@ export function returnLesson(study:Study) {
   return study.learningPath?.returnTo ?? study.lesson
 }
 
-export function visit(study:Study,lesson:number,options:{tab?:Tab;workshop?:boolean}={}):Study {
+export function visit(study:Study,lesson:number,options:{tab?:Tab;workshop?:boolean;step?:number}={}):Study {
   const origin=study.lesson
   const current=activeWorkshop(origin,study.tab,study.entries[origin]??{})
   const target=workshopFor(lesson)
   const opening=options.workshop && target
   const tab=opening?'assignment':options.tab??resumeTab(study,lesson)
-  if(origin===lesson && tab===study.tab && !!opening===!!current) return study
+  const {step}=options
+  if(step!==undefined && (!opening || !Number.isInteger(step) || step<0 || step>=opening.size))
+    throw new RangeError('Unknown workshop step')
+  if(origin===lesson && tab===study.tab && !!opening===!!current && step===undefined) return study
 
   // Visiting several workshops in a row retains the original lecture as home.
   let next=current?study:remember(study,{tab:study.tab})
@@ -58,6 +61,10 @@ export function visit(study:Study,lesson:number,options:{tab?:Tab;workshop?:bool
   }
   if(current && origin!==lesson) setWorkshop(origin,false)
   setWorkshop(lesson,!!opening)
+  if(opening && step!==undefined) {
+    const entry=updateProgress(next.entries[lesson],opening.key,{section:step})
+    next={...next,entries:{...next.entries,[lesson]:entry}}
+  }
   return opening?next:remember(next,{tab})
 }
 

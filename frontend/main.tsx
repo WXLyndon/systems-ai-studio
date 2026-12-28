@@ -176,8 +176,8 @@ function App({start}: {start: Snapshot}) {
     if (overlay) setDrawer(open?side:undefined)
     else setPanes({...panes,[side]:open})
   }
-  function select(n:number, openWorkshop=false) {
-    const next=visit(study,n,{workshop:openWorkshop})
+  function select(n:number, openWorkshop=false,step?:number) {
+    const next=visit(study,n,{workshop:openWorkshop,step})
     if(next!==study) save(next)
     setDrawer(undefined)
   }
@@ -244,7 +244,7 @@ function App({start}: {start: Snapshot}) {
   const view:LessonView = {lesson,entry,language,tab,go,patch,capture,progress,patchProgress,
     position:study.learningPath?.lessons[id]??{},
     nextLecture:following && {id:following.id,optional:!core.includes(following),open:()=>select(following.id)},
-    workshop:workshopFor(id) && {open:()=>select(id,true),origin:returnLesson(study),back:()=>select(returnLesson(study))},
+    workshop:workshopFor(id) && {open:step=>select(id,true,step),origin:returnLesson(study),back:()=>select(returnLesson(study))},
   }
   const outline = en?'Course outline':'课程目录'
   const notes = en?'Notebook':'笔记'

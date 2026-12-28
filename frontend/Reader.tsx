@@ -29,7 +29,7 @@ export type LessonView = {
   patchProgress: (changes:ChapterProgress,position?:Position) => void
   go: (tab: Tab,changes?:Entry) => void
   nextLecture?: {id:number;optional:boolean;open:()=>void}
-  workshop?: {origin:number;open:()=>void;back:()=>void}
+  workshop?: {origin:number;open:(step?:number)=>void;back:()=>void}
   patch: (changes: Entry) => void
   capture: (text: string) => void
 }
@@ -175,7 +175,7 @@ export function Reader(props: LessonView) {
     {practice && <div className="l4-switch workshop-switch">
       <button aria-pressed={!opened} onClick={()=>go('assignment')}>
         L{lesson.id} {en?'assignments':'作业'}</button>
-      <button aria-pressed={!!opened} onClick={back?.open}>{compact(practice.title,language)}</button>
+      <button aria-pressed={!!opened} onClick={()=>back?.open()}>{compact(practice.title,language)}</button>
     </div>}
     {tab==='visualizer' && <p className="study-hint">{entry.lab?
       (en?'Lab already confirmed. Try a new variation if you like.':'实验已确认，可以选一个新条件再试。'):

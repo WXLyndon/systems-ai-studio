@@ -30,7 +30,7 @@ function Recall({card,language}: {card:Card; language:LessonView['language']}) {
 }
 
 type Props=LessonView & {
-  supplement?:{when:Pair[];cards:Card[]}
+  supplement?:{when:Pair[];cards:Card[];explain:(index:number,blocks:ReactNode)=>ReactNode}
   steps:ChapterSection[]
   checks:Question[]
   finish:Pair
@@ -51,6 +51,9 @@ export function Workshop({lesson,progress,language,patchProgress,capture,steps,c
     patchProgress({section:i})
     nav.current?.scrollIntoView({block:'start'})
   }
+  const blocks=section.blocks.map((b,i)=><div key={i} className="l4-block">
+    {b.math && <Formula expression={b.math}/>}<Parallel text={b.text} language={language}/>
+  </div>)
   return <div className="l4 workshop">
     {children}
     <div className="torch-steps" ref={nav}>
@@ -61,10 +64,9 @@ export function Workshop({lesson,progress,language,patchProgress,capture,steps,c
     {supplement && <p className="eyebrow">{compact(supplement.when[index],language)}</p>}
     <Title language={language} text={section.heading}/>
     <Parallel text={section.intro} language={language}/>
-    {section.blocks.map((b,i)=><div key={i} className="l4-block">
-      {b.math && <Formula expression={b.math}/>}<Parallel text={b.text} language={language}/>
-    </div>)}
+    {!supplement && blocks}
     <div key={index}>{activity(index,en)}</div>
+    {supplement?.explain(index,blocks)}
     <div className="takeaway"><Parallel text={section.tip} language={language}/></div>
     <div className="l4-question">
       <Parallel language={language} text={q.ask}/>

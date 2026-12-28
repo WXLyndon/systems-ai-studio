@@ -24,7 +24,7 @@ export const workshopPages:Record<WorkshopKey,ComponentType<LessonView>> = {
 // Keys come from the shared manifest. Bodies and experiments stay lazy.
 type Chapter = {Page:ComponentType<LessonView>; questions:Question[]; cards:Card[]; guided?:boolean}
 const chapters:Record<MainKey,Chapter> = {
-  l1:{...l1,Page:deferred(()=>import('./l1/LectureOne'))},
+  l1:{...l1,guided:true,Page:deferred(()=>import('./l1/LectureOne'))},
   l2:{...l2,guided:true,Page:deferred(()=>import('./l2/LectureTwo'))},
   l3:{...l3,Page:deferred(()=>import('./l3/LectureThree'))},
   l4:{...l4,Page:deferred(()=>import('./l4/LectureFour'))},

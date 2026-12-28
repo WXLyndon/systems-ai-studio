@@ -31,14 +31,16 @@ test('each foundations step has bilingual materials, valid math and its own note
   }
 })
 
-test('the workshop renders a single activity, cell and recall front with correct probability widths',async()=>{
+test('each workshop opens with one activity and recall front, optional code closed and correct probability widths',async()=>{
   const vite=await createServer({configFile:false,envDir:false,server:{middlewareMode:true,ws:false,watch:null},
     optimizeDeps:{noDiscovery:true}})
   try {
     const {default:Page}=await vite.ssrLoadModule('/frontend/foundations/Foundations.tsx')
     for(const [section,card] of cards.entries()){
       const html=renderToStaticMarkup(createElement(Page,{lesson:{id:2},progress:{section},language:'en'}))
-      for(const cls of ['l4-board study-lab','code-cell','l4-board recall']){
+      assert.ok(html.includes('Optional · Check in Python'))
+      assert.ok(!html.includes('class="code-cell"'))
+      for(const cls of ['l4-board study-lab','l4-board recall']){
         assert.equal(html.split('class="'+cls+'"').length-1,1)
       }
       assert.ok(html.includes(card.front[0]))

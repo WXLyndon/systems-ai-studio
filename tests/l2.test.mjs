@@ -4,6 +4,8 @@ import katex from 'katex'
 import { lessons } from '../content/cs231n/lessons.ts'
 import { sections } from '../content/cs231n/l2/sections.ts'
 import { path } from '../content/cs231n/l2/path.ts'
+import { forward, trainingRun } from '../frontend/l2/training.ts'
+import { cases, choices } from '../content/cs231n/l2/decisions.ts'
 import { questions, cards } from '../content/cs231n/l2/practice.ts'
 import {
   neighbors, linear, distribution, product, transpose, features, weights, gradients, logits, labels,
@@ -12,6 +14,39 @@ import {
 function close(actual, expected, tolerance=1e-8) {
   assert.ok(Math.abs(actual-expected) < tolerance, `${actual} should be near ${expected}`)
 }
+
+test('every weight and bias follows the mean loss gradient before accuracy catches up',()=>{
+  const run=trainingRun()
+  assert.deepEqual(run[0].params,{w:[[1,1,1],[1,0,-1]],b:[0,0,0]})
+  assert.deepEqual(run.map(({batch})=>batch.accuracy),[.5,.5,.5,1])
+  assert.deepEqual(run.map(({batch})=>batch.loss.toFixed(4)),['0.9076','0.7160','0.5754','0.4738'])
+  const all=p=>[...p.w,p.b]
+  for(const [k,{params,batch,grad}] of run.entries()){
+    assert.deepEqual(batch.rows.map(r=>r.prediction),[0,k===3?1:2])
+    if(!run[k+1])break
+    assert.ok(run[k+1].batch.rows[1].probabilities[1]>batch.rows[1].probabilities[1])
+    for(const [i,row] of all(params).entries()) for(const [j,value] of row.entries()){
+      const loss=h=>{
+        const p=structuredClone(params)
+        all(p)[i][j]+=h
+        return forward(p).loss
+      }
+      const slope=(loss(1e-5)-loss(-1e-5))/2e-5
+      close(all(grad)[i][j],slope)
+      close(all(run[k+1].params)[i][j],value-.25*slope)
+    }
+  }
+  assert.deepEqual(trainingRun(),run)
+})
+
+test('the four application cases cover distinct loss and metric choices with bilingual feedback',()=>{
+  assert.deepEqual(cases.map(t=>t.correct),[1,0,2,3])
+  assert.deepEqual(cases.map(t=>t.step),[1,2,2,4])
+  for(const [en,zh] of [...choices,...cases.flatMap(t=>[t.question,t.why,t.hint])]){
+    assert.match(en,/[a-z]/i)
+    assert.match(zh,/\p{Script=Han}/u)
+  }
+})
 
 test('neighbor vote changes with distance and k, and ties use stable sample order',()=>{
   const origin = {x:0,y:0}

@@ -51,22 +51,32 @@ function Likelihood({en}:Props) {
       axis={['0','p = 0.5','1']} at={Math.round(p*100)} max={.12}/>
     <Slider label={en?'Heads p':'正面 p'} value={p} min={0} max={1} step={.01} set={set}/>
     <output>{result}<br/>{en?'Mean NLL':'平均 NLL'} = {fmt(-Math.log(likelihood)/4)}</output>
+    <p>{en?'The more probability the model gives the observed outcomes, the smaller the average negative log-likelihood (NLL). In L2 each observed outcome is a photo’s true class.':
+      '给实际结果的概率越大，平均负对数似然（NLL）就越小。换回 L2 的照片，实际结果就是每张图的真实类别。'}</p>
   </div>
 }
 
-function Regression() {
+function Regression({en}:Props) {
+  const [advanced,show]=useState(false)
   const [error,set]=useState(4)
   const [delta,adjust]=useState(1)
   const {value,gradient}=losses(error,delta)
-  const names=['MSE','MAE','Huber']
-  const result=names.map((n,i)=>n+' = '+fmt(value[i])+' · ∂L/∂r = '+fmt(gradient[i])).join('\n')
-  const example=useDynamicExample('r='+error+', δ='+delta+'\n'+result)
+  const names=advanced?['MSE','MAE','Huber']:['MSE','MAE']
+  const result=names.map((n,i)=>n+' = '+fmt(value[i])+(advanced?' · ∂L/∂r = '+fmt(gradient[i]):'')).join('\n')
+  const example=useDynamicExample('r='+error+(advanced?', δ='+delta:'')+'\n'+result)
   return <div data-example={example}>
     <Plot lines={names.map((name,j)=>({name,values:Array.from({length:81},(_,i)=>losses((i-40)/10,delta).value[j])}))}
       axis={['−4','r = 0','4']} at={Math.round(error*10)+40} max={16}/>
     <Slider label="r" min={-4} max={4} step={.1} value={error} set={set}/>
-    <Slider label="δ" min={.5} max={2} step={.5} value={delta} set={adjust}/>
     <output>{result}</output>
+    <button className="secondary" aria-expanded={advanced} onClick={()=>show(!advanced)}>
+      {en?'Optional · Compare Huber':'选学 · Huber 对照'}
+    </button>
+    {advanced && <>
+      <p>{en?'Huber is quadratic near zero. Beyond ±δ it becomes linear, so the slope stops growing in magnitude. Try moving r across both joins.':
+        'Huber 在零点附近是抛物线，超过 ±δ 后变成直线，斜率的绝对值不再增大。移动 r 穿过两处接点试试。'}</p>
+      <Slider label="δ" min={.5} max={2} step={.5} value={delta} set={adjust}/>
+    </>}
   </div>
 }
 
@@ -115,6 +125,8 @@ function Threshold({en}:Props) {
       </div>
     })}</div>
     <output>{result}</output>
+    <p>{en?`Caught ${tp} of ${tp+fn} defects (recall). Sent ${tp+fp} to inspection, with ${fp} false alarms. One miss costs as much as five false alarms.`:
+      `共 ${tp+fn} 个缺陷，抓到 ${tp} 个（召回率 R）。送检 ${tp+fp} 个，其中误报 ${fp} 个。这里漏检一次的代价相当于误报五次。`}</p>
   </div>
 }
 
@@ -195,7 +207,7 @@ function EarlyStopping({en}:Props) {
 const experiments=[Likelihood,Regression,Tags,Divergence,Threshold,Weights,Flow,Validation]
 const prompts=[
   ['Find the peak for HHTH.','寻找正、正、反、正的似然峰值。'],
-  ['Move the residual across ±δ.','让残差穿过 ±δ。'],
+  ['Compare a two-minute miss with a four-minute miss.','比较差 2 分钟和差 4 分钟的情况。'],
   ['Raise both logits together.','同时调高两个分数。'],
   ['Match the distributions, then swap them.','先让分布吻合，再交换两个不同的分布。'],
   ['Find the cheapest inspection rule.','找出代价最低的送检规则。'],

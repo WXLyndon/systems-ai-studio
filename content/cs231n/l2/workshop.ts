@@ -6,18 +6,19 @@ export const when:Pair[]=[
   ['Week 1 · L2 before cross-entropy','第 1 周 · L2 交叉熵之前'],
   ['Week 1 · L2 after linear scores','第 1 周 · L2 线性打分之后'],
   ['Week 1 · L2 after Softmax','第 1 周 · L2 Softmax 之后'],
-  ['Week 1 · after L2','第 1 周 · 学完 L2'],
-  ['Week 2 · L3 training diagnostics','第 2 周 · L3 训练诊断'],
+  ['Optional · after cross-entropy','选学 · 理解交叉熵之后'],
+  ['After L2 · revisit for L3 diagnostics','L2 学完准确率后 · L3 训练诊断时再用'],
   ['Week 3 · after L4','第 3 周 · 学完 L4'],
   ['Week 3 · before A1 Q5','第 3 周 · A1 Q5 之前'],
   ['Week 5 · after L6, before A2 Q4','第 5 周 · L6 之后，A2 Q4 之前'],
 ]
 
-export const steps:ChapterSection[]=[
+export const steps:(ChapterSection & {foldMath?:true})[]=[
   {
+    foldMath:true,
     label:['Likelihood','最大似然'],heading:['Which coin explains the data?','哪枚硬币最能解释这组数据？'],
-    intro:['Observe heads, heads, tails, heads. Assume independent tosses with a common heads probability p. As you move p, the four observations stay fixed.',
-      '连续抛出正、正、反、正。假设每次独立，正面概率同为 p。调整 p 时，已经观察到的四次结果保持不变。'],
+    intro:['Each toss independently gives heads with probability p. Fix p and ask how likely heads, heads, tails, heads is. Now fix those four results and vary p. The same product p³(1−p) is the likelihood of p. Compare 0.5 and 0.75.',
+      '假设每次抛硬币相互独立，正面概率都是 p。先固定 p，问“正正反正”出现的概率。再固定这串结果，换几个 p 看谁最能解释它。同一个乘积 p³(1−p)，现在叫作 p 的似然。试试 0.5 和 0.75。'],
     blocks:[
       {math:m`E[X]=\sum_x xP(X=x)=p,\qquad \mathrm{Var}(X)=E[X^2]-E[X]^2=p(1-p)`,
         text:['Encode heads as 1 and tails as 0. Expectation weights outcomes by probability. Variance is the expected squared distance from the mean. Here X² = X. At p = 0.5 the next toss is most uncertain.',
@@ -33,27 +34,29 @@ export const steps:ChapterSection[]=[
       '多数是正面，为什么 p = 1 的似然仍是零？如果四次全是正面，最优解会移到哪里？'],
   },
   {
-    label:['Regression','回归损失'],heading:['How much leverage should one outlier have?','一个离群点能把预测拉多远？'],
-    intro:['Predict a delivery time. Define residual r as prediction minus observation. Move one error from 0 to 4 and compare both the cost and the force driving the next update.',
-      '预测配送时长，残差 r 定义为预测值减观测值。把一个误差从 0 调到 4，比较损失和决定下一步更新的梯度。'],
+    foldMath:true,
+    label:['Regression','回归损失'],heading:['How much should a large error cost?','一次大误差，该罚多少？'],
+    intro:['Predict a delivery time. Residual r is predicted minus actual minutes. A four-minute error costs 4 in absolute error and 16 in squared error. Average over deliveries for MAE and MSE. Which penalizes big misses more?',
+      '预测配送时长，残差 r 是预计分钟数减实际分钟数。差 4 分钟，绝对误差是 4，平方误差是 16。把每单的误差分别取绝对值或平方后再平均，就得到 MAE 或 MSE。哪种更在意偶尔的大错？'],
     blocks:[
       {math:m`-\log p(y\mid x)=C+\frac{r^2}{2\sigma^2}\ \text{(Gaussian)},\qquad C'+\frac{|r|}{b}\ \text{(Laplace)}`,
         text:['With independent errors and fixed positive scales, minimizing total NLL reduces to minimizing MSE for Gaussian noise and MAE for Laplace noise. If scale is learned, the normalizing term also depends on the model.',
           '误差相互独立，且尺度固定为正数时，高斯噪声下最小化总 NLL 等价于最小化均方误差，拉普拉斯噪声下对应平均绝对误差。如果尺度也要学习，就不能忽略归一化项。']},
       {math:m`L_\delta(r)=\begin{cases}r^2/2& |r|\le\delta\\ \delta(|r|-\delta/2)& |r|>\delta\end{cases} \quad(\delta>0)`,
-        text:['For a single example the squared and absolute losses give gradients 2r and sign(r). At zero we choose subgradient 0 for the absolute value. Huber joins a quadratic center to linear tails, so its gradient clips r to [−δ, δ].',
-          '单样本平方损失与绝对损失的梯度分别是 2r 和 sign(r)，绝对值在零点取次梯度 0。Huber 把中央的二次曲线接到线性尾部，梯度等于把 r 截到 [−δ, δ]。']},
+        text:['For a single example the squared and absolute losses give gradients 2r and sign(r). At zero we choose subgradient 0 for the absolute value. Huber joins a quadratic center to linear tails, so its gradient clips r to [−δ, δ]. Check continuity of the loss and slope at both joins.',
+          '单样本平方损失与绝对损失的梯度分别是 2r 和 sign(r)，绝对值在零点取次梯度 0。Huber 把中央的二次曲线接到线性尾部，梯度等于把 r 截到 [−δ, δ]。试着检查拼接处的函数值和梯度是否连续。']},
       {math:m`y=(0,0,0,0,10)\quad\Rightarrow\quad \hat y_{\rm MSE}=2,\quad \hat y_{\rm MAE}=0`,
         text:['Fit one constant. Squared errors balance at the mean, absolute errors at a median. For Huber with δ = 1, four small positive gradients cancel one saturated negative gradient at 0.25.',
           '只拟合一个常数，平方误差在均值处平衡，绝对误差在中位数处最小。取 δ = 1，Huber 在预测值 0.25 时，四个小正梯度恰好抵消一个饱和的负梯度。']},
     ],
-    tip:['Check continuity at both joins. Predict which fitted constants move when the last target becomes 100.',
-      '在正负两个拼接点检查函数值和梯度是否连续。把最后一个目标改为 100，哪些最优常数会移动？'],
+    tip:['Double the error. How many times larger is each loss? Which metric still uses minutes?',
+      '误差翻倍，两种损失分别变成原来的几倍？哪个指标还保留了“分钟”这个单位？'],
   },
   {
+    foldMath:true,
     label:['Labels','标签与损失'],heading:['Can a photo contain both a dog and a cat?','照片能同时有猫和狗吗？'],
-    intro:['Use the same two scores for two tasks. First tag every animal present. Then pick the single main subject. The label contract determines the output and loss.',
-      '同一对分数可以服务两种任务。先标出所有出现的动物，再选唯一的主角。标签的含义决定输出与损失。'],
+    intro:['A cat and a dog share one photo. If both tags can apply, use a separate yes/no probability (Sigmoid) and binary cross-entropy (BCE) for each. To choose one main subject, use Softmax and cross-entropy (CE). Try giving both animals a score of 4.',
+      '一张照片里有猫也有狗。允许多选时，用 Sigmoid 分别给出“有猫”和“有狗”的概率，逐项算二元交叉熵（BCE）。只能选一个主角时，用 Softmax 和交叉熵（CE）。把两个分数都调到 4 试试。'],
     blocks:[
       {math:m`s(z)=\frac1{1+e^{-z}},\qquad P(y\mid z)=s(z)^y(1-s(z))^{1-y}`,
         text:['A binary question needs one logit and a 0/1 target. For multiple tags, model one conditional Bernoulli per tag and sum their negative log likelihoods under a conditional independence assumption. Several probabilities can exceed 0.5.',
@@ -69,7 +72,7 @@ export const steps:ChapterSection[]=[
       '把两个分数都设为 4，再一起改为 −4。哪个任务可以表示两种动物都没出现？'],
   },
   {
-    label:['Entropy & KL','熵与 KL'],heading:['How much does a wrong probability cost?','预测分布偏了，要多付出多少损失？'],
+    label:['KL · optional','熵与 KL · 选学'],heading:['How much does a wrong probability cost?','预测分布偏了，要多付出多少损失？'],
     intro:['Let p be the source distribution and q the prediction. Try a binary source with p = 0.75 and a model that always assigns q = 0.5 to heads. All logs here are natural, so losses are in nats.',
       '用 p 表示真实分布，q 表示预测分布。正面概率 p = 0.75，模型却总给正面 q = 0.5。这里取自然对数，单位为 nat。'],
     blocks:[
@@ -86,9 +89,10 @@ export const steps:ChapterSection[]=[
     tip:['Try p = 1 and q = 0.5. Explain why only one KL direction becomes infinite.','试试 p = 1、q = 0.5，解释为什么只有一个方向的 KL 变成无穷大。'],
   },
   {
+    foldMath:true,
     label:['Thresholds','分类阈值'],heading:['Can 80% accuracy hide every positive?','准确率 80%，还能漏掉所有正例吗？'],
-    intro:['Ten validation images include two defects. Sort them by score. A score at or above the threshold triggers inspection. Predict the effect of moving the cutoff past 0.70.',
-      '十张验证图片里有两张缺陷图。按分数降序排列，分数大于或等于阈值就送检。先预测阈值升过 0.70 时会发生什么。'],
+    intro:['Ten validation images include two defects. Inspect items scoring at least the threshold. Precision asks how many inspected items really have defects. Recall asks how many of the two defects you caught. Move from 0.70 to 0.90.',
+      '十张验证图片里有两张缺陷图。分数达到阈值就送检。精确率看“送检的里面有多少真缺陷”，召回率看“所有缺陷里面找回了多少”。把阈值从 0.70 调到 0.90，哪一种会下降？'],
     blocks:[
       {math:m`\mathrm{Accuracy}=\frac{TP+TN}{TP+FP+FN+TN}`,
         text:['TP and TN are correct decisions. FP sends a good item to inspection, FN misses a defect. Predicting all negatives gives eight correct decisions and misses both defects.',
@@ -100,7 +104,8 @@ export const steps:ChapterSection[]=[
         text:['Suppose a miss costs five inspections. Select a threshold on validation data with this cost in mind. Freeze both the model and threshold before reporting a test result. A different application may value precision more.',
           '假设每次漏检的代价是一次误报的五倍。用验证集选择降低总代价的阈值，冻结模型和阈值后再报告测试结果。换一个业务场景，可能更看重精确率。']},
     ],
-    tip:['Compare 0.70 and 0.90. They tie on accuracy. Which one has lower cost?','比较阈值 0.70 和 0.90。准确率相同，哪个代价更小？'],
+    tip:['At 0.70 and 0.90 accuracy ties. Which costs less? F1 balances precision and recall. Count hits twice and divide by twice the hits plus false alarms and misses.',
+      '阈值 0.70 和 0.90 的准确率相同，哪个代价更小？F1 兼顾精确率和召回率，算法是 2 × 命中数 ÷（2 × 命中数 + 误报数 + 漏检数）。'],
   },
   {
     label:['Initialization','权重初始化'],heading:['Why do identical hidden units stay alike?','两个相同的隐藏单元为何学出相同的特征？'],

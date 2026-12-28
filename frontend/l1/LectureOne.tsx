@@ -2,9 +2,12 @@ import { BookOpen, Code2 } from 'lucide-react'
 import type { Pair } from '../../content/cs231n/lessons'
 import { readings } from '../../content/cs231n/resources'
 import { sections } from '../../content/cs231n/l1/sections'
+import { path } from '../../content/cs231n/l1/path'
 import python from '../../content/cs231n/l1/pixels.py?raw'
 import type { LessonView } from '../Reader'
-import { CodeCell, CodeDownloads, Guide, Title, makeNotebook } from '../Chapter'
+import { CodeCell, CodeDownloads, Title, makeNotebook } from '../Chapter'
+import { LectureGuide } from '../LectureGuide'
+import { PredictPixel } from './PredictPixel'
 import { Review, Test } from '../ChapterPractice'
 import { useStudyItem } from '../StudyItem'
 import { compact, Parallel, Resource } from '../lessonUI'
@@ -79,9 +82,10 @@ export default function LectureOne(props:LessonView) {
   const {language,tab}=props
   const en=language==='en'
   return <div className="l4 l1">
-    {tab==='concepts' && <Guide {...props} sections={sections} illustration={i=>{
+    {tab==='concepts' && <LectureGuide view={props} path={path} sections={sections} illustration={i=>{
       if (i===0) return <Street language={language}/>
       if (i===1 || i===2) return <Pixels mode={i-1} en={en}/>
+      if (i===3) return <PredictPixel en={en}/>
       if (i===4) return <Broadcast en={en}/>
     }} extra={i=><>
       {i===0 && <Resource href="https://papers.nips.cc/paper_files/paper/2012/hash/c399862d3b9d6b76c8436e924a68c45b-Abstract.html"><BookOpen/>AlexNet · NeurIPS 2012</Resource>}

@@ -810,14 +810,34 @@ export async function checkTutorStudyMaterials(page,url) {
   }
   await openExperiment(2,'assignment',{2:{foundationsOpen:true}})
   const foundations=page.locator('.foundations .study-lab')
+  await content.filter({hasText:'HHTH, p=0.5,'}).waitFor()
+  const derivation=button('深入理解 · 公式与推导')
+  const python=button('选学 · 用 Python 验证')
+  assert.doesNotMatch(await content.textContent(),/导数在 0.75|def coin\(/)
+  await derivation.click()
+  await python.click()
+  await content.filter({hasText:'def coin('}).waitFor()
+  assert.match(await content.textContent(),/导数在 0.75/)
+  await selectText(page.locator('.foundation-extra .l4-block').first())
+  await derivation.click()
+  assert.doesNotMatch(await content.textContent(),/导数在 0.75|\[Selection\]/)
+  assert.match(await content.textContent(),/def coin\(/)
+  await python.click()
+  assert.doesNotMatch(await content.textContent(),/def coin\(/)
   const controls=[
-    ['正面 p','0.51','HHTH, p=0.51,'],['r','-2','r=-2, δ=1'],['z₀','3','z=[3,1]'],
+    ['正面 p','0.51','HHTH, p=0.51,'],['r','-2','r=-2\nMSE = 4'],['z₀','3','z=[3,1]'],
     ['p','0.2','Binary p=0.2,'],['阈值','0.9','threshold ≥ 0.9'],
     ['fan in','80','fan in/out=80/32'],['深度','9','depth=9, layer=4'],
   ]
   for(const [i,args] of controls.entries()) {
     if(i) await page.locator('.torch-steps button').nth(i).click()
     await checkReadout(foundations,...args)
+    if(i===1){
+      await button('选学 · Huber 对照').click()
+      await content.filter({hasText:'r=4, δ=1'}).waitFor()
+      await button('选学 · Huber 对照').click()
+      assert.doesNotMatch(await content.textContent(),/r=4, δ=1/)
+    }
   }
   await openFoundationStep(0)
   // A quote spanning the prompt and a reading is invalid as a whole on reset.
@@ -828,6 +848,26 @@ export async function checkTutorStudyMaterials(page,url) {
   await selectText(foundations.locator('output'))
   await foundations.getByRole('slider',{name:'正面 p'}).press('ArrowRight')
   await checkRequest('HHTH, p=0.51,','HHTH, p=0.5,')
+
+  await openExperiment(2,'concepts',{2:{l2Section:6}})
+  await button('计算梯度').click()
+  await content.filter({hasText:'dW[1,1]=0.5000'}).waitFor()
+  await selectText(page.locator('.train-eq').first())
+  await button('更新并重新预测').click()
+  await content.filter({hasText:'mean loss=0.7160'}).waitFor()
+  assert.doesNotMatch(await content.textContent(),/\[Selection\]|dW\[1,1\]=0.5000/)
+  // Let the recap bookmark finish saving before replacing the mock journal.
+  await Promise.all([
+    page.waitForResponse(r=>r.url().endsWith('/api/journal') && r.request().method()==='PUT' &&
+      r.request().postDataJSON().state.learningPath?.lessons[2]?.recap && r.ok()),
+    page.locator('.section-pages .primary').click(),
+  ])
+  await content.filter({hasText:'预测外卖'}).waitFor()
+  await page.locator('.task-choice .answers button').nth(1).click()
+  assert.doesNotMatch(await content.textContent(),/绝对误差就是 3 分钟|mean loss=0.7160/)
+  await selectText(page.locator('.task-choice [role=status]'))
+  await page.locator('.task-choice .answers button').first().click()
+  assert.doesNotMatch(await content.textContent(),/\[Selection\]/)
 
   await openExperiment(11,'assignment',{11:{capstoneOpen:true,capstoneSection:5}})
   await button('展开 · CS336 衔接实验').click()

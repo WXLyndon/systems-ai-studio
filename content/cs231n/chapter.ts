@@ -22,6 +22,7 @@ export interface GuidedSection extends ChapterSection {
 }
 
 export interface LecturePath {
+  duration?:string
   goal:Pair
   flow:Pair[]
   checks:{question:Pair; answer:Pair; section:number}[]

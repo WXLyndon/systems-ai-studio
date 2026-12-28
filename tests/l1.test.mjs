@@ -3,8 +3,9 @@ import assert from 'node:assert/strict'
 import katex from 'katex'
 import {lessons} from '../content/cs231n/lessons.ts'
 import {sections} from '../content/cs231n/l1/sections.ts'
+import {path} from '../content/cs231n/l1/path.ts'
 import {questions,cards} from '../content/cs231n/l1/practice.ts'
-import {broadcast,changeChannel,layouts,original} from '../frontend/l1/model.ts'
+import {broadcast,changeChannel,layouts,original,pixelScores} from '../frontend/l1/model.ts'
 import {defaultLesson,readStudy,updateProgress,writeStudy} from '../frontend/progress.ts'
 
 test('L1 guide, checks and cards are bilingual, with renderable equations',()=>{
@@ -14,9 +15,16 @@ test('L1 guide, checks and cards are bilingual, with renderable equations',()=>{
     assert.match(text[1],/\p{Script=Han}/u)
   }
   assert.deepEqual([sections.length,questions.length,cards.length],[5,5,5])
+  assert.deepEqual(sections.flatMap((s,i)=>s.optional?[i+1]:[]),[5])
+  for(const text of [path.goal,...path.flow,path.recall,path.next]) pair(text)
+  for(const {term,text} of path.summary) {pair(term);pair(text)}
+  assert.deepEqual(path.checks.map(c=>c.section),[1,2,3,4])
+  for(const {question,answer} of path.checks) {pair(question);pair(answer)}
   for (const s of sections) {
-    for (const text of [s.heading,s.intro,s.tip]) pair(text)
-    for (const {text,math} of s.blocks) {
+    for (const text of [s.label,s.heading,s.intro,s.tip]) pair(text)
+    if(s.optional) pair(s.optional.title)
+    if(s.detail) pair(s.detail.title)
+    for (const {text,math} of [...s.blocks,...s.detail?.blocks??[]]) {
       pair(text)
       if (math) katex.renderToString(math,{throwOnError:true,strict:'error',trust:false})
     }
@@ -28,6 +36,11 @@ test('L1 guide, checks and cards are bilingual, with renderable equations',()=>{
     assert.ok(q.options[q.correct])
   }
   for (const c of cards) { pair(c.front); pair(c.back) }
+})
+
+test('inference uses fixed class biases without a label, including a wrong prediction',()=>{
+  assert.deepEqual(original.slice(0,2).map(pixelScores),broadcast(2,'(2,)').result)
+  assert.deepEqual(pixelScores([120,110,60]),[110,120])
 })
 
 test('broadcasting matches the NumPy cell, including a silent axis error and a rejected shape',()=>{

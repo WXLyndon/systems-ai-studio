@@ -31,6 +31,21 @@ test('fresh lectures start at the video and resume only their own activity',()=>
   assert.equal(visit(next,2),next)
 })
 
+test('a targeted supplement changes its own cursor and preserves the source recap and workshop history',()=>{
+  const source=remember(study({2:{l2Section:6,foundationsSection:7,foundationsKnown:[0],note:'keep'}}),{recap:true})
+  const opened=visit(source,2,{workshop:true,step:0})
+  assert.equal(source.entries[2].chapters.foundations.section,7)
+  assert.equal(opened.entries[2].chapters.foundations.section,0)
+  const target=visit(opened,2,{workshop:true,step:4})
+  const back=visit(readStudy(writeStudy(target)),2)
+  assert.equal(back.learningPath.lessons[2].recap,true)
+  assert.equal(back.entries[2].chapters.l2.section,6)
+  assert.deepEqual(back.entries[2].chapters.foundations,{section:4,known:[0]})
+  assert.equal(back.entries[2].note,'keep')
+  for(const step of [-1,.5,8,NaN]) assert.throws(()=>visit(source,2,{workshop:true,step}),RangeError)
+  assert.throws(()=>visit(source,2,{step:0}),RangeError)
+})
+
 test('a workshop detour survives a backup and returns to the original recap or card',()=>{
   const original=study({2:{l2Section:6,note:'keep',l2Known:[0],l2Answers:{1:2}},6:{torchSection:4}})
   const source=remember(original,{recap:true,sections:[0,3,6]})

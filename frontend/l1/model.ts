@@ -3,10 +3,13 @@ export const original = [[255,128,32],[48,196,160],[64,112,240],[224,80,144]]
 export const channels = ['R','G','B'] as const
 
 export const biasShapes = ['(2,)','(1,2)','(2,1)'] as const
+const bias=[-10,10]
+export function pixelScores(rgb:number[]) {
+  return bias.map((b,i)=>rgb[i]+b)
+}
 export function broadcast(n:2|3, shape:typeof biasShapes[number]) {
   // X @ W in pixels.py selects the first two channels of each original pixel.
   const scores=original.slice(0,n).map(rgb=>rgb.slice(0,2))
-  const bias=[-10,10]
   const column=shape==='(2,1)'
   const aligned=column?'(2,1)':'(1,2)'
   const offsets=column && n!==bias.length ? null :
