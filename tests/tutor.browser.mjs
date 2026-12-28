@@ -736,11 +736,15 @@ export async function checkTutorStudyMaterials(page,url) {
   await button('快捷提问').click()
   const foundationPrompt=prompts.locator('button').filter({hasText:'补遗 · 换例推演'})
   await foundationPrompt.filter({hasText:'硬币'}).waitFor()
-  await Promise.all([
-    page.waitForResponse(r=>r.url().endsWith('/api/journal') && r.request().method()==='PUT' &&
-      r.request().postDataJSON().state.entries[2]?.foundationsSection===7 && r.ok()),
-    page.locator('.torch-steps button').nth(7).click(),
-  ])
+  // Finish the debounced save before replacing the mock journal on navigation.
+  async function openFoundationStep(index) {
+    await Promise.all([
+      page.waitForResponse(r=>r.url().endsWith('/api/journal') && r.request().method()==='PUT' &&
+        r.request().postDataJSON().state.entries[2]?.foundationsSection===index && r.ok()),
+      page.locator('.torch-steps button').nth(index).click(),
+    ])
+  }
+  await openFoundationStep(7)
   await foundationPrompt.filter({hasText:'早停'}).waitFor()
   await editor.fill('保留草稿')
   await foundationPrompt.click()
@@ -785,6 +789,66 @@ export async function checkTutorStudyMaterials(page,url) {
     assert.equal(asks.at(-1).question,draft)
     checkContext(asks.at(-1).context)
   }
+  // The experiment changes inside a single workshop step or bridge topic.
+  // A saved quote survives focus moving to the editor, but not a changed reading.
+  async function checkReadout(lab,slider,value,marker) {
+    const output=lab.locator('output')
+    const initial=await output.innerText()
+    await selectText(output)
+    await editor.focus()
+    await lab.getByRole('slider',{name:slider,exact:true}).fill(value)
+    await content.filter({hasText:marker}).waitFor()
+    assert.notEqual(await output.innerText(),initial,slider)
+    assert.doesNotMatch(await content.textContent(),/\[Selection\]/,slider)
+    await selectText(output)
+    await lab.getByRole('button',{name:'重置'}).click()
+    assert.equal(await output.innerText(),initial,slider)
+    assert.doesNotMatch(await content.textContent(),/\[Selection\]/,slider+' reset')
+    assert.equal(await editor.inputValue(),draft)
+  }
+  await openExperiment(2,'assignment',{2:{foundationsOpen:true}})
+  const foundations=page.locator('.foundations .study-lab')
+  const controls=[
+    ['正面 p','0.51','HHTH, p=0.51,'],['r','-2','r=-2, δ=1'],['z₀','3','z=[3,1]'],
+    ['p','0.2','Binary p=0.2,'],['阈值','0.9','threshold ≥ 0.9'],
+    ['fan in','80','fan in/out=80/32'],['深度','9','depth=9, layer=4'],
+  ]
+  for(const [i,args] of controls.entries()) {
+    if(i) await page.locator('.torch-steps button').nth(i).click()
+    await checkReadout(foundations,...args)
+  }
+  await openFoundationStep(0)
+  // A quote spanning the prompt and a reading is invalid as a whole on reset.
+  await selectText(foundations.locator('strong').first(),'.foundations .study-lab output')
+  await foundations.getByRole('button',{name:'重置'}).evaluate(el=>el.click())
+  assert.equal(await page.evaluate(()=>getSelection().toString()),'')
+  assert.doesNotMatch(await content.textContent(),/\[Selection\]/)
+  await selectText(foundations.locator('output'))
+  await foundations.getByRole('slider',{name:'正面 p'}).press('ArrowRight')
+  await checkRequest('HHTH, p=0.51,','HHTH, p=0.5,')
+
+  await openExperiment(11,'assignment',{11:{capstoneOpen:true,capstoneSection:5}})
+  await button('展开 · CS336 衔接实验').click()
+  const bridge=page.locator('.bridge .study-lab')
+  for(const [topic,...args] of [
+    ['RMSNorm','平移','3','x=[0, 2, 4, 6]'],['RoPE','Q · m','7','RoPE, m=7,'],
+    ['SwiGLU','宽度 h','80','h=80, parameters'],['BPE','合并轮数','1','V=257, T=8,'],
+  ]) {
+    await page.locator('.bridge .lab-modes').getByText(topic,{exact:true}).click()
+    await checkReadout(bridge,...args)
+  }
+  await selectText(heading)
+  await bridge.getByRole('slider',{name:'合并轮数'}).press('ArrowRight')
+  assert.ok((await content.textContent()).includes('[Selection]\n'+await heading.innerText()))
+  await selectText(bridge.locator('output'))
+  await content.filter({hasText:'[Selection]\nV = 257'}).waitFor()
+  await button('共享权重').click()
+  await content.filter({hasText:'V=257, T=8, tied=true'}).waitFor()
+  assert.doesNotMatch(await content.textContent(),/\[Selection\]/)
+  await selectText(bridge.locator('output'))
+  await bridge.getByRole('button',{name:'重置'}).click()
+  await checkRequest('V=256, T=12, tied=false','V=257, T=8,')
+
   await openExperiment(1)
   await content.filter({hasText:'HWC image'}).waitFor()
   await button('广播对齐').click()

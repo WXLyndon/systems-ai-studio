@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { RotateCcw } from 'lucide-react'
-import { useDynamicExample, useMaterial } from '../StudyItem'
+import { useDynamicExample } from '../StudyItem'
 import { Bars, Slider, Switch } from '../StudyChapter'
 import { coin, losses, labels, information, metrics, validation, initialization,
   signals, methods, preprocess, stopping, curve, pixels } from './model'
@@ -45,13 +45,13 @@ function Likelihood({en}:Props) {
   const [p,set]=useState(.5)
   const {variance,likelihood}=coin(p)
   const result='E[X] = '+p+' · Var = '+fmt(variance)+' · L = '+fmt(likelihood)
-  useMaterial('HHTH, p='+p+', '+result)
-  return <>
+  const example=useDynamicExample('HHTH, p='+p+', '+result)
+  return <div data-example={example}>
     <Plot lines={[{name:en?'P(HHTH) vs p':'正正反正的概率随 p 变化',values:Array.from({length:101},(_,i)=>coin(i/100).likelihood)}]}
       axis={['0','p = 0.5','1']} at={Math.round(p*100)} max={.12}/>
     <Slider label={en?'Heads p':'正面 p'} value={p} min={0} max={1} step={.01} set={set}/>
     <output>{result}<br/>{en?'Mean NLL':'平均 NLL'} = {fmt(-Math.log(likelihood)/4)}</output>
-  </>
+  </div>
 }
 
 function Regression() {
@@ -60,14 +60,14 @@ function Regression() {
   const {value,gradient}=losses(error,delta)
   const names=['MSE','MAE','Huber']
   const result=names.map((n,i)=>n+' = '+fmt(value[i])+' · ∂L/∂r = '+fmt(gradient[i])).join('\n')
-  useMaterial('r='+error+', δ='+delta+'\n'+result)
-  return <>
+  const example=useDynamicExample('r='+error+', δ='+delta+'\n'+result)
+  return <div data-example={example}>
     <Plot lines={names.map((name,j)=>({name,values:Array.from({length:81},(_,i)=>losses((i-40)/10,delta).value[j])}))}
       axis={['−4','r = 0','4']} at={Math.round(error*10)+40} max={16}/>
     <Slider label="r" min={-4} max={4} step={.1} value={error} set={set}/>
     <Slider label="δ" min={.5} max={2} step={.5} value={delta} set={adjust}/>
     <output>{result}</output>
-  </>
+  </div>
 }
 
 function Tags() {
@@ -75,13 +75,13 @@ function Tags() {
   const [b,setB]=useState(1)
   const {independent,exclusive,bce,ce}=labels(a,b)
   const result='BCE [1, 1] = '+fmt(bce)+' · CE [0] = '+fmt(ce)
-  useMaterial('z=['+[a,b]+'], sigmoid='+independent.map(fmt)+', softmax='+exclusive.map(fmt)+', '+result)
-  return <>
+  const example=useDynamicExample('z=['+[a,b]+'], sigmoid='+independent.map(fmt)+', softmax='+exclusive.map(fmt)+', '+result)
+  return <div data-example={example}>
     <Slider label="z₀" min={-8} max={8} value={a} set={setA}/>
     <Slider label="z₁" min={-8} max={8} value={b} set={setB}/>
     <Bars max={1} labels={['Sigmoid 0','Sigmoid 1','Softmax 0','Softmax 1']} values={[...independent,...exclusive]}/>
     <output>{result}</output>
-  </>
+  </div>
 }
 
 function Divergence() {
@@ -89,15 +89,15 @@ function Divergence() {
   const [q,setQ]=useState(.5)
   const {entropy,ce,kl,reverse}=information(p,q)
   const result='H(p) = '+fmt(entropy)+' · H(p,q) = '+fmt(ce)+'\nKL(p‖q) = '+fmt(kl)+' · KL(q‖p) = '+fmt(reverse)
-  useMaterial('Binary p='+p+', q='+q+'\n'+result)
-  return <>
+  const example=useDynamicExample('Binary p='+p+', q='+q+'\n'+result)
+  return <div data-example={example}>
     <Slider label="p" min={0} max={1} step={.01} value={p} set={setP}/>
     <Slider label="q" min={0} max={1} step={.01} value={q} set={setQ}/>
     <div className="foundation-split">{[p,q].map((v,i)=><div key={i}>
       <b>{i?'q':'p'}</b><div><i style={{width:v*100+'%'}}/></div><span>{v} / {fmt(1-v)}</span>
     </div>)}</div>
     <output>{result}</output>
-  </>
+  </div>
 }
 
 function Threshold({en}:Props) {
@@ -105,8 +105,8 @@ function Threshold({en}:Props) {
   const {tp,fp,fn,tn,accuracy,precision,recall,f1}=metrics(t)
   const result='TP '+tp+' · FP '+fp+' · FN '+fn+' · TN '+tn+'\nAcc = '+fmt(accuracy)+' · P = '+
     (precision===null?'—':fmt(precision))+'\nR = '+fmt(recall)+' · F1 = '+fmt(f1)+' · 5FN + FP = '+(5*fn+fp)
-  useMaterial('Validation [score,label]='+JSON.stringify(validation)+', threshold ≥ '+t+'\n'+result)
-  return <>
+  const example=useDynamicExample('Validation [score,label]='+JSON.stringify(validation)+', threshold ≥ '+t+'\n'+result)
+  return <div data-example={example}>
     <Slider label={en?'Threshold':'阈值'} min={0} max={1} step={.01} value={t} set={set}/>
     <div className="foundation-batch">{validation.map(([score,y])=>{
       const flag=score>=t
@@ -115,7 +115,7 @@ function Threshold({en}:Props) {
       </div>
     })}</div>
     <output>{result}</output>
-  </>
+  </div>
 }
 
 function Weights({en}:Props) {
@@ -124,14 +124,14 @@ function Weights({en}:Props) {
   const [method,choose]=useState(2)
   const {variance,observed,sample}=initialization(method,inputs,outputs)
   const result='σ = '+fmt(Math.sqrt(variance))+'\nW[0, :4] = ['+sample.map(fmt).join(', ')+']'
-  useMaterial(methods[method]+', fan in/out='+inputs+'/'+outputs+', Var='+variance+', measured='+observed+'\n'+result)
-  return <>
+  const example=useDynamicExample(methods[method]+', fan in/out='+inputs+'/'+outputs+', Var='+variance+', measured='+observed+'\n'+result)
+  return <div data-example={example}>
     <Switch choices={methods} index={method} set={choose}/>
     <Slider label="fan in" min={16} max={128} step={16} value={inputs} set={setIn}/>
     <Slider label="fan out" min={16} max={128} step={16} value={outputs} set={setOut}/>
     <Bars labels={en?['Target Var','Sample Var']:['目标方差','实测方差']} values={[variance,observed]}/>
     <output>{result}</output>
-  </>
+  </div>
 }
 
 function Flow({en}:Props) {
@@ -141,16 +141,16 @@ function Flow({en}:Props) {
   const {forward,backward}=signals(method,depth)
   const result='RMS(x'+layer+') = '+fmt(forward[layer])+' · RMS(g'+layer+') = '+fmt(backward[layer])+
     '\nRMS(x'+depth+') = '+fmt(forward[depth])+' · RMS(g0) = '+fmt(backward[0])
-  useMaterial('Width 32, '+methods[method]+', depth='+depth+', layer='+layer+
+  const example=useDynamicExample('Width 32, '+methods[method]+', depth='+depth+', layer='+layer+
     '\nx RMS='+forward.map(fmt)+'\ng RMS='+backward.map(fmt))
-  return <>
+  return <div data-example={example}>
     <Switch choices={methods} index={method} set={choose}/>
     <Plot lines={[{name:en?'Activation →':'激活 →',values:forward},{name:en?'← Gradient':'← 梯度',values:backward}]}
       axis={['0',en?'Layer':'层',String(depth)]} at={layer} max={Math.ceil(Math.max(...forward,...backward))}/>
     <Slider label={en?'Depth':'深度'} min={1} max={12} value={depth} set={n=>{set(n);inspect(Math.min(n,layer))}}/>
     <Slider label={en?'Inspect':'查看层'} min={0} max={depth} value={layer} set={inspect}/>
     <output>{result}</output>
-  </>
+  </div>
 }
 
 function Validation({en}:Props) {

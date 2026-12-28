@@ -285,7 +285,7 @@ npm start
 - `npm test` 检查 L1–L8、L11–L13 的公式、三个专项、交互计算、双语内容、资料入口与助教协议，并用临时数据库和随机回环端口测试读写、版本冲突和无效输入。
 - `npm run build` 执行 `tsc --noEmit` 和 Vite 生产构建。两条命令都无需安装课程用的 NumPy 或 PyTorch。
 - 在已有 NumPy 和 PyTorch 的课程环境中另跑 `python3 -B tests/notebook_checks.py -v`，检查数据划分、验证指标、十类错例分析、训练循环、早停、AdamW 小学习率、混合长度微批、检查点恢复、困惑度聚合和 BN 对照。
-- 用全新页面运行 [`checkTutorStudyMaterials(page,url)`](tests/tutor.browser.mjs)，验证旧单题升级、PyTorch 与 Tiny 练习切换、基础补遗和 CS336 主题提问、CS336 选文清理。核对 L3 改选诊断或步数、L13 调整概率、Q4 切换统计视图或收起代码后，助教预览与模拟请求都已移除旧选文。
+- 用全新页面运行 [`checkTutorStudyMaterials(page,url)`](tests/tutor.browser.mjs)，验证旧单题升级、PyTorch 与 Tiny 练习切换、基础补遗和 CS336 主题提问。调整或重置实验时，检查助教是否清除旧读数的引用、保留无关正文和提问草稿。核对 L3 改选诊断或步数、L13 调整概率、Q4 切换统计视图或收起代码后，助教预览与模拟请求都已移除旧选文。
 - 在已有 Playwright 环境中，将空白页面传给 [`checkChapterNavigation(page)`](tests/navigation.browser.mjs)。它使用 L6、L8 和 L11 的实际题库，检查三种阅读区宽度下的概念、自测和复习导航。
 - 分别用全新页面运行 [`checkCodeReading(page,url)`](tests/navigation.browser.mjs) 和 [`checkElectiveNotes(page,url)`](tests/learning.browser.mjs)，检查五处代码与理论往返的鼠标和键盘焦点、选修摘录和公式预览。
 - 将全新页面和本地构建地址传给 [`checkLearningLabs(page,url)`](tests/learning.browser.mjs)。它用混合学习记录验证 L3 的曲线判断、L5 的卷积输入梯度与 Notebook、L12 和 L13 的实验、窄屏布局及旧成绩回读。

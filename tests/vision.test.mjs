@@ -166,6 +166,23 @@ test('bilingual sections, KaTeX, cards and old answer indices remain usable',()=
   }
 })
 
+test('the AMP guide weights microbatch means before backward and unscales once per update',()=>{
+  const counts=[8,8,2]
+  const total=counts.reduce((n,x)=>n+x)
+  for(const language of [0,1]) {
+    const blocks=steps[6].blocks.map(b=>b.text[language])
+    const weights=blocks.find(text=>text.includes('1/A'))
+    assert.ok(weights,'equal counts require a weight of 1/A')
+    assert.match(weights,language===0?/valid tokens/i:/有效词元/)
+    const fractions=[...weights.matchAll(/(\d+)\/(\d+)/g)].map(([,n,d])=>Number(n)/Number(d))
+    assert.deepEqual(fractions,counts.map(n=>n/total))
+    const text=blocks.join(' ')
+    assert.match(text,language===0?/scale fixed/i:/缩放倍数保持不变/)
+    assert.match(text,/opt\.zero_grad\(\).*scaler\.scale\(weight \* loss\)\.backward\(\).*scaler\.unscale_\(opt\).*(clip|裁剪).*scaler\.step\(opt\).*scaler\.update\(\)/)
+    assert.doesNotMatch(text,/scaler\.scale\(loss\)\.backward/)
+  }
+})
+
 test('the seven workshop cells retain checks but replace all ten implementations in the exercise',()=>{
   const source=readFileSync(new URL('../content/cs231n/l6/workshop.py',import.meta.url),'utf8')
   const cells=s=>s.trim().split(/^# %% /m).slice(1)

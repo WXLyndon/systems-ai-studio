@@ -63,6 +63,21 @@ test('standalone workshop questions give the necessary assumptions before reveal
   }
 })
 
+test('Tiny question 5 derives its weight from the given split alone in daily review',()=>{
+  const state=study({11:{capstoneAnswers:{4:0}}})
+  const [item]=dailyDeck(state,0)
+  assert.deepEqual(item,{kind:'mistake',lesson:11,workshop:'capstone',index:4})
+  const q=workshopChecks[item.workshop][item.index]
+  assert.match(q.ask[0],/equal-length.*3, 3 and 2/)
+  assert.match(q.ask[1],/等长.*3、3、2/)
+  for(const reason of q.why) {
+    assert.match(reason,/2\/8\s*=\s*1\/4/)
+    assert.doesNotMatch(reason,/\b(16|64)\b/)
+  }
+  assert.equal(q.options[q.correct],'1/4')
+  assert.deepEqual(writeStudy(recordReview(state,item,q.correct)).entries,{11:{capstoneAnswers:{4:2}}})
+})
+
 test('workshop-only corrections honor locked steps and never update the host or open a case',async()=>{
   for(const [lesson,workshop] of [[2,'foundations'],[6,'torch'],[11,'capstone']]) {
     const {checks}=await import('../content/cs231n/l'+lesson+'/workshop.ts')

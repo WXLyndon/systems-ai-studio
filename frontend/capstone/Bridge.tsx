@@ -3,7 +3,7 @@ import { topics } from '../../content/cs231n/l11/bridge'
 import python from '../../content/cs231n/l11/bridge.py?raw'
 import { CodeDownloads, makeNotebook, navigationColumns } from '../Chapter'
 import { Slider, Switch } from '../StudyChapter'
-import { useClearSelectionOnUnmount, useMaterial } from '../StudyItem'
+import { useClearSelectionOnUnmount, useDynamicExample, useMaterial } from '../StudyItem'
 import { notes } from '../Workshop'
 import type { Language } from '../journal'
 import { compact, Formula, Parallel } from '../lessonUI'
@@ -24,9 +24,9 @@ function Tokenizer({en}:{en:boolean}) {
   const v=256+round+extra,t=tokens.length*copies
   const {params,head,attention,cache}=tokenCost(v,t,!!tied)
   const merge=next?(en?'Next pair':'下一对')+' · '+next+' × '+count:(en?'Single token':'已合为一个词元')
-  useMaterial('banana × '+copies+', '+tokens.join(' | ')+', '+merge+', V='+v+', T='+t+', tied='+!!tied+
+  const example=useDynamicExample('banana × '+copies+', '+tokens.join(' | ')+', '+merge+', V='+v+', T='+t+', tied='+!!tied+
     ', table params='+params+', head FLOP='+head+', attention FLOP='+attention+', KV bytes='+cache)
-  return <>
+  return <div data-example={example}>
     <Slider label={en?'Merges':'合并轮数'} min={0} max={rounds.length-1} value={round} set={setRound}/>
     <div className="bridge-pieces">{tokens.map((token,i)=><b key={i}>{token}</b>)}</div>
     <p className="guide">{merge}</p>
@@ -35,19 +35,19 @@ function Tokenizer({en}:{en:boolean}) {
     <Switch choices={en?['Separate','Tied']:['独立权重','共享权重']} index={tied} set={setTied}/>
     <output>V = {v} · T = {t}<br/>{en?'Table parameters':'词表参数'} = {params}<br/>
       {en?'Output':'输出投影'} = {head} FLOP<br/>{en?'Attention':'注意力'} = {attention} FLOP<br/>KV = {cache} B</output>
-  </>
+  </div>
 }
 
 function Norm({en}:{en:boolean}) {
   const [offset,setOffset]=useState(2)
   const [scale,setScale]=useState(1)
   const {x,ln,rms}=normalizePair(offset,scale)
-  useMaterial('x='+vector(x)+', LayerNorm='+vector(ln)+', RMSNorm='+vector(rms))
-  return <>
+  const example=useDynamicExample('x='+vector(x)+', LayerNorm='+vector(ln)+', RMSNorm='+vector(rms))
+  return <div data-example={example}>
     <Slider label={en?'Shift':'平移'} min={-5} max={5} value={offset} set={setOffset}/>
     <Slider label={en?'Scale':'尺度'} min={0} max={4} value={scale} set={setScale}/>
     <output>x = {vector(x)}<br/>LayerNorm = {vector(ln)}<br/>RMSNorm = {vector(rms)}</output>
-  </>
+  </div>
 }
 
 function Rope({en}:{en:boolean}) {
@@ -57,8 +57,8 @@ function Rope({en}:{en:boolean}) {
   const omega=band===0?1:.01
   const {q,k,dot}=rotation(m,n,omega)
   const result='n − m = '+(n-m)+' · Q′ · K′ = '+fmt(dot)
-  useMaterial('RoPE, m='+m+', n='+n+', ω='+omega+', Q′='+vector(q)+', K′='+vector(k)+', '+result)
-  return <>
+  const example=useDynamicExample('RoPE, m='+m+', n='+n+', ω='+omega+', Q′='+vector(q)+', K′='+vector(k)+', '+result)
+  return <div data-example={example}>
     <Switch choices={['ω = 1','ω = 0.01']} index={band} set={setBand}/>
     <Slider label="Q · m" min={0} max={16} value={m} set={setM}/>
     <Slider label="K · n" min={0} max={16} value={n} set={setN}/>
@@ -72,7 +72,7 @@ function Rope({en}:{en:boolean}) {
       </g>)}
     </svg>
     <output>Q′ = {vector(q)}<br/>K′ = {vector(k)}<br/>{result}</output>
-  </>
+  </div>
 }
 
 function Gate({en}:{en:boolean}) {
@@ -81,13 +81,13 @@ function Gate({en}:{en:boolean}) {
   const [width,setWidth]=useState(64)
   const {silu,product,geluParams,gatedParams}=gateComparison(g,u,width)
   const result='SiLU('+g+') × '+u+' = '+fmt(silu)+' × '+u+' ≈ '+fmt(product)
-  useMaterial(result+' · h='+width+', parameters GELU='+geluParams+', SwiGLU='+gatedParams)
-  return <>
+  const example=useDynamicExample(result+' · h='+width+', parameters GELU='+geluParams+', SwiGLU='+gatedParams)
+  return <div data-example={example}>
     <Slider label={en?'Gate g':'门投影 g'} min={-4} max={4} step={.25} value={g} set={setG}/>
     <Slider label={en?'Up u':'上投影 u'} min={-4} max={4} value={u} set={setU}/>
     <Slider label={en?'Width h':'宽度 h'} min={16} max={96} value={width} set={setWidth}/>
     <output>{result}<br/>{en?'Parameters':'参数量'} · GELU {geluParams} · SwiGLU {gatedParams}</output>
-  </>
+  </div>
 }
 
 const figures=[Tokenizer,Norm,Rope,Gate]
