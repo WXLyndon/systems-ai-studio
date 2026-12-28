@@ -117,7 +117,7 @@ function App({start}: {start: Snapshot}) {
 
   const clearSelection=useCallback((example?:string)=>{
     setPassage(current=>example && !current?.examples.includes(example) ? current : undefined)
-    // A reused text node can keep its DOM range when its question changes.
+    // A live range can reattach a dismissed passage on the next DOM update.
     // Clear only reader selections, leaving the notes and prompt cursors alone.
     const selection=window.getSelection()
     const reader=scroll.current
@@ -140,11 +140,13 @@ function App({start}: {start: Snapshot}) {
     }
   },[])
   useLayoutEffect(clearSelection,[scope,clearSelection])
+  useLayoutEffect(()=>{
+    if (!tutorVisible) clearSelection()
+  },[tutorVisible,clearSelection])
   useEffect(()=>{
-    if (!tutorVisible) setPassage(undefined)
-  },[tutorVisible])
-  useEffect(()=>{
-    function selectText() {
+    function selectText(event:Event) {
+      // Restoring a draft can bubble a textarea's own selectionchange.
+      if (event.target!==document) return
       const selection = window.getSelection()
       const article = scroll.current?.querySelector('article')
       if (!article || !selection?.rangeCount || selection.isCollapsed) return
@@ -340,7 +342,7 @@ function App({start}: {start: Snapshot}) {
         {handle('right')}
         <PanelBoundary key={id} en={en} openNotes={()=>setTutoring(false)}>
           <Tutor instance={start.instance} view={view} material={material} selected={passage?.text??''} drafts={drafts} scope={scope} item={item}
-            reportPending={setAnswering} visible={tutorVisible} clear={()=>setPassage(undefined)} close={()=>changePanel('right',false)}/>
+            reportPending={setAnswering} visible={tutorVisible} clear={clearSelection} close={()=>changePanel('right',false)}/>
         </PanelBoundary>
       </aside>}
     </div>

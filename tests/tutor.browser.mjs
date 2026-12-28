@@ -623,7 +623,10 @@ export async function checkTutorStudyMaterials(page,url) {
       }
       return route.fulfill({headers:{'X-Studio-Instance':'materials'},json:{state,revision}})
     }
-    if(path==='/api/tutor') return route.fulfill({json:emptyChat})
+    if(path==='/api/tutor') {
+      const session=new URL(req.url()).searchParams.get('session')||null
+      return route.fulfill({json:{...emptyChat,session}})
+    }
     if(path==='/api/tutor/ask') {
       asks.push(req.postDataJSON())
       return route.fulfill({body:[{type:'start'},{type:'delta',text:'mock reply'},{type:'done'}].map(x=>JSON.stringify(x)+'\n').join('')})
@@ -646,10 +649,10 @@ export async function checkTutorStudyMaterials(page,url) {
     },endSelector)
     await content.filter({hasText:'[Selection]'}).waitFor()
   }
-  // Chromium only keeps one native range. Model disjoint selections using
-  // real document ranges, restoring the browser API before the next action.
-  async function selectRanges(...selectors) {
-    await page.evaluate(selectors=>{
+  // Model the ranges visible during one event, including disjoint selections
+  // that Chromium cannot hold natively. Restore the API before the next action.
+  async function selectRanges(selectors,source) {
+    await page.evaluate(({selectors,source})=>{
       const ranges=selectors.map(selector=>{
         const range=document.createRange()
         range.selectNodeContents(document.querySelector(selector))
@@ -659,11 +662,12 @@ export async function checkTutorStudyMaterials(page,url) {
       try {
         window.getSelection=()=>({rangeCount:ranges.length,isCollapsed:false,
           getRangeAt:i=>ranges[i],toString:()=>ranges.join('\n')})
-        document.dispatchEvent(new Event('selectionchange'))
+        const target=source?document.querySelector(source):document
+        target.dispatchEvent(new Event('selectionchange',{bubbles:!!source}))
       } finally {
         window.getSelection=original
       }
-    },selectors)
+    },{selectors,source})
   }
   await page.setViewportSize({width:1440,height:900})
   await page.goto(url)
@@ -778,6 +782,7 @@ export async function checkTutorStudyMaterials(page,url) {
     await button('发送').click()
     await page.getByText('mock reply',{exact:true}).waitFor()
     assert.equal(asks.length,count+1)
+    assert.equal(asks.at(-1).question,draft)
     checkContext(asks.at(-1).context)
   }
   await openExperiment(1)
@@ -847,8 +852,50 @@ export async function checkTutorStudyMaterials(page,url) {
     assert.equal((await content.textContent()).includes('[Selection]'),!extra)
   }
 
+  // Removing a quote must also retire the live range. Otherwise correcting
+  // the boundary after Q1 → Q0 can attach the same text again.
   await openExperiment(8)
-  await selectRanges('.study-lab output','.scaling-demo strong')
+  const title=page.locator('.scaling-demo strong')
+  await heatmap.evaluate(el=>{
+    const heading=document.querySelector('.scaling-demo strong')
+    const last=el.lastChild
+    getSelection().setBaseAndExtent(heading,heading.childNodes.length,last,last.length)
+  })
+  await content.filter({hasText:'[Selection]\n'+await title.innerText()}).waitFor()
+  await preview.click()
+  const remove=button('选中文本')
+  await remove.click()
+  await remove.waitFor({state:'hidden'})
+  assert.equal(await page.evaluate(()=>getSelection().toString()),'')
+  await button('Q0').click()
+  await preview.click()
+  await checkRequest('O[0] =','O[1] =')
+
+  // Reopening the same chat restores a nonempty draft. Its textarea can
+  // emit selectionchange without the reader making another selection.
+  await openExperiment(8)
+  await selectText(page.locator('.study-lab > .pair p').last())
+  await button('收起助教').click()
+  await button('AI 助教').click()
+  await preview.click()
+  assert.doesNotMatch(await content.textContent(),/\[Selection\]/)
+  // Even if the browser still reports a reader range, a control event is not a new quote.
+  await selectRanges(['.study-lab output'],'.tutor-editor textarea')
+  await checkRequest('dₖ = 64','dₖ = 1024')
+
+  // A fresh selection made with the tutor closed still belongs to the next question.
+  await openExperiment(8)
+  await selectText(title)
+  await button('收起助教').click()
+  assert.equal(await page.evaluate(()=>getSelection().toString()),'')
+  await title.evaluate(el=>getSelection().selectAllChildren(el))
+  await button('AI 助教').click()
+  await preview.click()
+  await content.filter({hasText:'[Selection]'}).waitFor()
+  await checkRequest('dₖ = 64','dₖ = 1024',await title.innerText())
+
+  await openExperiment(8)
+  await selectRanges(['.study-lab output','.scaling-demo strong'])
   await content.filter({hasText:'[Selection]'}).waitFor()
   assert.match(await content.textContent(),/\[Selection\]\nS\[1\].*?\n维度与权重集中程度 · dₖ = 64/s)
   await editor.focus()
@@ -856,7 +903,7 @@ export async function checkTutorStudyMaterials(page,url) {
   await checkRequest('dₖ = 1024','dₖ = 64')
 
   await openExperiment(8)
-  await selectRanges('.study-lab output','.crumb')
+  await selectRanges(['.study-lab output','.crumb'])
   await checkRequest('dₖ = 64','[Selection]')
 
   await openExperiment(8)
