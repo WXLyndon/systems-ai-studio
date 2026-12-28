@@ -154,21 +154,30 @@ function Flow({en}:Props) {
 }
 
 function Validation({en}:Props) {
+  return <><TrainingImage en={en}/><EarlyStopping en={en}/></>
+}
+
+function TrainingImage({en}:Props) {
   const [flip,choose]=useState(0)
-  const [patience,set]=useState(2)
   const {image,mean,sd,heldOut}=preprocess(!!flip)
-  const {best,stop}=stopping(patience)
-  const latest=stop??curve.length
-  const result=(en?'Stop':'停止')+' = '+(stop??(en?'not reached':'未触发'))
-  useDynamicExample('Horizontal flip='+!!flip+', pixels='+pixels+', normalized='+image.map(fmt)+', z(9)='+fmt(heldOut)+
-    ', independent validation loss='+curve+', patience='+patience+', best='+best+', stop='+stop+
-    ', latest='+latest+' (resume), best loss='+curve[best-1]+', latest loss='+curve[latest-1])
-  return <>
+  const example=useDynamicExample('Horizontal flip='+!!flip+', pixels='+pixels+', normalized='+image.map(fmt)+', z(9)='+fmt(heldOut))
+  return <div data-example={example}>
     <Switch choices={en?['Original','Flip train image']:['原图','训练图水平翻转']} index={flip} set={choose}/>
     <div className="foundation-image">
       <div>{image.map(v=><b key={v} style={{backgroundColor:'rgba(89,215,176,'+(.24+.13*v)+')'}}>{fmt(v)}</b>)}</div>
       <span>μ = {mean}<br/>σ = {fmt(sd)}<br/>z(9) = {fmt(heldOut)}</span>
     </div>
+  </div>
+}
+
+function EarlyStopping({en}:Props) {
+  const [patience,set]=useState(2)
+  const {best,stop}=stopping(patience)
+  const latest=stop??curve.length
+  const result=(en?'Stop':'停止')+' = '+(stop??(en?'not reached':'未触发'))
+  const example=useDynamicExample('Independent validation loss='+curve+', patience='+patience+', best='+best+', stop='+stop+
+    ', latest='+latest+' (resume), best loss='+curve[best-1]+', latest loss='+curve[latest-1])
+  return <div data-example={example}>
     <Plot lines={[{name:en?'Validation loss · circle = Best, square = Latest':'验证损失 · 圆点为 Best，方框为 Latest',values:curve}]}
       axis={['1',en?'Epoch 5':'第 5 轮','9']} at={best-1} until={latest-1} max={1}/>
     <Slider label={en?'Patience':'耐心值'} min={1} max={5} value={patience} set={set}/>
@@ -180,7 +189,7 @@ function Validation({en}:Props) {
         {en?'Save the last completed epoch for recovery, including model, optimizer, scheduler, patience counter and RNG state.':
           '每轮结束保存续训状态，包括模型、优化器、调度器、早停计数和随机数状态。'}</p>
     </div>
-  </>
+  </div>
 }
 
 const experiments=[Likelihood,Regression,Tags,Divergence,Threshold,Weights,Flow,Validation]

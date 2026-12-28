@@ -635,14 +635,15 @@ export async function checkTutorStudyMaterials(page,url) {
   const content=page.locator('.tutor-preview pre')
   const prompts=page.locator('.quick-prompts')
   const editor=page.getByLabel('向助教提问')
-  async function selectText(locator) {
-    await locator.evaluate(el=>{
+  async function selectText(locator,endSelector) {
+    await locator.evaluate((el,end)=>{
       const range=document.createRange()
       range.selectNodeContents(el)
+      if(end) range.setEndAfter(document.querySelector(end))
       const selection=window.getSelection()
       selection.removeAllRanges()
       selection.addRange(range)
-    })
+    },endSelector)
     await content.filter({hasText:'[Selection]'}).waitFor()
   }
   await page.setViewportSize({width:1440,height:900})
@@ -727,33 +728,38 @@ export async function checkTutorStudyMaterials(page,url) {
   await preview.click()
   await content.filter({hasText:'latest=5 (resume)'}).waitFor()
   await selectText(page.locator('.snapshots b').last())
+  await button('训练图水平翻转').click()
+  await content.filter({hasText:'Horizontal flip=true'}).waitFor()
+  assert.match(await content.textContent(),/\[Selection\]\n□ Latest · 5/)
   await page.getByRole('slider',{name:'耐心值'}).press('End')
   await content.filter({hasText:'latest=9 (resume)'}).waitFor()
   assert.doesNotMatch(await content.textContent(),/\[Selection\]|latest=5 \(resume\)/)
   assert.equal(await editor.inputValue(),'保留草稿')
 
   const draft='请解释当前实验结果'
-  async function openExperiment(lesson,tab='visualizer') {
-    state={lesson,tab,language:'stack',entries:{}}
+  async function openExperiment(lesson,tab='visualizer',entries={}) {
+    state={lesson,tab,language:'stack',entries}
     await page.goto(url)
     await button('AI 助教').click()
     await preview.click()
     if(lesson===3) await button('训练诊断').click()
     await editor.fill(draft)
   }
-  async function checkRequest(current,obsolete) {
+  async function checkRequest(current,obsolete,selection) {
+    function checkContext(text) {
+      assert.ok(text.includes(current))
+      assert.ok(!text.includes(obsolete))
+      if(selection) assert.ok(text.includes('[Selection]\n'+selection))
+      else assert.doesNotMatch(text,/\[Selection\]/)
+    }
     await content.filter({hasText:current}).waitFor()
-    const text=await content.textContent()
-    assert.doesNotMatch(text,/\[Selection\]/)
-    assert.ok(!text.includes(obsolete))
+    checkContext(await content.textContent())
     assert.equal(await editor.inputValue(),draft)
     const count=asks.length
     await button('发送').click()
     await page.getByText('mock reply',{exact:true}).waitFor()
     assert.equal(asks.length,count+1)
-    assert.ok(asks.at(-1).context.includes(current))
-    assert.ok(!asks.at(-1).context.includes(obsolete))
-    assert.doesNotMatch(asks.at(-1).context,/\[Selection\]/)
+    checkContext(asks.at(-1).context)
   }
   await openExperiment(1)
   await content.filter({hasText:'HWC image'}).waitFor()
@@ -772,11 +778,43 @@ export async function checkTutorStudyMaterials(page,url) {
   await button('SiLU').click()
   await checkRequest('SiLU, x=1, f(x)=0.7311','GELU · tanh')
 
+  await openExperiment(4,'concepts',{4:{l4Section:2}})
+  const paragraph=page.locator('.l4-block .pair p').first()
+  await selectText(paragraph)
+  await editor.focus() // The saved passage must outlive the browser's native selection.
+  await button('GELU').click()
+  await page.getByRole('slider',{name:'x',exact:true}).press('Home')
+  await checkRequest('x=-5, f(x)=-2.292e-7, slope=-1.546e-6','-0.0000',await paragraph.innerText())
+
+  await openExperiment(8)
+  const heatmap=page.locator('.study-lab output')
+  const width=page.getByRole('slider',{name:'log₂ dₖ'})
+  await selectText(heatmap)
+  await width.press('End')
+  await checkRequest('dₖ = 1024','dₖ = 64','S[1] =')
+
   await openExperiment(8)
   await selectText(page.locator('.scaling-demo strong'))
-  await page.getByRole('slider',{name:'log₂ dₖ'}).press('End')
+  await button('Q2').click()
+  await content.filter({hasText:'O[2] ='}).waitFor()
+  assert.match(await content.textContent(),/\[Selection\]\n维度与权重集中程度 · dₖ = 64/)
+  await width.press('End')
   await content.filter({hasText:'dₖ = 1024'}).waitFor()
   assert.doesNotMatch(await content.textContent(),/\[Selection\]|dₖ = 64/)
+  await selectText(heatmap)
+  await button('Q0').click()
+  assert.doesNotMatch(await content.textContent(),/\[Selection\]/)
+  // Changing either end of a passage spanning both examples invalidates it.
+  for(const change of [()=>width.press('Home'),()=>button('Q1').click()]) {
+    await selectText(heatmap,'.scaling-demo strong')
+    await editor.focus()
+    await change()
+    assert.doesNotMatch(await content.textContent(),/\[Selection\]/)
+  }
+  await selectText(page.locator('.scaling-demo strong'))
+  await page.locator('.study-lab').getByRole('button',{name:'重置'}).click()
+  await content.filter({hasText:'dₖ = 64'}).waitFor()
+  assert.doesNotMatch(await content.textContent(),/\[Selection\]|dₖ = 2\b/)
   await button('缓存估算').click()
   await selectText(page.locator('.kv-heads output'))
   await button('MQA · 1').click()

@@ -50,7 +50,7 @@
   background-image:radial-gradient(ellipse at 50% 50%,#20354b40,transparent 65%),radial-gradient(#39435775 .8px,transparent .8px);
   background-size:100% 100%,17px 17px;
 }
-.l4-board>svg,.trace { width:100%; display:block; margin:13px auto; max-width:640px }
+.l4-board>svg,.l4-board>[data-example]>svg,.trace { width:100%; display:block; margin:13px auto; max-width:640px }
 .network strong { display:flex; align-items:center; flex-wrap:wrap; color:var(--copy); gap:10px; font-size:14px }
 .network strong span { font:13px var(--mono); color:var(--muted) }
 .network-key { border-top:1px solid #303746; padding-top:12px; color:var(--muted); font-size:12px; flex-wrap:wrap }
@@ -107,7 +107,7 @@
 .recall>.secondary,.recall-actions { margin:0 auto; display:flex; width:fit-content }
 @container (max-width:650px) {
   .l4-index button { gap:6px; padding:9px 7px; font-size:12px }
-  .l4-board>svg { margin:16px auto }
+  .l4-board>svg,.l4-board>[data-example]>svg { margin:16px auto }
   .trace-controls>div { gap:5px }
   .trace-controls .secondary,.trace-controls .primary { padding:0 8px }
   .l4-switch button { padding:5px 8px }

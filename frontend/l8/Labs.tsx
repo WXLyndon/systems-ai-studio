@@ -4,6 +4,10 @@ import { Bars, Slider, Switch, type Experiment } from '../StudyChapter'
 import { attention, budget, crossAttention, headShape, positionPair, scalingComparison } from './model'
 
 const fmt=(x:number)=>Number(x.toFixed(4))
+function MaskTest({en}:{en:boolean}) {
+  return <><Heatmap en={en}/><Scaling en={en}/></>
+}
+
 function Heatmap({en}:{en:boolean}) {
   const [mask,setMask]=useState(1)
   const [scale,setScale]=useState(1)
@@ -14,8 +18,8 @@ function Heatmap({en}:{en:boolean}) {
   const change=Math.max(...data.slice(0,2).flatMap((r,i)=>r.output.map((x,c)=>Math.abs(x-before[i].output[c]))))
   const message='Q = [[1,0],[0,1],[1,1]], K = Q except K₂ = ['+(1+delta)+', '+(1+delta)+'], V = [[2,0],[0,8],['+(4+2*delta)+','+(4+2*delta)+']]'
   const result='O['+row+'] = ['+data[row].output.map(fmt).join(', ')+'] · max |Δ prefix| = '+fmt(change)
-  useDynamicExample(message+'\ncausal='+!!mask+', scaled='+!!scale+', Δ='+delta+'\nscores before mask, weights after mask: '+JSON.stringify(data)+'\n'+result)
-  return <>
+  const example=useDynamicExample(message+'\ncausal='+!!mask+', scaled='+!!scale+', Δ='+delta+'\nscores before mask, weights after mask: '+JSON.stringify(data)+'\n'+result)
+  return <div data-example={example}>
     <Switch choices={en?['Full','Causal']:['双向','因果']} index={mask} set={setMask}/>
     <Switch choices={['QKᵀ','QKᵀ / √2']} index={scale} set={setScale}/>
     <Slider label="Δ K₂" min={0} max={5} step={.5} value={delta} set={setDelta}/>
@@ -33,8 +37,7 @@ function Heatmap({en}:{en:boolean}) {
     </svg>
     <Switch choices={['Q0','Q1','Q2']} index={row} set={setRow}/>
     <output>S[{row}] = [{data[row].scores.map((x,j)=>mask&&j>row?'−∞':fmt(x)).join(', ')}]<br/>{result}</output>
-    <Scaling en={en}/>
-  </>
+  </div>
 }
 
 function Scaling({en}:{en:boolean}) {
@@ -44,8 +47,8 @@ function Scaling({en}:{en:boolean}) {
   const rows=scalingComparison(depth)
   const summary=rows.map(({weights,entropy},i)=>
     labels[i]+' · p ≈ ['+weights.map(p=>p>.999?'>0.999':p.toPrecision(3)).join(', ')+'] · H ≈ '+entropy.toPrecision(3)+' nat')
-  useDynamicExample('Independent unmasked example, dₖ = '+depth+', logits = √dₖ × [−1, 0, 1] vs [−1, 0, 1]\n'+summary.join('\n'))
-  return <div className="scaling-demo">
+  const example=useDynamicExample('Independent unmasked example, dₖ = '+depth+', logits = √dₖ × [−1, 0, 1] vs [−1, 0, 1]\n'+summary.join('\n'))
+  return <div className="scaling-demo" data-example={example}>
     <strong>{en?'Dimension and concentration':'维度与权重集中程度'} · dₖ = {depth}</strong>
     <p className="guide">{en
       ? 'Separate unmasked example. Under the assumptions in section 03, take three scores at −1, 0 and +1 standard deviations. Compare √dₖ × [−1, 0, 1] with [−1, 0, 1]. Lower entropy H means more concentrated weights.'
@@ -103,16 +106,14 @@ function Cache({en}:{en:boolean}) {
   const {matrix,cache}=budget(t,heads)
   const result='T = '+t+' · B=1, L=12, Hq=8, D=512 · 2 B/element\n'+
     types[choice]+' KV · '+8/heads+' Q / KV · dₖ = dᵥ = 64'
-  useDynamicExample(result+'\nOne full score layer MiB='+matrix+', all KV layers MiB='+cache)
-  return <>
+  const example=useDynamicExample(result+'\nOne full score layer MiB='+matrix+', all KV layers MiB='+cache)
+  return <div className="kv-heads" data-example={example}>
     <Slider label="log₂ T" min={7} max={15} value={power} set={setPower}/>
     <p className="guide">{en?'Choose the number of KV heads. All eight query heads still compute scores.':'选择 KV 头数。8 个查询头仍分别计算分数。'}</p>
-    <div className="kv-heads">
-      <Switch choices={types} index={choice} set={setChoice}/>
-      <Bars labels={en?['Scores × 1 layer','KV × 12 layers']:['单层完整分数','12 层 KV']} values={[matrix,cache]} unit=" MiB" format={String}/>
-      <output>{result}<br/>KV = 2 × 12 × {t} × {heads} × 64 × 2 B</output>
-    </div>
-  </>
+    <Switch choices={types} index={choice} set={setChoice}/>
+    <Bars labels={en?['Scores × 1 layer','KV × 12 layers']:['单层完整分数','12 层 KV']} values={[matrix,cache]} unit=" MiB" format={String}/>
+    <output>{result}<br/>KV = 2 × 12 × {t} × {heads} × 64 × 2 B</output>
+  </div>
 }
 
 function Cross({en}:{en:boolean}) {
@@ -155,7 +156,7 @@ function Positions({en}:{en:boolean}) {
 }
 
 export const labs:Experiment[]=[
-  {section:4,Figure:Heatmap,name:['Mask test','掩码检验'],
+  {section:4,Figure:MaskTest,name:['Mask test','掩码检验'],
     prompt:['Increase both components of K₂ by Δ and of V₂ by 2Δ. Compare rows 0 and 1 against Δ = 0. Toggle causal masking and inspect each row.',
       '把 K₂ 的两个分量都加 Δ，V₂ 的两个分量都加 2Δ。以 Δ = 0 为基准，对比前两行变化。切换因果掩码，逐行查看。']},
   {section:5,Figure:Heads,name:['Head shapes','拆分多头'],

@@ -25,6 +25,13 @@ const shortLabels = {
 const narrow = '(max-width: 1119px)'
 type Side = 'left' | 'right'
 
+// Capture every region touched by the passage before focusing a control or
+// the tutor collapses the DOM selection. A passage can span two experiments.
+function selectedExamples(root:Element,range:Range) {
+  return [...root.querySelectorAll<HTMLElement>('[data-example]')]
+    .filter(node=>range.intersectsNode(node)).map(node=>node.dataset.example!)
+}
+
 function App({start}: {start: Snapshot}) {
   const {study,save,status,retry,restore} = useJournal(start)
   const [library,setLibrary] = useState(false)
@@ -44,7 +51,7 @@ function App({start}: {start: Snapshot}) {
   const [panes,setPanes] = useState({left:true,right:true})
   const [tutoring,setTutoring] = useState(false)
   const [answering,setAnswering] = useState<number>()
-  const [passage,setPassage] = useState('')
+  const [passage,setPassage] = useState<{text:string;examples:string[]}>()
   const [material] = useState(()=>new LiveMaterial())
   const [item,setItem] = useState<StudyItem>()
   const [drafts] = useState(()=>new TutorDrafts(import.meta.env.DEV?'dev':'study'))
@@ -97,19 +104,22 @@ function App({start}: {start: Snapshot}) {
     document.querySelector('.catalog [aria-current]')?.scrollIntoView({block:'nearest'})
   }, [id, drawer, panes.left,chapter,tab])
 
-  const clearSelection=useCallback(()=>{
-    setPassage('')
+  const clearSelection=useCallback((example?:string)=>{
+    setPassage(current=>example && !current?.examples.includes(example) ? current : undefined)
     // A reused text node can keep its DOM range when its question changes.
     // Clear only reader selections, leaving the notes and prompt cursors alone.
     const selection=window.getSelection()
-    if (selection?.rangeCount && !selection.isCollapsed &&
-        scroll.current?.contains(selection.getRangeAt(0).commonAncestorContainer)) {
+    if (!selection?.rangeCount || selection.isCollapsed) return
+    const range=selection.getRangeAt(0)
+    const reader=scroll.current
+    if (reader?.contains(range.commonAncestorContainer) &&
+        (!example || selectedExamples(reader,range).includes(example))) {
       selection.removeAllRanges()
     }
   },[])
   useLayoutEffect(clearSelection,[scope,clearSelection])
   useEffect(()=>{
-    if (!tutorVisible) setPassage('')
+    if (!tutorVisible) setPassage(undefined)
   },[tutorVisible])
   useEffect(()=>{
     function selectText() {
@@ -119,7 +129,7 @@ function App({start}: {start: Snapshot}) {
       const article = scroll.current?.querySelector('article')
       if (!article?.contains(range.commonAncestorContainer)) return
       const text = selection.toString().trim()
-      if (text) setPassage(text)
+      if (text) setPassage({text,examples:selectedExamples(article,range)})
     }
     document.addEventListener('selectionchange',selectText)
     return ()=>document.removeEventListener('selectionchange',selectText)
@@ -300,8 +310,8 @@ function App({start}: {start: Snapshot}) {
         className={`journal panel tutoring ${overlay?'floating':''}`}>
         {handle('right')}
         <PanelBoundary key={id} en={en} openNotes={()=>setTutoring(false)}>
-          <Tutor instance={start.instance} view={view} material={material} selected={passage} drafts={drafts} scope={scope} item={item}
-            reportPending={setAnswering} visible={tutorVisible} clear={()=>setPassage('')} close={()=>changePanel('right',false)}/>
+          <Tutor instance={start.instance} view={view} material={material} selected={passage?.text??''} drafts={drafts} scope={scope} item={item}
+            reportPending={setAnswering} visible={tutorVisible} clear={()=>setPassage(undefined)} close={()=>changePanel('right',false)}/>
         </PanelBoundary>
       </aside>}
     </div>

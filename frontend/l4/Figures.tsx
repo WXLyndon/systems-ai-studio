@@ -48,13 +48,20 @@ export function Network({english,delta=0}: {english: boolean; delta?:number}) {
   </figure>
 }
 
+function activationReading(n:number) {
+  const fixed=n.toFixed(4)
+  return n!==0 && Number(fixed)===0 ? n.toExponential(3) : fixed
+}
+
 export function Activations({english}: {english:boolean}) {
   const [kind,setKind] = useState<Activation>('ReLU')
   const [x,setX] = useState(1)
   const {value,slope} = activate(kind,x)
   const note=kind==='GELU' ? (english?'GELU · tanh approximation':'GELU · tanh 近似') :
     kind==='LeakyReLU'?'LeakyReLU · α = 0.01':kind
-  useDynamicExample(`${note}, x=${x}, f(x)=${value.toFixed(4)}, slope=${slope?.toFixed(4)??"undefined"}`)
+  const output=activationReading(value)
+  const derivative=slope===null ? null : activationReading(slope)
+  const example=useDynamicExample(`${note}, x=${x}, f(x)=${output}, slope=${derivative??"undefined"}`)
   const sx = (v:number)=>280+v*50
   const sy = (v:number)=>kind==='Sigmoid'||kind==='Tanh'?113-v*82:181-v*31
   const left=Math.max(-5,x-1.6), right=Math.min(5,x+1.6)
@@ -62,7 +69,7 @@ export function Activations({english}: {english:boolean}) {
     const n = i/20-5
     return `${i?'L':'M'}${sx(n)},${sy(activate(kind,n).value)}`
   }).join(' ')
-  return <figure className="l4-board curves">
+  return <figure className="l4-board curves" data-example={example}>
     <div className="l4-switch">{activations.map(k=><button key={k} aria-pressed={kind===k} onClick={()=>setKind(k)}>{k}</button>)}</div>
     {note!==kind && <small>{note}</small>}
     <svg viewBox="0 0 560 235" role="img" aria-label={kind}>
@@ -74,8 +81,8 @@ export function Activations({english}: {english:boolean}) {
       <circle cx={sx(x)} cy={sy(value)} r="6" fill="#fff" stroke="#ff8b57" strokeWidth="3"/>
     </svg>
     <label className="l4-slider">x <input type="range" aria-label="x" min="-5" max="5" step=".1" value={x} onChange={e=>setX(+e.target.value)}/><b>{x.toFixed(1)}</b></label>
-    <div className="row metrics"><span>f(x) = {value.toFixed(4)}</span>
-      <span>f′(x) {slope===null?(english?'undefined':'不存在'):'= '+slope.toFixed(4)}</span>
+    <div className="row metrics"><span>f(x) = {output}</span>
+      <span>f′(x) {derivative===null?(english?'undefined':'不存在'):'= '+derivative}</span>
     </div>
   </figure>
 }

@@ -10,6 +10,7 @@ import { lessons } from '../content/cs231n/lessons.ts'
 import { mainKey, readStudy, updateProgress, writeStudy } from '../frontend/progress.ts'
 import { attention, budget, crossAttention, headShape, positionPair, scalingComparison } from '../frontend/l8/model.ts'
 import { batch, pipeline, replay, ring, stateMB, tokenMeans } from '../frontend/l11/model.ts'
+import { sections as distributed } from '../content/cs231n/l11/sections.ts'
 import { captionMetrics, embeddingGradient, memory, unroll } from '../frontend/l7/model.ts'
 
 for (const lesson of lessons.filter(l=>l.id>=7 && mainKey(l.id))) {
@@ -152,6 +153,17 @@ test('causal prefix invariance has an unmasked negative control and a NumPy base
   assert.deepEqual(headShape(1,8),{depth:512,divisor:Math.sqrt(512),scores:64,params:1048576})
   assert.deepEqual(budget(1024),{matrix:16,cache:24})
   assert.deepEqual(budget(2048),{matrix:64,cache:48})
+})
+
+test('L11 counts data replicas and synchronizes corresponding gradients within each DP group',()=>{
+  assert.match(distributed[0].blocks[0].text[0],/count only replicas/i)
+  const [en,zh]=distributed[5].blocks.find(b=>b.text[0].includes('FSDP')).text
+  assert.match(en,/replicas process different examples/i)
+  assert.match(en,/within each DP group/i)
+  assert.match(zh,/不同副本处理不同样本/)
+  assert.match(zh,/同一 DP 组内/)
+  // Two data replicas, each split across four GPUs, still contribute just two batches.
+  assert.equal(batch(2,8,1).global,16)
 })
 
 test('batch arithmetic and DDP reproduce the concatenated token mean, including an empty rank',()=>{

@@ -1,4 +1,4 @@
-import { createContext, useContext, useLayoutEffect, useState } from 'react'
+import { createContext, useContext, useId, useLayoutEffect, useState } from 'react'
 import type { LiveMaterial, MaterialKind } from './liveMaterial'
 import type { Pair } from '../content/cs231n/lessons'
 
@@ -6,7 +6,7 @@ export type StudyItem = {kind:'quiz'|'card'|'lab'|'assignment'|'notice'; index:n
 export const ItemContext = createContext<(item?:StudyItem)=>void>(()=>{})
 
 export const MaterialContext = createContext<LiveMaterial|null>(null)
-export const ClearSelectionContext = createContext<()=>void>(()=>{})
+export const ClearSelectionContext = createContext<(example?:string)=>void>(()=>{})
 
 // Keyed code versions and bridge topics can disappear within the same study item.
 export function useClearSelectionOnUnmount() {
@@ -22,11 +22,14 @@ export function useMaterial(text:string|undefined,kind:MaterialKind='example',br
   useLayoutEffect(()=>()=>{ material?.set(key) },[material,key])
 }
 
-// Changing a control can replace a selected readout without changing study items.
+// Mark the independently changing region with data-example={id}. Its readouts
+// can change or unmount while the rest of the study item stays visible.
 export function useDynamicExample(text:string) {
+  const id=useId()
   const clear=useContext(ClearSelectionContext)
-  useLayoutEffect(()=>clear,[clear,text])
+  useLayoutEffect(()=>()=>clear(id),[clear,id,text])
   useMaterial(text)
+  return id
 }
 
 // Publish what the reader actually shows, including navigation via retry,

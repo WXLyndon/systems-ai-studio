@@ -27,10 +27,10 @@ export function Broadcast({en}:{en:boolean}) {
       ? (en?'Runs, but each sample gets one offset across both classes.':'能运行，但同一样本的两类都加了相同的偏置。')
       : (en?'One bias per class, reused for every sample.':'每类一个偏置，在所有样本间共用。')
   const alignment='XW ('+n+',2) + b '+shape+' → ('+n+',2) + '+aligned
-  useDynamicExample([alignment,'Original XW = '+JSON.stringify(scores),'b = [−10, 10]',status,
+  const example=useDynamicExample([alignment,'Original XW = '+JSON.stringify(scores),'b = [−10, 10]',status,
     ...(result?['S = '+JSON.stringify(result)]:[])].join('\n'))
   const reset=en?'Reset shapes':'重置形状'
-  return <section className="l4-board broadcast">
+  return <section className="l4-board broadcast" data-example={example}>
     <div className="row">
       <strong>{en?'Original pixels':'原始像素'} · b = [−10, 10]</strong>
       <button className="icon" aria-label={reset} title={reset} onClick={()=>{setN(2);setShape('(2,)')}}><RotateCcw size={16}/></button>
