@@ -1,46 +1,59 @@
-import type {Pair} from '../lessons'
+import type { GuidedSection } from '../chapter'
 
-export type Section = {
-  label: Pair
-  heading: Pair
-  intro: Pair
+export type Section = GuidedSection & {
   illustration?: 'network' | 'activations'
-  blocks: {math?:string; text:Pair}[]
-  tip: Pair
   code?: number
 }
 const m = String.raw
 export const sections: Section[] = [
   {
     label:['Network','网络结构'], heading:['Why add a hidden layer?', '为什么需要隐藏层？'],
-    intro:['In Lecture 2, each class had one linear score. A multilayer perceptron (MLP) first learns features and then scores the classes using those features. Trace one sample through this 2 → 3 → 2 network.',
-      'L2 中每个类别只有一个线性分数。多层感知机（MLP）先学习特征，再用这些特征给各类别打分。切换下面的样本，沿着这个 2 → 3 → 2 网络走一遍。'],
+    intro:['Two switches control a lamp. It lights when exactly one is on. This is XOR. Can a single straight line separate the two lit corners from the two dark ones? Try removing and restoring ReLU.',
+      '两个开关中恰好一个打开，灯才亮。这叫异或（XOR）。一条直线能把亮灯的两个角和灭灯的两个角分开吗？试试拿掉 ReLU，再把它加回来。'],
     illustration:'network',
     blocks:[
+      {text:['Stacking weighted sums and biases still gives a single weighted sum plus a bias (an affine map). Each diagonal has the same midpoint. A straight boundary cannot put the two diagonals on opposite sides.',
+          '只叠加线性层和偏置，最后仍能合并成一次加权求和再加偏置（仿射变换）。两条对角线的中点重合，一条直线没法把两组对角顶点彻底分开。']},
+      {math:m`\operatorname{ReLU}(a)=\max(0,a)`,
+        text:['The hidden units look for opposite differences. ReLU clips negative values to zero. For input (0, 1), the values −1 and 1 become 0 and 1. They no longer cancel.',
+          '两个隐藏单元分别看两个方向的差。ReLU 把负数变成 0。输入 (0, 1) 时，原来的 −1 和 1 变成 0 和 1，加起来就不会抵消。']},
+    ],
+    detail:{level:'deeper',title:['Trace two photos through a 17-parameter network','用两个样本看懂 17 个参数的网络'],blocks:[
+      {text:['In Lecture 2, each class had one linear score. A multilayer perceptron (MLP) first learns features and then scores the classes using those features. Trace one sample through this 2 → 3 → 2 network.',
+          'L2 中每个类别只有一个线性分数。多层感知机（MLP）先学习特征，再用这些特征给各类别打分。切换上图的样本，沿着这个 2 → 3 → 2 网络走一遍。']},
       {math:m`A=XW_1+b_1,\quad H=\operatorname{ReLU}(A),\quad S=HW_2+b_2`,
-        text:['Each row of X is one sample. This is the row-vector convention used in our code. Compared with the column vectors in Lecture 2, both the input and the weight matrix are transposed. Biases are broadcast over the rows.',
-          'X 的每一行代表一个样本。这里统一使用代码中的行向量约定。与 L2 的列向量写法相比，输入和权重矩阵都做了转置。偏置会广播到每一行。']},
+        text:['Each row of X is one sample. This is the row-vector convention used in our code. Compared with the column-vector notation in the lecture slides, both the input and the weight matrix are transposed. Biases are broadcast over the rows.',
+          'X 的每一行代表一个样本。这里统一使用代码中的行向量约定。与课件中的列向量写法相比，输入和权重矩阵都做了转置。偏置会广播到每一行。']},
       {math:m`(XW_1+b_1)W_2+b_2=X(W_1W_2)+(b_1W_2+b_2)`,
         text:['Remove the activation and the two layers collapse into one affine map. A single straight line cannot separate the opposite corners of an XOR square. ReLU can switch different features on in different regions, so the boundary can bend.',
           '去掉激活函数，两层就能合并为一个仿射变换。以异或问题为例，正方形两组对角顶点无法用一条直线分开。ReLU 可以在不同区域开启不同特征，让决策边界出现转折。']},
       {math:m`\operatorname{XOR}(u,v)=\max(0,u-v)+\max(0,v-u),\quad u,v\in\{0,1\}`,
-        text:['Try all four binary input pairs. If the bits match, both units are off. If the bits differ, exactly one unit returns 1. Now return to the three-hidden-unit classifier above.',
-          '把四种二进制输入都试一遍。两位相同时，两个单元都关闭。两位不同时，恰好一个单元输出 1。这解释了非线性的作用。现在回到上方有三个隐藏单元的分类器。']},
+        text:['Try all four binary input pairs. If the bits match, both units are off. If the bits differ, exactly one unit returns 1. Compare this with the three-hidden-unit classifier above.',
+          '把四种二进制输入都试一遍。两位相同时，两个单元都关闭。两位不同时，恰好一个单元输出 1。这解释了非线性的作用。对照上方有三个隐藏单元的分类器。']},
       {math:m`W_1=\begin{bmatrix}1&-1&0.5\\0.5&1&-0.5\end{bmatrix},\quad b_1=[0.25,0,-0.25]`,
         text:['For the first input [1, −2], column one gives 1 − 1 + 0.25 = 0.25. All three pre-activations are [0.25, −3, 1.25]. ReLU replaces the negative value with zero. The second sample activates only the middle unit.',
           '第一个输入为 [1, −2]。第一列给出 1 − 1 + 0.25 = 0.25。三个激活前的值为 [0.25, −3, 1.25]，ReLU 将负数置零。换成第二个样本，只有中间的单元被激活。']},
       {math:m`W_2=\begin{bmatrix}1&0\\0&0.5\\0.6&0\end{bmatrix},\quad b_2=[0,0],\quad S=\begin{bmatrix}1&0\\0&1\end{bmatrix}`,
         text:['The scores are logits. Softmax converts [1, 0] into approximately [0.731, 0.269]. For label 0, the cross-entropy is −log(0.731…) ≈ 0.313262. A correct prediction can still have a positive loss.',
           '输出分数叫 logits。Softmax 把 [1, 0] 转成约 [0.731, 0.269]。真实类别为 0 时，交叉熵为 −log(0.731…) ≈ 0.313262。即使分类正确，损失也可能大于零。']},
-    ],
-    tip:['Count the parameters before moving on. The two weight matrices contain 6 entries each, and the biases add 3 + 2, for 17 in total.',
-      '先数清参数。两个权重矩阵各有 6 个元素，再加上 3 + 2 个偏置，一共 17 个参数。'],
+      {text:['Count the parameters before moving on. The two weight matrices contain 6 entries each, and the biases add 3 + 2, for 17 in total.',
+          '先数清参数。两个权重矩阵各有 6 个元素，再加上 3 + 2 个偏置，一共 17 个参数。']},
+    ]},
+    tip:['The hidden layer builds useful features. Here its two units detect which switch is on alone. What would happen if both switches were on?',
+      '隐藏层能提取有用的特征。这里两个单元各自识别一种“只有一个开关打开”的情况。两个开关都打开时呢？'],
   },
   {
     label:['Chain rule','链式法则'], heading:['One graph, two passes','一张图，两次遍历'],
-    intro:['How much would the output change if you nudged one input? Split the calculation into small operations. The forward pass stores the values needed by the local derivatives. The reverse pass reuses them.',
-      '把一个输入稍微调大，输出会怎样变化？先把计算拆成小操作。前向传播存下局部求导需要的数值，反向传播再用这些数值计算敏感度。'],
+    intro:['Set x = −2, y = 5 and z = −4. First add, then multiply. Before stepping backward, guess what happens to the output if x moves from −2 to −1. Use Next to reveal one node at a time.',
+      '从 x = −2、y = 5、z = −4 出发，先加后乘。算完输出，猜一猜 x 从 −2 变到 −1 会让结果怎样变。点「下一步」逐个节点核对。'],
     blocks:[
+      {text:['Forward computes the values. Backward starts with 1 at the output. Each node multiplies the incoming gradient by its own local slope. This is the chain rule.',
+          '前向先算出各处的值。反向从输出端的 1 开始，每经过一个节点，就把传来的梯度乘以这个节点的局部斜率。这就是链式法则。']},
+      {math:m`\frac{\partial f}{\partial x}=\frac{\partial f}{\partial q}\frac{\partial q}{\partial x}=(-4)\times1`,
+        text:['Here q = x + y. Increasing x by 1 raises q by 1. Multiplying by −4 then lowers f by 4. With a shortcut that adds x again, the two paths contribute −4 and +1.',
+          '这里 q = x + y。x 增加 1，q 也增加 1，再乘 −4，输出 f 就减少 4。若最后再加一次 x，两条路径分别贡献 −4 和 +1。']},
+    ],
+    detail:{level:'advanced',title:['Derive the local rules and explore activation recomputation','推导局部梯度，选看激活缓存与重算'],blocks:[
       {math:m`\frac{\partial f}{\partial x}=\frac{\partial f}{\partial q}\frac{\partial q}{\partial x},\qquad \Delta f\approx\frac{\partial f}{\partial x}\Delta x`,
         text:['Along one path, multiply the sensitivity of the final output to q by the sensitivity of q to x. This gives a first-order prediction for a small change of x, holding the other inputs fixed.',
           '沿一条路径，把最终输出对 q 的敏感度，乘以 q 对 x 的敏感度。固定其他输入时，就能用这个导数近似预测 x 的微小变化会给输出带来多大影响。']},
@@ -59,16 +72,22 @@ export const sections: Section[] = [
       {math:m`Y=XW,\qquad \bar W=X^\top\bar Y`,
         text:['The weight gradient needs the forward input X. Saving such activations across layers can dominate training memory for large batches or long sequences. Activation checkpointing keeps selected inputs and recomputes missing intermediates during backward, trading extra work for memory.',
           '求权重梯度要用前向输入 X。逐层保存这些激活值时，大批次或长序列下它们可能占掉大部分训练显存。激活检查点只保留选定的输入，反向时重算缺失的中间量，用额外计算换显存。']},
-    ],
-    tip:['In the lab, predict all three gradients before revealing them. Change z to zero. Which input can still change f to first order?',
-      '进入计算图实验，在揭晓前先猜出三个梯度。把 z 改成零，想一想哪个输入的一阶变化仍会影响 f。'],
+    ]},
+    tip:['Multiply along a path and add contributions where paths meet. Backpropagation reports sensitivity. It has not changed any weights.',
+      '沿一条路径乘，遇到多条路径的贡献就加。反向传播只算出了影响有多大，此时权重还没变。'],
   },
   {
     label:['Activations','激活函数'], heading:['What passes through a neuron?', '什么样的梯度能传过去？'],
-    intro:['An activation acts on each component independently. Its slope controls how much upstream gradient reaches the pre-activation. Compare the curves at the same input.',
-      '激活函数逐元素作用。它的斜率决定有多少上游梯度能传到激活前的输入。把输入固定，比较不同曲线在同一点的斜率。'],
+    intro:['Gradients pass through an activation by multiplying by its slope. Move x from 1 to −2. What happens to the orange tangent and to the gradient through ReLU? Compare Sigmoid at x = 0.',
+      '反传经过激活函数时，要乘上它的斜率。把 x 从 1 移到 −2，看看橙色切线和经过 ReLU 的梯度怎样变。再试试 Sigmoid 在 0 处的斜率。'],
     illustration:'activations',
     blocks:[
+      {text:['On the positive side ReLU passes a gradient unchanged. On the negative side it blocks that path. Another sample can activate the same unit. At zero the ordinary derivative is undefined.',
+          'ReLU 在正半轴原样传回梯度，负半轴会截断这条路径。换个样本，同一个单元可能就打开了。零点处没有唯一的斜率。']},
+      {text:['Small factors multiplied across layers can make gradients vanish. Large factors can make them explode. Start with He initialization, a way to choose random weights for ReLU. Try halving or doubling all starting weights in the eight-layer network.',
+          '很多小因子连乘可能让梯度消失，大因子连乘可能让梯度爆炸。下面用适合 ReLU 的一种随机设权重方法（He 初始化）作起点。把八层的初始权重都减半，或都翻倍，结果会怎样？']},
+    ],
+    detail:{level:'deeper',title:['Compare activation slopes and behavior at zero','比较六种激活函数的斜率与零点处理'],blocks:[
       {math:m`r(a)=\max(0,a),\qquad \bar a=\bar r\,\mathbf{1}_{a>0}`,
         text:['ReLU passes a positive input and its derivative unchanged. Negative inputs give zero slope. At exactly zero the ordinary derivative is undefined. PyTorch chooses zero there, and our NumPy mask does the same.',
           'ReLU 在正半轴保留输入，并原样传回梯度。在负半轴斜率为零。零点处普通导数不存在，PyTorch 在此取零，示例中的 NumPy 掩码也采用这一约定。']},
@@ -81,11 +100,12 @@ export const sections: Section[] = [
       {math:m`\mathrm{LeakyReLU}(a)=\max(0.01a,a),\quad \mathrm{GELU}(a)=a\Phi(a),\quad \mathrm{SiLU}(a)=a\sigma(a)`,
         text:['LeakyReLU keeps a small negative-side slope (0.01 here). Tiny uses GELU, whose gate Φ is the standard normal CDF. The plot uses its tanh approximation. SwiGLU multiplies a SiLU branch by another projection. Both smooth activations have slope ½ at zero and can have negative slopes farther left.',
           'LeakyReLU 在负半轴保留小斜率（此处取 0.01）。Tiny 使用 GELU，门值 Φ 是标准正态分布的累积分布函数，图中使用 tanh 近似。SwiGLU 将 SiLU 分支与另一路投影逐元素相乘。GELU 和 SiLU 在零点斜率都是 ½，往左则可能出现负斜率。']},
-    ],
-    tip:['An inactive unit for one example may be active for another. Check its activations across many batches before diagnosing a dead ReLU.',
-      '一个样本没有激活某个神经元，换个样本就可能激活。判断 ReLU 是否长期失活，要观察多个批次。'],
+    ]},
+    tip:['He initialization scales random weights to account for the input width and ReLU gates. It helps keep the signal scale stable on average. Inspect actual layers too.',
+      'He 初始化根据每层输入个数和 ReLU 会截断部分信号的特点，选择随机权重的尺度。它有助于在平均意义上稳定信号，实际训练还要逐层检查。'],
   },
   {
+    optional:{level:'deeper',title:['Derive weight, input and bias gradients','推导权重、输入和偏置的梯度']},
     label:['Matrices','矩阵反传'], heading:['Backpropagate an affine layer','推导全连接层的梯度'],
     intro:['Let X have N rows and D features, and W have D rows and H output columns. The upstream matrix G has the same shape as the output A. Follow one entry before switching to matrix notation.',
       '设 X 有 N 行、每行 D 个特征。W 有 D 行、H 个输出列。上游矩阵 G 和输出 A 同形。先沿着一个元素求导，再写成矩阵形式。'],
@@ -111,9 +131,18 @@ export const sections: Section[] = [
   },
   {
     label:['Two layers','两层网络'], heading:['From the loss to both layers','从损失回传到两层权重'],
-    intro:['Return to the two samples from section 1. Let Y contain one-hot target rows [1, 0] and [0, 1]. P is Softmax applied separately to each score row. We use the mean cross-entropy with no regularization.',
-      '回到第 1 节的两个样本。Y 的两行是独热标签 [1, 0] 和 [0, 1]。对每行分数分别计算 Softmax，得到 P。这里使用不含正则项的平均交叉熵。'],
+    intro:['Now use a classifier with two inputs, three hidden ReLU units and two class scores. Follow just one weight, from hidden unit 3 to class 0. With zero-based indices this is W₂[2, 0], initially 0.6. Set the learning rate to zero first. Does the gradient disappear?',
+      '换成两个输入、三个 ReLU 隐藏单元、两个类别的分类器。只跟踪第 3 个隐藏单元连向类别 0 的权重。下标从 0 数，所以写作 W₂[2, 0]，初值为 0.6。先把学习率拉到 0，梯度也会消失吗？'],
     blocks:[
+      {text:['Sample 1 has label 0. The third hidden unit emits 1.25, so raising this weight by 0.1 adds 0.125 to its correct score. For sample 2 that unit emits zero. Change samples to check.',
+          '样本 1 的真实类别是 0。第 3 个隐藏单元输出 1.25，权重加 0.1，正确类别的分数就增加 0.125。样本 2 在这里输出 0。切换样本看看差别。']},
+      {math:m`w_{\rm new}=w-\eta\frac{\partial L}{\partial w}`,
+        text:['Backpropagation finds a negative slope for the mean loss. SGD subtracts the learning rate times that slope, increasing the weight. At a rate of zero the gradient still exists but the model stands still.',
+          '反向传播算出平均损失对这个权重的斜率为负。SGD 减掉学习率乘以负斜率，权重就会增加。学习率为 0 时梯度仍在，模型却不会动。']},
+    ],
+    detail:{level:'deeper',title:['Backpropagate the mean loss through both matrices','从平均损失推回两层权重矩阵'],blocks:[
+      {text:['Use the two samples from the optional network in section 01. Let Y contain one-hot target rows [1, 0] and [0, 1]. P is Softmax applied separately to each score row. We use the mean cross-entropy with no regularization.',
+          '沿用第 01 节深入讲解中的两个网络样本。Y 的两行是独热标签 [1, 0] 和 [0, 1]。对每行分数分别计算 Softmax，得到 P。这里使用不含正则项的平均交叉熵。']},
       {math:m`\ell_n=\log\sum_j e^{S_{nj}}-S_{n,y_n},\qquad L=\frac1N\sum_n \ell_n`,
         text:['Differentiate the log-sum-exp term to obtain the probability for each class. The subtracted true score contributes −1 only to the true class. The outer mean divides by N.',
           '对 log-sum-exp 项求导得到各类别的概率。被减去的真实类别分数只在对应位置贡献 −1。最外层的平均操作再引入 1/N。']},
@@ -129,12 +158,15 @@ export const sections: Section[] = [
       {math:m`dA\approx\begin{bmatrix}-.13447&0&-.08068\\0&-.06724&0\end{bmatrix}`,
         text:['Follow the middle unit back to W1[0, 1]. The two samples contribute 1 × 0 and (−1) × (−0.06724…). Their sum is positive, so gradient descent makes that weight more negative.',
           '沿中间单元回到 W1[0, 1]。两个样本分别贡献 1 × 0 和 (−1) × (−0.06724…)。总梯度是正数，因此梯度下降会让原本为负的权重变得更小。']},
-    ],
-    tip:['In a Transformer feed-forward block the same affine rules apply to each token. Shared weights collect contributions from both batch and token positions.',
-      'Transformer 的前馈模块也对每个词元使用相同的全连接层规则。共享权重需要汇总来自不同样本和词元位置的梯度。'],
+      {text:['In a Transformer feed-forward block the same affine rules apply to each token. Shared weights collect contributions from both batch and token positions.',
+          'Transformer 的前馈模块也对每个词元使用相同的全连接层规则。共享权重需要汇总来自不同样本和词元位置的梯度。']},
+    ]},
+    tip:['If training stalls, compare the gradient and the actual weight change on one fixed batch. A nonzero gradient with no update suggests checking the learning rate and optimizer step.',
+      '训练停滞时，固定一个小批次，同时看梯度和权重变化。梯度非零、权重却没变，先查学习率和优化器更新是否执行。'],
   },
   {
-    label:['NumPy','NumPy'], heading:['Implement the reverse pass','手写前向与反向传播'], code:0,
+    optional:{level:'deeper',title:['Write the forward and backward passes','手写前向和反向传播']},
+    label:['NumPy','NumPy 实现'], heading:['Implement the reverse pass','手写前向与反向传播'], code:0,
     intro:['Run the following three sections in order, or download the notebook. Each row is a sample. Start by predicting the loss and dW2[2, 0] before running the first cell.',
       '以下三节的代码按顺序运行，也可以下载完整 Notebook。每行是一个样本。运行第一个单元格前，先预测损失和 dW2[2, 0]。'],
     blocks:[
@@ -148,6 +180,7 @@ export const sections: Section[] = [
       '交换两个标签，预测 ds 的哪些元素会改变符号。重新运行原始单元格后，再对照教材数值。'],
   },
   {
+    optional:{level:'deeper',title:['Compare with PyTorch','与 PyTorch 逐项对照']},
     label:['Autograd','自动求导'], heading:['Verify with PyTorch Autograd','用 PyTorch 验证手算结果'], code:1,
     intro:['Keep the same data, weights, precision and mean reduction as the NumPy run. Let PyTorch build the graph during the forward pass and differentiate the scalar loss once.',
       '沿用 NumPy 示例的数据、权重、精度和平均方式。PyTorch 在前向时记录计算图，随后对标量损失执行一次反向传播。'],
@@ -161,6 +194,7 @@ export const sections: Section[] = [
       '逐层对比参数梯度。若 logits 一致但 dW2 不一致，先查平均方式和标签索引，再排查第一层。'],
   },
   {
+    optional:{level:'deeper',title:['Verify gradients independently','用中心差分独立验证梯度']},
     label:['Grad check','梯度检查'], heading:['Test a derivative without trusting it','用有限差分独立核对梯度'], code:2,
     intro:['Perturb one coordinate at a time and compare the change in loss with your analytic derivative. The central difference uses only the two forward loss values.',
       '每次只扰动一个坐标，比较损失变化和解析导数。中心差分只使用两次前向计算的损失值。'],

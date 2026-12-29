@@ -68,8 +68,8 @@ export function initialization(method:number,inputs:number,outputs:number) {
 }
 
 // Trace a single input and a fixed upstream gradient through actual ReLU gates.
-export function signals(method:number,depth:number) {
-  const width=32,scale=Math.sqrt(weightVariance(method,width,width))
+export function signals(method:number,depth:number,gain=1) {
+  const width=32,scale=gain*Math.sqrt(weightVariance(method,width,width))
   const sample=uniform(231)
   const x=[Array.from({length:width},sample)]
   const weights:number[][][]=[]

@@ -26,8 +26,8 @@ type Chapter = {Page:ComponentType<LessonView>; questions:Question[]; cards:Card
 const chapters:Record<MainKey,Chapter> = {
   l1:{...l1,guided:true,Page:deferred(()=>import('./l1/LectureOne'))},
   l2:{...l2,guided:true,Page:deferred(()=>import('./l2/LectureTwo'))},
-  l3:{...l3,Page:deferred(()=>import('./l3/LectureThree'))},
-  l4:{...l4,Page:deferred(()=>import('./l4/LectureFour'))},
+  l3:{...l3,guided:true,Page:deferred(()=>import('./l3/LectureThree'))},
+  l4:{...l4,guided:true,Page:deferred(()=>import('./l4/LectureFour'))},
   l5:{...l5,Page:VisionChapter},
   l6:{...l6,Page:VisionChapter},
   l7:{...l7,Page:deferred(()=>import('./l7/Recurrent'))},

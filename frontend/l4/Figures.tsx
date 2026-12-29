@@ -1,21 +1,22 @@
 import { useState } from 'react'
-import { useDynamicExample, useMaterial } from '../StudyItem'
+import { useDynamicExample } from '../StudyItem'
 import { activate, activations, network, weightExperiment, type Activation } from './model'
 import type { Language } from '../journal'
 import { Parallel } from '../lessonUI'
 
-export function Network({english,delta=0}: {english: boolean; delta?:number}) {
+export function Network({english,delta}: {english: boolean; delta?:number}) {
   const [row, setRow] = useState(0)
   const {x, h, a, scores, probabilities, loss} = network(row,delta)
-  useMaterial(`Network sample ${row+1}, x=[${x}], logits=[${scores}], loss=${loss.toFixed(6)}`)
+  const initial=delta===undefined?undefined:network(row)
+  const example=useDynamicExample(`Network sample ${row+1}, x=[${x}], hidden=[${h}], logits=[${scores}], loss=${loss.toFixed(6)}`)
   const xs = [81,286,491]
   const ys = [[92,190],[57,141,225],[92,190]]
   const layers = [x,h,scores]
   const colors = ['#87baff','#49dcca','#ff9868']
   const captions = english ? ['Input','Hidden · ReLU','Logits'] : ['输入','隐藏层 · ReLU','输出分数']
-  return <figure className="l4-board network">
+  return <figure className="l4-board network" data-example={example}>
     <div className="row">
-      <strong>MLP <span>2 → 3 → 2</span></strong>
+      <strong>{delta===undefined?'MLP':english?'After one step':'更新后'} <span>2 → 3 → 2</span></strong>
       <div className="l4-switch">{[0,1].map(i=><button key={i} aria-pressed={row===i}
         onClick={()=>setRow(i)}>{english?'Sample':'样本'} {i+1}</button>)}</div>
     </div>
@@ -41,6 +42,9 @@ export function Network({english,delta=0}: {english: boolean; delta?:number}) {
         })}
       </g>)}
     </svg>
+    {initial && <div className="score-change">
+      {english?'Class 0 score':'类别 0 分数'} · {initial.scores[0]} + {h[2]} × {(delta??0).toFixed(5)} ≈ {scores[0].toFixed(5)}
+    </div>}
     <div className="row network-key">
       <span>{english?'Dashed · zero contribution':'虚线 · 被截断或权重为零'}</span>
       <b>y = {row}　ℓ = {loss.toFixed(6)}</b>
@@ -90,16 +94,18 @@ export function Activations({english}: {english:boolean}) {
 export function SingleUpdate({language}: {language:Language}) {
   const [rate,setRate] = useState(0.1)
   const result = weightExperiment(rate)
-  useMaterial(`Update only W₂[2,0] in one SGD step. w ← w − η∂L/∂w, η=${rate}, w=${result.old}, ∂L/∂w=${result.grad.toFixed(6)}`)
+  const en=language==='en'
+  const example=useDynamicExample(`Update only W₂[2,0] in one SGD step. w ← w − η∂L/∂w, η=${rate}, w=${result.old}, ∂L/∂w=${result.grad.toFixed(6)}, new w=${result.updated.toFixed(5)}, mean loss=${result.after.toFixed(5)}`)
   return <>
-    <section className="l4-board">
+    <section className="l4-board weight-step" data-example={example}>
       <div className="row"><strong>W₂[2, 0]</strong><code>∂L/∂w = {result.grad.toFixed(6)}</code></div>
       <label className="l4-slider">η<input type="range" min="0" max="2" step=".05" value={rate}
         aria-label={language==='en'?'Learning rate':'学习率'} onChange={e=>setRate(+e.target.value)}/><b>{rate.toFixed(2)}</b></label>
-      <div className="row metrics"><span>w　{result.old} → {result.updated.toFixed(5)}</span><span>L　{result.before.toFixed(5)} → {result.after.toFixed(5)}</span></div>
+      <div className="row metrics" aria-live="polite"><span>w　{result.old} → {result.updated.toFixed(5)}</span>
+        <span>{en?'Mean loss':'平均损失'}　{result.before.toFixed(5)} → {result.after.toFixed(5)}</span></div>
     </section>
-    <Parallel language={language} text={['Move the learning rate to preview one SGD step from the original weights. Only W₂[2, 0] changes. Its negative gradient raises the correct logit of sample 1. Sample 2 has zero in this hidden unit.',
-    '拖动学习率，预览从初始权重出发的一步 SGD。只更新 W₂[2, 0]。负梯度使样本 1 的正确类别分数上升。样本 2 在这个隐藏单元上的输出为零，不受影响。']}/>
+    <Parallel language={language} text={['Each step starts from the same weights. The gradient uses both samples. Change only W₂[2, 0]. The score changes by the hidden value times the weight change. Compare both samples below.',
+    '每次预览都从同一组初始权重出发，用两个样本算平均损失的梯度。只改 W₂[2, 0]。分数的变化量等于隐藏单元输出乘以权重变化量。切换下方样本对比。']}/>
     <Network english={language==='en'} delta={result.updated-result.old}/>
   </>
 }

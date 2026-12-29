@@ -14,6 +14,25 @@ export function descent(rate:number, single:boolean, start=3, steps=12) {
   return path
 }
 
+// Synthetic regression: train at integer x, validate at the intervening half steps.
+export const trainingY=[1,1.5,7,9.5,8,3.5,4]
+export const validationY=[2.25,4.25,5.75,6.25,5.75,4.75]
+
+export function fitCurve(flexible:boolean,lambda:number) {
+  const sum=(v:number[])=>v.reduce((a,b)=>a+b,0)
+  const mean=sum(trainingY)/trainingY.length
+  const center=(trainingY.length-1)/2
+  const x=trainingY.map((_,i)=>i-center)
+  const slope=sum(trainingY.map((y,i)=>x[i]*(y-mean)))/sum(x.map(v=>v*v))
+  const line=x.map(v=>mean+v*slope)
+  // Minimize (line_i + offset_i - y_i)² + λ offset_i² for each knot.
+  const fitted=line.map((y,i)=>flexible?y+(trainingY[i]-y)/(1+lambda):y)
+  const mse=(truth:number[],predict:(i:number)=>number)=>
+    sum(truth.map((y,i)=>(predict(i)-y)**2))/truth.length
+  return {line,fitted,train:mse(trainingY,i=>fitted[i]),
+    validation:mse(validationY,i=>(fitted[i]+fitted[i+1])/2)}
+}
+
 export const optimizers=['SGD','Momentum','RMSprop','Adam','AdamW'] as const
 export type Method=typeof optimizers[number]
 export type State={u:number; v:number; loss:number}

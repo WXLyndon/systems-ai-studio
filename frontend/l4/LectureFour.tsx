@@ -1,14 +1,17 @@
 import { useState } from 'react'
 import { BookOpen, Code2, FileText } from 'lucide-react'
 import { sections } from '../../content/cs231n/l4/sections'
+import { path } from '../../content/cs231n/l4/path'
 import python from '../../content/cs231n/l4/network.py?raw'
 import { useStudyItem } from '../StudyItem'
 import type { LessonView } from '../Reader'
 import { Parallel, Resource } from '../lessonUI'
-import { CodeCell, CodeDownloads, Guide, makeNotebook, NotebookButton, Title } from '../Chapter'
+import { CodeCell, CodeDownloads, makeNotebook, NotebookButton, Title } from '../Chapter'
+import { LectureGuide } from '../LectureGuide'
 import { Review, Test } from '../ChapterPractice'
 import { Activations, Network, SingleUpdate } from './Figures'
 import { Graph } from './Graph'
+import { SignalFlow, Xor } from './Intuition'
 
 const book = makeNotebook('CS231n-L4-Backprop.ipynb', 'cs231n_l4.py', python, i=>{
   const section = sections.find(s=>s.code===i)!
@@ -17,15 +20,19 @@ const book = makeNotebook('CS231n-L4-Backprop.ipynb', 'cs231n_l4.py', python, i=
 
 function Concepts(props: LessonView) {
   const en = props.language==='en'
-  return <Guide {...props} sections={sections} illustration={idx=>{
+  return <LectureGuide view={props} sections={sections} path={path} illustration={idx=>{
     const section = sections[idx]
-    if(section.illustration==='network') return <Network english={en}/>
+    if(section.illustration==='network') return <Xor en={en}/>
+    if(idx===1) return <Graph language={props.language}/>
     if(section.illustration==='activations') return <Activations english={en}/>
+    if(idx===4) return <SingleUpdate language={props.language}/>
     if(section.code!==undefined) return <>
       <CodeDownloads book={book} id={section.code} en={en}/>
       <CodeCell book={book} id={section.code} en={en}/>
     </>
-  }} extra={idx=><>
+  }} detailIllustration={idx=>idx===0 && <Network english={en}/>}
+    afterBlock={(idx,block)=>idx===2 && block===1 && <SignalFlow en={en}/>}
+    extra={idx=><>
     {idx===6 && <Resource href="https://docs.pytorch.org/docs/2.11/notes/autograd.html"><BookOpen/>PyTorch · Autograd mechanics</Resource>}
     {idx===7 && <Resource href="https://docs.pytorch.org/docs/2.11/generated/torch.autograd.gradcheck.gradcheck.html"><BookOpen/>PyTorch · gradcheck</Resource>}
   </>}/>

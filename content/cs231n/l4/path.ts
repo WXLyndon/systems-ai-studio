@@ -1,0 +1,37 @@
+import type { LecturePath } from '../chapter'
+
+export const path:LecturePath={
+  goal:['L3 used a gradient to move a weight. Now trace where it came from. Use sections 01–03 and 05 to explain why hidden layers need nonlinearities and how one weight affects the loss.',
+    'L3 用梯度更新权重，这次追踪梯度从哪里来。走完 01–03 和 05 节，试着解释隐藏层为什么需要非线性，以及一个权重如何影响损失。'],
+  flow:[['Features','隐藏特征'],['Forward','前向'],['Backward','反传'],['Step','更新']],
+  checks:[
+    {section:1,question:['Could ten layers of weighted sums and biases solve XOR without an activation?',
+      '只把加权求和与偏置叠十层，能解决异或问题吗？'],
+      answer:['They still collapse to a single affine map. XOR needs a boundary that can separate opposite corners. ReLU can keep the two opposite differences from cancelling.',
+        '它们仍能合并成一个仿射变换。一条直线分不开两组对角顶点。ReLU 能让两个方向的差不再相互抵消。']},
+    {section:2,question:['For f = (x + y)z + x with z = −1, what happens when x increases by one?',
+      '若 f = (x + y)z + x，且 z = −1，把 x 加 1，输出怎么变？'],
+      answer:['The product falls by one and the shortcut adds one. The net change is zero. Add the gradients from every path that uses x.',
+        '乘积减少 1，捷径增加 1，总变化为零。所有用到 x 的路径都要把梯度贡献加回来。']},
+    {section:3,question:['The output gradient is healthy but the first layers receive almost nothing. What would you compare?',
+      '输出端的梯度正常，前几层却几乎收不到信号。可以对比什么？'],
+      answer:['Compare activation and gradient magnitudes layer by layer. Inspect ReLU gates. Keep inputs and random draws fixed while changing only the initialization scale.',
+        '逐层对比激活值和梯度的大小，看看哪些 ReLU 打开了。固定输入与随机样本，只改初始权重的尺度做对照。']},
+    {section:5,question:['A weight has a negative gradient, yet stays unchanged. Did backpropagation necessarily fail?',
+      '一个权重的梯度为负，数值却没变。一定是反向传播出错了吗？'],
+      answer:['Backpropagation computes gradients. An optimizer must apply them. Check that the learning rate is positive and that the update actually ran for this weight.',
+        '反向传播负责求梯度，更新由优化器执行。先查学习率是否为正，更新是否执行，以及这个权重是否交给了优化器。']},
+  ],
+  recall:['Trace one forward calculation. Walk back along two paths and finish with one SGD update. Where did you use a cached value?',
+    '先讲一次前向计算，沿两条路径反传，再做一次 SGD 更新。哪些地方用到了前向保存的值？'],
+  summary:[
+    {term:['Hidden features','隐藏特征'],text:['ReLU keeps positive inputs and clips negative ones. Different inputs can activate different paths.',
+      'ReLU 保留正数，把负数变成零。不同输入可以激活不同路径。']},
+    {term:['Chain rule','链式法则'],text:['Forward computes values. Backward multiplies local slopes along paths and adds contributions at shared inputs.',
+      '前向计算各处的值。反向沿路径乘局部斜率，在共用的输入处把贡献相加。']},
+    {term:['Gradient and update','梯度与更新'],text:['The gradient describes local sensitivity. Plain SGD updates with w ← w − ηg. Try η = 0 to separate the two operations.',
+      '梯度说明损失对参数变化有多敏感。普通 SGD 按 w ← w − ηg 更新。把 η 设成 0 就能区分这两件事。']},
+  ],
+  next:['L5 reuses a weight at many image locations. How will the gradients from all those positions combine?',
+    'L5 会让同一个权重在图片的很多位置重复使用。这些位置传回的梯度应该怎样合并？'],
+}

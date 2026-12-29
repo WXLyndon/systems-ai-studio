@@ -1,8 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import katex from 'katex'
-import { activate, check, defaults, network, reverse, scalar, weightExperiment } from '../frontend/l4/model.ts'
+import { activate, check, defaults, network, reverse, scalar, switches, weightExperiment } from '../frontend/l4/model.ts'
+import { signals } from '../frontend/foundations/model.ts'
 import { sections } from '../content/cs231n/l4/sections.ts'
+import { path } from '../content/cs231n/l4/path.ts'
 import { cards, questions } from '../content/cs231n/l4/practice.ts'
 
 function close(actual, expected, tolerance=1e-8) {
@@ -18,6 +20,32 @@ test('gradients of each editable scalar input match independent central differen
         const {analytic,numeric} = check({x,y,z},skip,k,1e-5)
         close(analytic,numeric)
       }
+    }
+  }
+})
+
+test('XOR compares a single boundary with the same pair of differences before and after ReLU',()=>{
+  for(const u of [0,1])for(const v of [0,1]){
+    const linear=switches(u,v,'linear')
+    const active=switches(u,v,'relu')
+    assert.equal(switches(u,v,'line').prediction,u|v)
+    assert.deepEqual(linear.hidden,[u-v,v-u])
+    assert.equal(linear.score,0)
+    assert.equal(active.prediction,u^v)
+    assert.equal(active.label,u^v)
+    assert.equal(active.hidden.filter(v=>v>0).length,u^v)
+  }
+})
+
+test('changing only the weight scale preserves gates and scales each signal once per traversed layer',()=>{
+  const depth=8
+  const base=signals(3,depth)
+  for(const gain of [.5,1,2]){
+    const {forward,backward}=signals(3,depth,gain)
+    for(let i=0;i<=depth;i++){
+      assert.ok(base.forward[i]>0 && base.backward[i]>0)
+      close(forward[i]/base.forward[i],gain**i)
+      close(backward[i]/base.backward[i],gain**(depth-i))
     }
   }
 })
@@ -62,10 +90,15 @@ test('chapter formulas render and all eight sections, questions and cards are bi
     assert.match(pair[1],/\p{Script=Han}/u)
   }
   for(const group of [sections,cards,questions]) assert.equal(group.length,8)
+  assert.deepEqual(sections.flatMap((s,i)=>s.optional?[]:[i+1]),[1,2,3,5])
+  for(const pair of [path.goal,...path.flow,path.recall,path.next])bilingual(pair)
+  for(const {term,text} of path.summary){bilingual(term);bilingual(text)}
+  assert.deepEqual(path.checks.map(c=>c.section),[1,2,3,5])
+  for(const c of path.checks){bilingual(c.question);bilingual(c.answer)}
   for(const section of sections){
-    for(const text of [section.heading,section.intro,section.tip]) bilingual(text)
-    for(const {math,text} of section.blocks) {
-      if(math) katex.renderToString(math,{throwOnError:true})
+    for(const text of [section.label,section.heading,section.intro,section.tip,(section.detail??section.optional).title]) bilingual(text)
+    for(const {math,text} of [...section.blocks,...section.detail?.blocks??[]]) {
+      if(math) katex.renderToString(math,{throwOnError:true,strict:'error'})
       bilingual(text)
     }
   }

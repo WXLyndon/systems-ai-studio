@@ -2,13 +2,15 @@ import { useState } from 'react'
 import { BookOpen, Code2, FileText } from 'lucide-react'
 import type { Pair } from '../../content/cs231n/lessons'
 import { sections } from '../../content/cs231n/l3/sections'
+import { path } from '../../content/cs231n/l3/path'
 import python from '../../content/cs231n/l3/optimization.py?raw'
-import { CodeCell, CodeDownloads, Guide, makeNotebook, navigationColumns, NotebookButton, Title } from '../Chapter'
+import { CodeCell, CodeDownloads, makeNotebook, navigationColumns, NotebookButton, Title } from '../Chapter'
+import { LectureGuide } from '../LectureGuide'
 import { Review, Test } from '../ChapterPractice'
 import { Parallel, Resource } from '../lessonUI'
 import { useStudyItem } from '../StudyItem'
 import type { LessonView } from '../Reader'
-import { Diagnosis, Descent, Penalty, Schedule, Valley } from './Figures'
+import { Capacity, Diagnosis, Descent, Penalty, Schedule, Slope, Valley } from './Figures'
 import './lecture.css'
 
 const code = sections[9]
@@ -17,19 +19,23 @@ const book = makeNotebook('CS231n-L3-Optimization.ipynb','cs231n_l3.py',python,i
 
 function Concepts(props:LessonView) {
   const en=props.language==='en'
-  return <Guide {...props} sections={sections} illustration={i=>{
+  return <LectureGuide view={props} path={path} sections={sections} illustration={i=>{
     switch(i) {
       case 0: return <Penalty en={en}/>
+      case 1: return <Slope en={en}/>
       case 2: return <Descent en={en}/>
       case 3: return <Descent en={en} mini/>
       case 4: return <Valley en={en}/>
       case 5: return <Valley en={en} initial="RMSprop"/>
       case 6: return <Valley en={en} initial="AdamW"/>
       case 7: return <Schedule en={en}/>
-      case 8: return <Diagnosis en={en}/>
+      case 8: return <Capacity en={en}/>
       case 9: return <CodeDownloads book={book} en={en}/>
     }
-  }} afterBlock={(i,block)=>i===9 && <CodeCell book={book} id={block} en={en}/>} extra={i=><>
+  }} afterBlock={(i,block)=>{
+    if(i===8 && block===1) return <Diagnosis en={en}/>
+    if(i===9) return <CodeCell book={book} id={block} en={en}/>
+  }} extra={i=><>
     {i===1 && <Resource href="https://cs231n.github.io/optimization-1/"><BookOpen/>Stanford · Optimization</Resource>}
     {i===4 && <Resource href="https://docs.pytorch.org/docs/2.11/generated/torch.optim.SGD.html"><BookOpen/>PyTorch · SGD</Resource>}
     {i===6 && <Resource href="https://docs.pytorch.org/docs/2.11/generated/torch.optim.AdamW.html"><BookOpen/>PyTorch · AdamW</Resource>}

@@ -4,9 +4,10 @@ import katex from 'katex'
 import { lessons } from '../content/cs231n/lessons.ts'
 import { curves, patterns } from '../content/cs231n/l3/curves.ts'
 import { sections } from '../content/cs231n/l3/sections.ts'
+import { path } from '../content/cs231n/l3/path.ts'
 import { questions, cards } from '../content/cs231n/l3/practice.ts'
 import { distribution, features, labels, product } from '../frontend/l2/model.ts'
-import { regularized, descent, trajectory, schedule, totalSteps } from '../frontend/l3/model.ts'
+import { fitCurve, trainingY, validationY, regularized, descent, trajectory, schedule, totalSteps } from '../frontend/l3/model.ts'
 
 function close(x,y,tolerance=1e-8) {
   assert.ok(Math.abs(x-y)<tolerance, `${x} should be near ${y}`)
@@ -24,6 +25,29 @@ test('L3 data term matches L2 for every shared weight and the penalty counts all
     }
   }
   close(regularized(1,.1).total,1.1576059644)
+})
+
+test('extra capacity can memorize train data, while a moderate offset penalty improves validation',()=>{
+  const line=fitCurve(false,0)
+  const free=fitCurve(true,0)
+  const moderate=fitCurve(true,1)
+  assert.deepEqual(free.fitted,trainingY)
+  assert.deepEqual(fitCurve(false,8),line)
+  close(free.train,0)
+  close(free.validation,14.5/6)
+  assert.ok(free.validation>line.validation && line.train>free.train)
+  assert.ok(moderate.validation<line.validation && moderate.validation<fitCurve(true,8).validation)
+  for(let k=0;k<=32;k++){
+    const lambda=k/4
+    const {fitted,validation}=fitCurve(true,lambda)
+    // Least-squares residuals are orthogonal to the intercept and to x.
+    const residuals=trainingY.map((v,i)=>v-line.fitted[i])
+    close(residuals.reduce((a,r)=>a+r,0),0)
+    close(residuals.reduce((a,r,i)=>a+i*r,0),0)
+    for(const [i,y] of fitted.entries())close(y-trainingY[i]+lambda*(y-line.fitted[i]),0)
+    const errors=validationY.map((v,i)=>(v-.5*(fitted[i]+fitted[i+1]))**2)
+    close(validation,errors.reduce((a,b)=>a+b)/errors.length)
+  }
 })
 
 test('gradient descent shows contraction, alternating signs, divergence and batch noise',()=>{
@@ -74,9 +98,17 @@ test('all L3 sections, questions and cards are bilingual and the old L3 quiz tra
     assert.match(pair[1],/\p{Script=Han}/u)
   }
   for(const list of [sections,cards,questions]) assert.equal(list.length,10)
+  assert.deepEqual(sections.flatMap((s,i)=>s.optional?[]:[i+1]),[1,2,3,4,5,9])
+  for(const pair of [path.goal,...path.flow,path.recall,path.next])check(pair)
+  for(const {term,text} of path.summary){check(term);check(text)}
+  assert.equal(path.checks.length,5)
+  for(const c of path.checks) {
+    check(c.question);check(c.answer)
+    assert.ok(sections[c.section-1] && !sections[c.section-1].optional)
+  }
   for(const s of sections) {
-    for(const pair of [s.heading,s.intro,s.tip]) check(pair)
-    for(const {text,math} of s.blocks) {
+    for(const pair of [s.label,s.heading,s.intro,s.tip,(s.detail??s.optional).title]) check(pair)
+    for(const {text,math} of [...s.blocks,...s.detail?.blocks??[]]) {
       check(text)
       if(math) katex.renderToString(math,{throwOnError:true,strict:'error'})
     }

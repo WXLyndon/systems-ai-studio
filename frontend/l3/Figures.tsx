@@ -1,8 +1,9 @@
 import { useContext, useState } from 'react'
 import { curves, patterns } from '../../content/cs231n/l3/curves'
-import { ClearSelectionContext, useMaterial } from '../StudyItem'
+import { ClearSelectionContext, useDynamicExample, useMaterial } from '../StudyItem'
 import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react'
-import { descent, optimizers, regularized, schedule, totalSteps, trajectory, type Method, type State } from './model'
+import { descent, fitCurve, optimizers, regularized, schedule, totalSteps, trainingY, trajectory,
+  validationY, type Method, type State } from './model'
 
 function Reset({en,onClick}:{en:boolean; onClick:()=>void}) {
   return <button className="icon" aria-label={en?'Reset':'重置'} onClick={onClick}><RotateCcw size={16}/></button>
@@ -28,8 +29,8 @@ export function Penalty({en}:{en:boolean}) {
   const [a,setA]=useState(1)
   const [lambda,setLambda]=useState(.1)
   const {data,penalty,total}=regularized(a,lambda)
-  useMaterial(`J = data loss + λ(3a²+2)/2, a=${a}, λ=${lambda}, J=${total.toFixed(6)}`)
-  return <figure className="l4-board opt-board penalty">
+  const example=useDynamicExample(`J = data loss + λ(3a²+2)/2, a=${a}, λ=${lambda}, J=${total.toFixed(6)}`)
+  return <figure className="l4-board opt-board penalty" data-example={example}>
     <div className="row">
       <strong>{en?'Regularized objective':'带正则项的目标函数'}</strong>
       <Reset en={en} onClick={()=>{setA(1);setLambda(.1)}}/>
@@ -50,6 +51,76 @@ export function Penalty({en}:{en:boolean}) {
     </div>
     <Slider label={en?'Shared a':'共享权重 a'} value={a} min={-1.5} max={1.5} step={.1} change={setA}/>
     <Slider label={en?'Strength λ':'正则强度 λ'} value={lambda} min={0} max={.4} step={.01} change={setLambda}/>
+  </figure>
+}
+
+export function Slope({en}:{en:boolean}) {
+  const [w,set]=useState(3)
+  const g=2*w, loss=(w*w).toFixed(4), next=descent(.1,false,w,1)[1].toFixed(3)
+  const x=(v:number)=>250+62*v, y=(v:number)=>185-15*v
+  const tangent=(v:number)=>y(w*w+g*(v-w))
+  const result=`w = ${w}, J = ${loss}, g = ${g}, η = 0.1, w′ = ${next}`
+  const example=useDynamicExample('J = w², '+result)
+  return <figure className="l4-board opt-board slope" data-example={example}>
+    <div className="row"><strong>{en?'Loss J = w²':'损失 J = w²'}</strong>
+      <Reset en={en} onClick={()=>set(3)}/></div>
+    <svg className="series" viewBox="0 0 500 224" role="img" aria-label={result}>
+      <path d="M15 185H485 M250 10V198" stroke="#62718a"/>
+      {[-3,-2,-1,0,1,2,3].map(v=><text key={v} x={x(v)} y="211" textAnchor="middle">{v}</text>)}
+      <text x="472" y="211">w</text>
+      <path d={`M${x(-3.4)} ${y(3.4**2)}Q250 ${y(-(3.4**2))} ${x(3.4)} ${y(3.4**2)}`}
+        fill="none" stroke="#6edcc5" strokeWidth="3"/>
+      <path d={`M${x(w)} ${y(w*w)}V185`} stroke="#90a1ba" strokeDasharray="4 4"/>
+      <path d={`M${x(w-.85)} ${tangent(w-.85)}L${x(w+.85)} ${tangent(w+.85)}`} className="main-line"/>
+      <circle cx={x(w)} cy={y(w*w)} r="6" stroke="white" fill="#ff9969" strokeWidth="2"/>
+    </svg>
+    <Slider label={en?'Weight w':'权重 w'} min={-3.25} max={3.25} value={w} step={.01} change={set}/>
+    <div className="row metrics"><span>J = {loss}</span>
+      <span>{en?'Orange slope':'橙线斜率'} g = {g}</span></div>
+    <output aria-live="polite">{en?'One step':'走一步'}　{w} − 0.1 × ({g}) = {next}</output>
+  </figure>
+}
+
+export function Capacity({en}:{en:boolean}) {
+  const [flexible,select]=useState(false)
+  const [lambda,set]=useState(0)
+  const {line,fitted,train,validation}=fitCurve(flexible,lambda)
+  const x=(i:number)=>40+70*i, y=(v:number)=>220-20*v
+  const points=(values:number[])=>values.map((v,i)=>x(i)+','+y(v)).join(' ')
+  const description=(flexible?'Piecewise linear, λ='+lambda:'Least-squares line')+
+    ', train MSE='+train.toFixed(3)+', validation MSE='+validation.toFixed(3)
+  const example=useDynamicExample(description+'\nTrain x=0…6, y=['+trainingY+'], validation x=0.5…5.5, y=['+validationY+']')
+  return <figure className="l4-board opt-board capacity" data-example={example}>
+    <div className="row">
+      <div className="l4-switch">
+        <button aria-pressed={!flexible} onClick={()=>select(false)}>{en?'Line':'直线'}</button>
+        <button aria-pressed={flexible} onClick={()=>select(true)}>{en?'Flexible':'折线'}</button>
+      </div>
+      <Reset en={en} onClick={()=>{select(false);set(0)}}/>
+    </div>
+    <svg className="series" viewBox="0 0 500 251" aria-label={description} role="img">
+      {[0,5,10].map(v=><g key={v}><text x="26" y={y(v)+5} textAnchor="end">{v}</text>
+        <path d={`M35 ${y(v)}H475`} stroke="#374459"/></g>)}
+      {flexible && <polyline points={points(line)} fill="none" stroke="#8894a9" strokeDasharray="5 5"/>}
+      <polyline points={points(fitted)} className="main-line"/>
+      {trainingY.map((v,i)=><g key={i}>
+        <circle cx={x(i)} cy={y(v)} r="6" stroke="#0e1620" fill="#93beff" strokeWidth="2"/>
+        <text x={x(i)} y="241" textAnchor="middle">{i}</text>
+      </g>)}
+      {validationY.map((v,i)=><rect key={i} x={x(i+.5)-5} y={y(v)-5} width="10" height="10" fill="#65e0c3"/>)}
+      <text x="479" y="241">x</text>
+    </svg>
+    <div className="row metrics" aria-live="polite">
+      <span>● {en?'Train':'训练'} MSE {train.toFixed(3)}</span>
+      <span>■ {en?'Validation':'验证'} MSE {validation.toFixed(3)}</span>
+    </div>
+    <small>{en?'Orange is the prediction. Fit only the circles. Report mean squared error (MSE) on each set.':
+      '橙线是预测。只用圆点拟合，方块留作验证。两组分别计算均方误差（MSE），越小越好。'}</small>
+    {flexible && <>
+      <Slider label={en?'Penalty λ':'惩罚强度 λ'} min={0} max={8} step={.25} value={lambda} change={set}/>
+      <small>{en?'Compare λ = 0, 1 and 8. We penalize squared deviations from the dashed line. Each bend keeps 1/(1 + λ) of its original offset.':
+        '试试 λ = 0、1、8。这里惩罚折点偏离虚线的距离平方。每个折点保留原偏移量的 1/(1 + λ)。'}</small>
+    </>}
   </figure>
 }
 
@@ -79,10 +150,10 @@ export function Descent({en,mini=false}:{en:boolean;mini?:boolean}) {
   const [t,setT]=useState(mini?2:1)
   const [start,setStart]=useState(mini?0:3)
   const path=descent(rate,single,start)
-  useMaterial(`w ← w − 2η(w − target). ${single?"Alternating targets +1, −1":"Full batch, target 0"}. w₀=${start}, η=${rate}, step=${t}, w=${path[t].toFixed(5)}`)
+  const example=useDynamicExample(`w ← w − 2η(w − target). ${single?"Alternating targets +1, −1":"Full batch, target 0"}. w₀=${start}, η=${rate}, step=${t}, w=${path[t].toFixed(5)}`)
   const full=descent(rate,false,start)
   const bound=Math.ceil(Math.max(1,...path.map(Math.abs),...full.map(Math.abs)))
-  return <figure className="l4-board opt-board descent">
+  return <figure className="l4-board opt-board descent" data-example={example}>
     <div className="row">
       <div className="l4-switch">
         <button aria-pressed={!single} onClick={()=>setSingle(false)}>{en?'Full batch':'全批量'}</button>
@@ -112,11 +183,11 @@ export function Valley({en,initial='Momentum'}:{en:boolean;initial?:Method}) {
   const path=trajectory(method,rate)
   const reference=trajectory('SGD',rate)
   const point=path[t]
-  useMaterial(`${method} vs SGD, η=${rate}, step=${t}, u=${point.u.toFixed(4)}, v=${point.v.toFixed(4)}`)
+  const example=useDynamicExample(`${method} vs SGD, η=${rate}, step=${t}, u=${point.u.toFixed(4)}, v=${point.v.toFixed(4)}, J=${point.loss.toFixed(5)}, SGD J=${reference[t].loss.toFixed(5)}`)
   const sx=(u:number)=>260+62*u
   const sy=(v:number)=>146-53*v
   const coords=(series:State[])=>series.slice(0,t+1).map(p=>`${sx(p.u)},${sy(p.v)}`).join(' ')
-  return <figure className="l4-board opt-board valley">
+  return <figure className="l4-board opt-board valley" data-example={example}>
     <div className="row">
       <div className="l4-switch">
         {optimizers.map(alg=><button key={alg} aria-pressed={method===alg} onClick={()=>setMethod(alg)}>{alg}</button>)}
@@ -142,6 +213,9 @@ export function Valley({en,initial='Momentum'}:{en:boolean;initial?:Method}) {
       <text x={sx(3)} y={sy(2)-12} textAnchor="middle">(3, 2)</text>
     </svg>
     <div className="row metrics"><span>({point.u.toFixed(4)}, {point.v.toFixed(4)})</span><span>J = {point.loss.toFixed(5)}</span></div>
+    {method!=='SGD' && <div className="row metrics baseline">
+      <span>SGD ({reference[t].u.toFixed(4)}, {reference[t].v.toFixed(4)})</span><span>J = {reference[t].loss.toFixed(5)}</span>
+    </div>}
     <Slider label={en?'Learning rate':'学习率'} min={.01} max={.19} step={.01} value={rate} change={setRate}/>
     <Scrub en={en} t={t} change={setT}/>
     <small>{en?'Contours show equal loss. Mint marks the minimum.':'同一条椭圆上的损失相等，绿色点是最低点。'} {method==='AdamW'?'λ = 0.1':''}</small>

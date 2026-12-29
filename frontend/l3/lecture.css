@@ -1,6 +1,9 @@
 /* L3 objective and optimization paths */
 .opt-board { background:linear-gradient(155deg,#19222e,#131920 70%); font-size:14px }
-.opt-board .metrics { font-size:13px; padding-block:6px }
+.opt-board .metrics { font-size:13px; padding-block:6px; flex-wrap:wrap }
+.slope output { display:block; font:14px/1.7 var(--mono); color:var(--mint); margin-top:8px }
+.capacity .metrics span:first-child { color:#93beff }
+.capacity .metrics span:last-child,.valley .baseline span { color:#65e0c3 }
 .opt-board .l4-slider { margin:14px 0 }
 .opt-board .l4-slider:last-child { margin-bottom:0 }
 .opt-board .l4-slider b { min-width:4ch }

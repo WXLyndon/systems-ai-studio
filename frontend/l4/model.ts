@@ -1,6 +1,14 @@
 export type Inputs = {x: number; y: number; z: number}
 export const defaults: Inputs = {x: -2, y: 5, z: -4}
 
+export type Rule='line'|'linear'|'relu'
+export function switches(u:number,v:number,rule:Rule) {
+  const differences=[u-v,v-u]
+  const hidden=rule==='relu'?differences.map(d=>Math.max(0,d)):differences
+  const score=rule==='line'?u+v:hidden[0]+hidden[1]
+  return {hidden,score,prediction:Number(score>=.5),label:Number(u!==v)}
+}
+
 export function scalar({x, y, z}: Inputs, skip: boolean) {
   const q = x + y
   const m = q * z

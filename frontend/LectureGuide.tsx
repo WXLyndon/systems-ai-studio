@@ -94,18 +94,23 @@ type Props = {
   path:LecturePath
   application?:ReactNode
   illustration?:(index:number)=>ReactNode
+  detailIllustration?:(index:number)=>ReactNode
   afterBlock?:(index:number,block:number)=>ReactNode
   extra?:(index:number)=>ReactNode
 }
 
-export function LectureGuide({view,sections,path,illustration,afterBlock,extra,application}:Props) {
+export function LectureGuide({view,sections,path,illustration,detailIllustration,afterBlock,extra,application}:Props) {
   const {language,progress,patchProgress,capture}=view
   const en=language==='en'
   const index=progress.section??0
   const section=sections[index]
   const {optional,detail}=section
-  const core=sections.filter(s=>!s.optional)
-  const recap=!!view.position?.recap && index===core.length-1
+  // Keep the original section indices for bookmarks even when a core path skips extras.
+  const core=sections.flatMap((s,i)=>s.optional?[]:[i])
+  const position=core.indexOf(index)
+  const lastCore=core[core.length-1]
+  const next=optional?sections.findIndex((s,i)=>i>index && s.optional):core[position+1]
+  const recap=!!view.position?.recap && index===lastCore
   const marked=view.position?.sections??[]
   const [menu,setMenu]=useState(false)
   const menuId=useId()
@@ -117,7 +122,7 @@ export function LectureGuide({view,sections,path,illustration,afterBlock,extra,a
     if(i!==index || review!==recap) patchProgress({section:i},{recap:review})
   }
   // A recap is a view of the last core section, not a new stored section.
-  const finish=()=>jump(core.length-1,true)
+  const finish=()=>jump(lastCore,true)
   useLayoutEffect(()=>{
     if(!moving.current) return
     moving.current=false
@@ -130,7 +135,8 @@ export function LectureGuide({view,sections,path,illustration,afterBlock,extra,a
       <div className="row path-tools">
         <strong className={recap?'':optional?.level}>
           {recap?recapName:optional?compact(levels[optional.level],language):
-            (en?'Core ':'核心必学 ')+number(index+1)+' / '+number(core.length)}
+            (en?'Core ':'核心必学 ')+number(position+1)+' / '+number(core.length)}
+          {!recap && (optional || position!==index) && (en?' · Section ':' · 第 ')+number(index+1)+(en?'':' 节')}
         </strong>
         <button aria-expanded={menu} aria-controls={menuId} onClick={()=>setMenu(!menu)}>
           <List size={16}/>{en?'Outline & extras':'本讲目录与选学'}<ChevronDown size={14}/>
@@ -138,8 +144,8 @@ export function LectureGuide({view,sections,path,illustration,afterBlock,extra,a
       </div>
       <nav hidden={!menu} id={menuId} aria-label={en?'Lecture outline':'本讲目录'}>
         <div className="l4-index">
-          {core.map((s,i)=><button key={i} aria-current={!recap && i===index?'step':undefined} onClick={()=>jump(i)}>
-            <span>{number(i+1)}</span>{compact(s.label,language)}{marked.includes(i) && <Check size={13} aria-label={en?'Read':'已读'}/>}
+          {core.map(i=><button key={i} aria-current={!recap && i===index?'step':undefined} onClick={()=>jump(i)}>
+            <span>{number(i+1)}</span>{compact(sections[i].label,language)}{marked.includes(i) && <Check size={13} aria-label={en?'Read':'已读'}/>}
           </button>)}
           <button aria-current={recap?'step':undefined} onClick={finish}>{recapName}</button>
         </div>
@@ -178,6 +184,7 @@ export function LectureGuide({view,sections,path,illustration,afterBlock,extra,a
           <SectionMark index={index} marked={marked} patchProgress={patchProgress} en={en}/>
         </div>
         {detail && <Disclosure label={<><b className={detail.level}>{compact(levels[detail.level],language)}</b>{compact(detail.title,language)}</>}>
+          {detailIllustration?.(index)}
           <More blocks={detail.blocks} language={language}/>
         </Disclosure>}
         {extra?.(index)}
@@ -186,13 +193,13 @@ export function LectureGuide({view,sections,path,illustration,afterBlock,extra,a
     <div className="row section-pages">
       {recap?<button className="secondary" onClick={()=>jump(index)}><ArrowLeft/>{en?'Back to lesson':'返回正文'}</button>:
         optional?<button className="secondary" onClick={finish}><ArrowLeft/>{en?'Core recap':'回到主线复述'}</button>:
-        index>0 && <button className="secondary" onClick={()=>jump(index-1)}><ArrowLeft/>{en?'Previous':'上一节'}</button>}
-      {!recap && (index===core.length-1?
+        position>0 && <button className="secondary" onClick={()=>jump(core[position-1])}><ArrowLeft/>{en?'Previous':'上一节'}</button>}
+      {!recap && (index===lastCore?
         <button className="primary" onClick={finish}>{recapName}<ArrowRight/></button>:
-        index<sections.length-1 && <button className="primary" onClick={()=>jump(index+1)}>
-          {optional?(en?'Optional':'选学'):(en?'Next':'下一节')} · {compact(sections[index+1].label,language)}<ArrowRight/>
+        next>=0 && <button className="primary" onClick={()=>jump(next)}>
+          {optional?(en?'Optional':'选学'):(en?'Next':'下一节')} · {compact(sections[next].label,language)}<ArrowRight/>
         </button>)}
-      {(recap || index===sections.length-1) && <button className="secondary" onClick={()=>jump(0)}>{en?'Lecture overview':'本讲概览'}</button>}
+      {(recap || (optional && next<0)) && <button className="secondary" onClick={()=>jump(0)}>{en?'Lecture overview':'本讲概览'}</button>}
     </div>
   </div>
 }

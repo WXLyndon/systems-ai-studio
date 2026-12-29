@@ -771,7 +771,7 @@ export async function checkTutorStudyMaterials(page,url) {
     await page.goto(url)
     await button('AI 助教').click()
     await preview.click()
-    if(lesson===3) await button('训练诊断').click()
+    if(lesson===3 && tab==='visualizer') await button('训练诊断').click()
     await editor.fill(draft)
   }
   async function checkRequest(current,obsolete,selection) {
@@ -900,6 +900,35 @@ export async function checkTutorStudyMaterials(page,url) {
   await selectText(page.locator('.broadcast-grid b').first())
   await button('N=3').click()
   await checkRequest('样本轴冲突','S = [[245,118]')
+
+  await openExperiment(3,'concepts',{3:{l3Section:8}})
+  await content.filter({hasText:'Least-squares line'}).waitFor()
+  assert.doesNotMatch(await content.textContent(),/Hessian 矩阵/)
+  await button('折线').click()
+  await selectText(page.locator('.capacity .metrics'))
+  await page.getByRole('slider',{name:'惩罚强度 λ'}).fill('1')
+  await checkRequest('validation MSE=0.186','validation MSE=2.417')
+
+  await openExperiment(4,'concepts')
+  const extra=page.locator('.l4-section>.path-fold>button')
+  await extra.click()
+  await button('样本 2').click()
+  await content.filter({hasText:'Network sample 2'}).waitFor()
+  await extra.click()
+  await button('加入 ReLU').click()
+  await content.filter({hasText:'correct=4/4'}).waitFor()
+  assert.doesNotMatch(await content.textContent(),/Network sample|17 个参数/)
+
+  await openExperiment(4,'concepts',{4:{l4Section:1}})
+  await button('步骤 3').click()
+  await selectText(page.locator('.trace-explain code'))
+  await button('下一步').click()
+  await checkRequest('Step 4/6: ∂f/∂f = 1','Step 3/6:')
+
+  await openExperiment(4,'concepts',{4:{l4Section:2}})
+  await selectText(page.locator('.signal-row code').first())
+  await button('He × 2').click()
+  await checkRequest('initial weights = He × 2','initial weights = He × 1')
 
   await openExperiment(4)
   await button('激活函数').click()
