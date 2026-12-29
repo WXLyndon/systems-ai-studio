@@ -25,8 +25,8 @@ export const steps:ChapterSection[] = [
       '对同一批八个样本反复更新 40 次，排除数据顺序与增强的影响。这里的目标是让训练损失明显下降。'],
     blocks:[{text:['Clear old gradients, run the model, compute loss, backpropagate, then call step(). Compare a parameter before and after. If gradients exist but weights stay still, inspect optimizer ownership and learning rate. Reinitialize both model and optimizer after this diagnostic.',
       '清空历史梯度，前向计算，求损失，反向传播，再调用 step()。对比更新前后的权重。如果有梯度却没变化，检查优化器是否包含该参数及其学习率。诊断后重新初始化模型和优化器。']}],
-    tip:['Cell 3 seeds old gradients with ones and compares against a clean copy in train mode so BN uses batch statistics. After 40 updates it transposes the stripes and swaps labels to test both arguments. Try a zero learning rate. Why does the loss stop falling? Restore 0.03 and rerun from cell 1.',
-      '第 3 格把旧梯度填成 1，与训练模式下的干净副本对照，确保 BN 使用当前批次的统计量。固定批次更新 40 次后，转置图像并交换标签，再检查一次，确认两个实参都生效。试把学习率设为零，解释为什么损失不再下降。恢复 0.03，从第 1 格顺序重跑。'],
+    tip:['Cell 3 seeds old gradients with ones and compares against a clean copy in train mode so BN uses batch statistics. After 40 updates it transposes the stripes and swaps labels to test both arguments. Set the cell 3 learning rate to zero. Gradients still exist, but weights stay fixed and the loss stays flat. Restore 0.03 and rerun from cell 1.',
+      '第 3 格把旧梯度填成 1，与训练模式下的干净副本对照，确保 BN 使用当前批次的统计量。固定批次更新 40 次后，转置图像并交换标签，再检查一次，确认两个实参都生效。仅把第 3 格的学习率设为零。此时仍有梯度，权重却不动，损失持平是预期现象。恢复 0.03，从第 1 格顺序重跑。'],
   },
   {
     label:['Validate','验证'], heading:['Weight validation metrics by sample count','按样本数加权验证指标'],

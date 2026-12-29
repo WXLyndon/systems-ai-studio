@@ -94,7 +94,11 @@ model.train()
 curve = [check_update(images, labels, "Check gradient clearing before backward")]
 curve.extend(update(images, labels) for _ in range(39))
 print("Fixed batch", curve[0], "->", curve[-1])
-assert curve[-1] < curve[0]
+if optimizer.param_groups[0]["lr"] == 0:
+    print("Expected · 预期现象 → lr=0 freezes weights even with gradients. Restore 0.03 and restart / 有梯度但权重不动，恢复 0.03 后从头重跑")
+    torch.testing.assert_close(curve[-1], curve[0])
+else:
+    assert curve[-1] < curve[0], "Check the learning rate, gradients and step()"
 # Transposing swaps vertical and horizontal stripes. Both inputs must change.
 check_update(images.transpose(2, 3).contiguous(), 1 - labels, "Use both batch arguments x and y")
 # Start fresh for the full training run.

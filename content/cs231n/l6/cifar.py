@@ -1,16 +1,23 @@
 # %% Training data only · 只从训练集划分
 from copy import deepcopy
 from time import perf_counter
+from pathlib import Path
 import numpy as np
 import torch
 from torch import nn
 
 torch.set_num_threads(1)
 seed = 231
-path = None  # Set to "cifar_train.npz" for real data. / 填训练集文件路径。
+path = None  # Training NPZ or extracted CIFAR-10 binary folder / 训练集 NPZ 或解压后的二进制目录
 epochs = 4
 
-def load_images(path):
+classes = ("airplane", "automobile", "bird", "cat", "deer", "dog", "frog", "horse", "ship", "truck")
+names = classes if path is not None else tuple(f"patch {i}" for i in range(10))
+
+# Automatic checks · 自动检查
+def load_images(path, *, test=False):
+    if test and path is None:
+        raise ValueError("Choose a separate test NPZ or the CIFAR-10 binary folder")
     if path is None:
         # Ten noisy color patches for wiring checks only. / 模拟色块仅用于试跑。
         rng = np.random.default_rng(seed)
@@ -20,11 +27,23 @@ def load_images(path):
             row = 4 + 6 * (label // 3)
             images[i, row:row+6, 8:24, label % 3] += 90
         return images, labels
+    if Path(path).is_dir():
+        files = ["test_batch.bin"] if test else [f"data_batch_{i}.bin" for i in range(1, 6)]
+        parts = []
+        for file in files:
+            raw = np.fromfile(Path(path) / file, dtype=np.uint8)
+            if not raw.size or raw.size % 3073:
+                raise ValueError(f"Expected one label and 3072 pixels per image in {file}")
+            parts.append(raw.reshape(-1, 3073))
+        rows = np.concatenate(parts)
+        if (rows[:, 0] > 9).any():
+            raise ValueError("Expected CIFAR-10 IDs from 0 through 9")
+        return rows[:, 1:].reshape(-1, 3, 32, 32).transpose(0, 2, 3, 1), rows[:, 0].astype(np.int64)
     with np.load(path, allow_pickle=False) as data:
         if not {"images", "labels"}.issubset(data.files):
             raise ValueError("Store both images and labels in the training NPZ")
         images, labels = data["images"], data["labels"]
-    if images.dtype != np.uint8 or images.ndim != 4 or images.shape[1:] != (32, 32, 3):
+    if images.dtype != np.uint8 or images.ndim != 4 or not len(images) or images.shape[1:] != (32, 32, 3):
         raise ValueError("Expected RGB uint8 images (N,32,32,3)")
     if labels.shape != (len(images),) or not np.issubdtype(labels.dtype, np.integer):
         raise ValueError("Expected integer labels (N,)")
@@ -43,11 +62,15 @@ def partition(labels, n_train, n_val):
     ids = np.stack(groups)
     return rng.permutation(ids[:, :n_train].flatten()), rng.permutation(ids[:, n_train:].flatten())
 
+# Lesson · 继续实践
 images, labels = load_images(path)
 sizes = (12, 4) if path is None else (100, 25)  # Per class / 每类
 train_ids, val_ids = partition(labels, *sizes)
 assert not np.intersect1d(train_ids, val_ids).size
-print("SIMULATION · 仅试跑" if path is None else "Local NPZ", seed, len(train_ids), len(val_ids))
+train_pixels = {images[i].tobytes() for i in train_ids}
+assert not any(images[i].tobytes() in train_pixels for i in val_ids), (
+    "Identical images on both sides / 训练与验证存在相同图片，请在划分前去重")
+print("SIMULATION · 仅试跑" if path is None else "Local CIFAR-10", seed, len(train_ids), len(val_ids))
 
 def batch(ids):
     x = torch.from_numpy(images[ids]).permute(0, 3, 1, 2).float() / 255
@@ -91,6 +114,7 @@ def measure(net, x, y):
     return loss, accuracy, scores.softmax(1)
     # END
 
+# Automatic checks · 自动检查
 # First check 32 fixed images. Discard these weights. / 先用 32 张自检，正式训练时重新初始化。
 torch.manual_seed(seed)
 probe = network()
@@ -99,11 +123,21 @@ tiny_x, tiny_y = train_x[:32], train_y[:32]
 # Check the evaluation function against a single forward pass.
 # 用一次完整前向核对验证函数，特意让末批只剩一张。
 x, y = train_x[:65], train_y[:65]
-loss, acc, probs = measure(probe, x, y)
+assert any(isinstance(m, nn.Conv2d) for m in probe.modules()), "Include a convolution for RGB images"
+assert not isinstance(list(probe.modules())[-1], (nn.Softmax, nn.LogSoftmax)), "Return raw logits / 分类头直接输出分数"
+
+def check_batch_size(net, args):
+    assert not net.training, "Use eval() before each validation forward"
+    assert len(args[0]) <= 64, "Use validation batches of at most 64 / 验证每批最多 64 张"
+
+with probe.register_forward_pre_hook(check_batch_size):
+    loss, acc, probs = measure(probe, x, y)
 assert not probe.training, "Call eval() for validation"
 with torch.no_grad():
     scores = probe(x)
     assert scores.shape == (len(x), 10), "Return one row of ten scores per image"
+    assert not (torch.all(scores >= 0) and torch.allclose(scores.sum(1), torch.ones(len(scores)))), (
+        "Return raw logits, not Softmax probabilities")
     torch.testing.assert_close(probs, scores.softmax(1), rtol=1e-4, atol=1e-6,
                                msg="Return probabilities in the original image order")
     torch.testing.assert_close(float(loss), criterion(scores, y).item(), rtol=1e-5, atol=1e-6,
@@ -111,6 +145,31 @@ with torch.no_grad():
     torch.testing.assert_close(float(acc), (scores.argmax(1) == y).float().mean().item(),
                                rtol=1e-5, atol=1e-6, msg="Count hits across all images")
 
+def check_step():
+    # A different batch reveals stale labels and code tied to the first 32 images.
+    net = deepcopy(probe)
+    optimizer = torch.optim.AdamW(net.parameters(), lr=0.003, weight_decay=0)
+    sample, target = train_x[32:64], train_y[32:64]
+    reference = deepcopy(net).train()
+    with torch.random.fork_rng(devices=[]):
+        objective = criterion(reference(sample), target)
+        expected = torch.autograd.grad(objective, tuple(reference.parameters()))
+    for p in net.parameters():
+        p.grad = torch.ones_like(p)
+    calls = []
+
+    def check_gradients(owner, args, kwargs):
+        calls.append(1)
+        for p, grad in zip(net.parameters(), expected):
+            assert p.grad is not None, "Call backward() before step()"
+            torch.testing.assert_close(p.grad, grad, msg=(
+                "Check zero_grad(), logits and current labels / 清梯度，用这批图的原始分数和标签计算损失"))
+
+    with optimizer.register_step_pre_hook(check_gradients):
+        update(net, optimizer, sample, target)
+    assert len(calls) == 1, "Call step() once per batch / 每批更新一次"
+
+check_step()
 start = measure(probe, tiny_x, tiny_y)[0]
 for _ in range(60):
     update(probe, probe_opt, tiny_x, tiny_y)
@@ -119,11 +178,16 @@ end, accuracy, _ = measure(probe, tiny_x, tiny_y)
 print("32 images · CE", start, "->", end, "accuracy", accuracy)
 assert end < start, "Check label pairing, gradients, optimizer parameters and step()"
 
+if accuracy < 0.9:
+    print("Review · 32 张尚未记住，先查样本和标签、模型容量与学习率 / Inspect labels, capacity and learning rate")
+
 # %% A vs B · 从同一起点出发
 torch.manual_seed(seed)
 initial = network()
 order = torch.Generator().manual_seed(seed)
 batches = [torch.randperm(len(train_y), generator=order).split(32) for _ in range(epochs)]
+
+checkpoints = {}
 
 def fit(name, flip=False, decay=0.):
     torch.manual_seed(seed)
@@ -151,6 +215,8 @@ def fit(name, flip=False, decay=0.):
     net.load_state_dict(best)
     loss, accuracy, probs = measure(net, val_x, val_y)
     torch.testing.assert_close(loss, best_loss)
+    checkpoints[name] = {"weights": best, "mean": mean.clone(), "std": std.clone(),
+                         "epoch": best_epoch, "seed": seed, "validation_ce": best_loss}
     print(name, "best epoch", best_epoch, "seconds", round(perf_counter() - clock, 2))
     return best_epoch, history, probs.numpy()
 
@@ -159,8 +225,20 @@ runs = {"A": fit("A"), "B": fit("B", flip=True)}
 # runs["C"] = fit("C", decay=0.01)
 
 # %% Compare at minimum validation CE · 比较各组最佳轮
+def restore(snapshot):
+    net = network()
+    net.load_state_dict(snapshot["weights"])
+    return net.eval()
+
+def prepare(raw, snapshot):
+    rgb = torch.from_numpy(raw).permute(0, 3, 1, 2).float() / 255
+    return (rgb - snapshot["mean"]) / snapshot["std"]
+
 val_labels = val_y.numpy()
 for name, (epoch, history, probs) in runs.items():
     print(name, "epoch", epoch, "train / val (CE, acc)", history[epoch - 1])
     assert probs.shape == (len(val_ids), 10)
     np.testing.assert_allclose(probs.sum(1), 1, atol=1e-6)
+    snapshot = checkpoints[name]
+    replay = measure(restore(snapshot), prepare(images[val_ids], snapshot), val_y)
+    np.testing.assert_allclose(replay[2].numpy(), probs, atol=1e-6)

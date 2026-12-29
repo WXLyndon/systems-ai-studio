@@ -1183,6 +1183,17 @@ export async function checkTutorStudyMaterials(page,url) {
   await checkRequest('验证 CE 降到 0.82','0.30 是训练损失')
 
   await openExperiment(6,'assignment')
+  const prepare=button('怎样接入本地训练集')
+  await prepare.click()
+  await content.filter({hasText:'np.savez'}).waitFor()
+  assert.doesNotMatch(await content.innerText(),/实现小型残差块/)
+  await selectText(page.locator('.cifar .path-fold p').filter({hasText:'已有训练数组'}))
+  await prepare.click()
+  await button('难分的错例').click()
+  await checkRequest('鸟 32%','np.savez')
+  assert.doesNotMatch(asks.at(-1).context,/实现小型残差块/)
+
+  await openExperiment(6,'assignment')
   const report=page.locator('.error-analysis')
   await button('按行').click()
   await selectText(report.getByText('10 张猫中有 2 张',{exact:false}))

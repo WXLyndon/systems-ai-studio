@@ -120,7 +120,9 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
   const questions = content ? content.checks : chapterFor(id)?.questions??[]
   const answers = view.progress.answers??(content?{}:undefined)
   const topic = (view.tab==='lecture' ? lesson.topic : item?.label??section?.label??lesson.topic)[en?0:1]
-  const current=practice && section ? {...lesson,lead:practice.title,task:item?.label??section.heading} : lesson
+  const current=practice && section ? {...lesson,lead:practice.title,task:item?.label??section.heading}
+    : id===6 && item?.kind==='assignment' ? {...lesson,lead:item.label,
+      task:['Train, validate and compare one change','训练、验证并比较一个改动'] as typeof lesson.task} : lesson
   const providers=history?.providers??[]
   const provider=providers.find(p=>p.id===choice?.provider)
   const foreign = choice && turns.some(turn=>(turn.provider??legacyProvider)!==choice.provider)

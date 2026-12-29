@@ -97,6 +97,7 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(self.put(old)[0], 200)
         path = {"lessons": {"1": {"tab": "review", "review": 4, "revisit": [0, 4]},
                             "2": {"tab": "concepts", "sections": [0, 9], "quiz": 8, "recap": True},
+                            "6": {"torchExtended": False, "torchOther": 6},
                             "12": {"tab": "visualizer"}}, "returnTo": 1}
         new = {**old, "learningPath": path, "tab": "assignment"}
         new["entries"] = {**old["entries"], "2": {**old["entries"]["2"], "foundationsOpen": True,
@@ -106,6 +107,10 @@ class JournalTests(unittest.TestCase):
         for invalid in [None, [], {}, {"lessons": []}, {"lessons": {"01": {}}},
                         {"lessons": {"9": {}}}, {**path, "returnTo": True}, {**path, "returnTo": 10},
                         {"lessons": {"13": {"sections": [0]}}},
+                        {"lessons": {"5": {"torchOther": 2}}},
+                        *({"lessons": {"6": item}} for item in [
+                            {"torchExtended": 1}, {"torchOther": -1}, {"torchOther": True},
+                            {"torchOther": 7}, {"torchExtended": True, "torchOther": 4}]),
                         *({"lessons": {"1": item}} for item in [
                             None, {"tab": "unknown"}, {"sections": [0, 0]}, {"sections": [[1]]},
                             {"sections": [-1]}, {"sections": [5]}, {"sections": [True]},

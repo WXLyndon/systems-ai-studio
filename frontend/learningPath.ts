@@ -10,6 +10,8 @@ export type Position = {
   quiz?:number
   review?:number
   revisit?:number[]
+  torchExtended?:boolean
+  torchOther?:number
 }
 export type LearningPath = {
   lessons:Record<number,Position>
@@ -63,6 +65,11 @@ export function visit(study:Study,lesson:number,options:{tab?:Tab;workshop?:bool
   if(current && origin!==lesson) setWorkshop(origin,false)
   setWorkshop(lesson,!!opening)
   if(opening && step!==undefined) {
+    if(opening.key==='torch') {
+      const section=next.entries[lesson]?.chapters?.torch?.section??0
+      const extended=!!path.lessons[lesson]?.torchExtended || section>=4
+      if(extended!==(step>=4)) next=remember(next,{torchExtended:!extended,torchOther:section})
+    }
     const entry=updateProgress(next.entries[lesson],opening.key,{section:step})
     next={...next,entries:{...next.entries,[lesson]:entry}}
   }
@@ -93,7 +100,7 @@ export function positionChanges(current:Study,incoming:Study) {
     const sections=before.sections?.filter(i=>!after?.sections?.includes(i)).map(i=>i+1)??[]
     const forgotten=before.revisit?.filter(i=>!after?.revisit?.includes(i)).map(i=>i+1)??[]
     const activeTabChanged=Number(id)===current.lesson && incoming.lesson===current.lesson && current.tab!==incoming.tab
-    const moved=!!(activeTabChanged || (before.tab && before.tab!==after?.tab) || !!before.recap!==!!after?.recap ||
+    const moved=!!(before.torchOther!==after?.torchOther || !!before.torchExtended!==!!after?.torchExtended || activeTabChanged || (before.tab && before.tab!==after?.tab) || !!before.recap!==!!after?.recap ||
       (before.quiz!==undefined && before.quiz!==after?.quiz) ||
       (before.review!==undefined && before.review!==after?.review))
     return sections.length || moved || forgotten.length ? [{id,sections,forgotten,moved}]:[]

@@ -156,8 +156,8 @@ export const sections:GuidedSection[] = [
       {text:['Early layers can find edges. A later layer can combine two edges into a stripe, then repeated stripes into texture. Deeper features may represent parts such as a wheel. We chose these filters by hand to show the idea. Training normally learns them from data.',
         '浅层可以找明暗边缘。后面的层能把两条边组合成亮纹，再把重复的条纹组合成纹理。更深的特征还有可能对应车轮这样的局部形状。图中为了演示手工指定了权重，实际训练通常从数据中学出权重。']},
     ],
-    tip:['Weight sharing saves parameters and lets a pattern be detected in a new place. Its position on the map can still change.',
-      '共享权重能节省参数，也能在新位置发现相同模式。响应的位置仍然会跟着移动。'],
+    tip:['With stride one away from the border, shifting the image shifts the response (equivariance). We want the class to stay the same (invariance). Pooling helps but cannot guarantee it.',
+      '步幅为 1、远离边界时，图像右移，响应也右移，这叫平移等变。我们希望分类结果不变，这叫平移不变。池化能帮忙，却不能保证做到。'],
     detail:{level:'deeper',title:['Compare learned features with color histograms and HOG','比较手工特征与学到的特征'],blocks:reference[0].blocks},
   },
   {
@@ -180,8 +180,8 @@ export const sections:GuidedSection[] = [
       {text:['Eight such filters produce eight channels using 8 × 28 = 224 parameters. Even a 1 × 1 filter can mix channels at one location. It cannot see a neighboring pixel directly.',
         '8 个这样的核输出 8 个通道，共 8 × 28 = 224 个参数。即使是 1 × 1 的核也能在同一位置混合通道，只是看不到旁边的像素。']},
     ],
-    tip:['A wider image reuses the same filters more times. More filters create more output channels.',
-      '图像变宽，同一组核多用几次。增加卷积核，输出通道才会变多。'],
+    tip:['On a 32 × 32 RGB image, eight dense outputs need 8 × (3,072 + 1) = 24,584 parameters. With stride 1 and padding 1 the eight shared filters need 224 and give eight 32 × 32 maps.',
+      '同一张 32 × 32 彩图，全连接到 8 个数要 8 × (3,072 + 1) = 24,584 个参数。用这 8 个共享核，步幅 1、填充 1，只需 224 个参数，还能得到 8 张 32 × 32 的图。'],
     detail:{level:'deeper',title:['Check the four weight axes and parameter count','核对权重的四个轴和参数量'],blocks:[{text:reference[2].intro},...reference[2].blocks]},
   },
   {

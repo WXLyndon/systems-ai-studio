@@ -44,14 +44,14 @@ export function ErrorAnalysis({language}:{language:Language}) {
   const [mode,setMode]=useState(0)
   const [open,setOpen]=useState(false)
   const [details,setDetails]=useState(false)
-  const detailId=useDynamicExample(details?[...scoring,...practice].join('\n'):undefined)
   const [example,setExample]=useState(0)
   const errorId=useDynamicExample(examples[example].join('\n'))
   const summary=`Accuracy ${percent(accuracy)} · Macro-F1 ${percent(macroF1)}`
+  const detailId=useDynamicExample(details?[...scoring,...practice,summary,
+    'P, R, F1 · '+metrics.map(row=>row.map(percent).join(', ')).join(' / ')].join('\n'):undefined)
   const matrix=views[mode].map(row=>row.map(n=>mode?percent(n):n))
   const matrixId=useDynamicExample([...intro,'Cat, dog, bird · counts '+JSON.stringify(counts),
-    ['Counts','Row percentages','Column percentages'][mode]+' · '+JSON.stringify(matrix),...readings[mode],
-    'P, R, F1 · '+metrics.map(row=>row.map(percent).join(', ')).join(' / '),summary].join('\n'))
+    ['Counts','Row percentages','Column percentages'][mode]+' · '+JSON.stringify(matrix),...readings[mode],'Accuracy '+percent(accuracy)].join('\n'))
   return <section className="l4-board cnn-demo error-analysis">
     <h3>{en?'Q4 · CIFAR-10 error analysis':'Q4 · CIFAR-10 多分类错误分析'}</h3>
     <Parallel language={language} text={intro}/>
@@ -67,17 +67,10 @@ export function ErrorAnalysis({language}:{language:Language}) {
               <td key={j} className={i===j?'hit':counts[i][j]?'miss':''}>{v}</td>)}
           </tr>)}</tbody>
         </table>
-        <table>
-          <caption>{en?'One class vs the rest':'逐类与其余类别对比'}</caption>
-          <thead><tr>{[en?'Class':'类别','P','R','F1'].map(n=><th key={n} scope="col">{n}</th>)}</tr></thead>
-          <tbody>{metrics.map((row,i)=><tr key={i}>
-            <th scope="row">{names[i]}</th>{row.map((v,j)=><td key={j}>{percent(v)}</td>)}
-          </tr>)}</tbody>
-        </table>
       </div>
       <div aria-live="polite"><Parallel language={language} text={readings[mode]}/></div>
     </div>
-    <div className="cnn-readout"><b>{summary}</b></div>
+    <div className="cnn-readout"><b>Accuracy {percent(accuracy)}</b></div>
     <Parallel language={language} text={['The count has two leaders. Cat → dog and dog → bird each occur twice. Within each true class that is 20% vs 25%.',
       '猫 → 狗和狗 → 鸟都错了 2 次，并列最多。按各自真实类别算，误判比例分别为 20% 和 25%。']}/>
     <div data-example={errorId}>
@@ -86,6 +79,16 @@ export function ErrorAnalysis({language}:{language:Language}) {
     </div>
     <details onToggle={e=>setDetails(e.currentTarget.open)} data-example={detailId}>
       <summary>{en?'Optional · Precision, F1 and reporting on real images':'选学 · 精确率、F1 和真实错例分析步骤'}</summary>
+      <div className="error-tables">
+        <table>
+          <caption>{en?'One class vs the rest':'逐类与其余类别对比'}</caption>
+          <thead><tr>{[en?'Class':'类别','P','R','F1'].map(n=><th key={n} scope="col">{n}</th>)}</tr></thead>
+          <tbody>{metrics.map((row,i)=><tr key={i}>
+            <th scope="row">{names[i]}</th>{row.map((v,j)=><td key={j}>{percent(v)}</td>)}
+          </tr>)}</tbody>
+        </table>
+      </div>
+      <div className="cnn-readout"><b>{summary}</b></div>
       <Parallel language={language} text={scoring}/>
       <Parallel language={language} text={practice}/>
     </details>

@@ -303,15 +303,16 @@ export const labs = {
 }
 
 export function Lab({id,language}:{id:5|6;language:Language}) {
-  const [i,pick]=useState(0)
+  const [i,pick]=useState(id===6?1:0)
   const en=language==='en'
+  const order=id===6?[1,2,4,0,3]:[0,1,2,3]
   const names=id===5
     ? [['Convolution','卷积'],['Pooling','池化'],['Field','感受野'],['Input gradient','输入梯度']] as const
     : [['Cost','架构成本'],['BN / LN','BN / LN'],['Residual','残差路径'],['Backward','归一化反传'],['Dropout','随机失活']] as const
   useStudyItem('lab',i,names[i])
   const Experiment=labs[id][i]
   return <>
-    <div className="lab-modes" style={navigationColumns(names.length,5,3)}>{names.map((n,j)=><button key={j} aria-pressed={i===j} onClick={()=>pick(j)}>{n[en?0:1]}</button>)}</div>
+    <div className="lab-modes" style={navigationColumns(names.length,5,3)}>{order.map(j=><button key={j} aria-pressed={i===j} onClick={()=>pick(j)}>{id===6 && (j===0||j===3) && (en?'Optional · ':'选学 · ')}{names[j][en?0:1]}</button>)}</div>
     <Experiment language={language}/>
   </>
 }

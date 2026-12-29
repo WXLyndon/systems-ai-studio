@@ -132,6 +132,13 @@ def valid_learning_path(path):
             return False
         if "recap" in position and type(position["recap"]) is not bool:
             return False
+        if "torchExtended" in position or "torchOther" in position:
+            if key != "6" or type(position.get("torchExtended", False)) is not bool:
+                return False
+            other = position.get("torchOther", 0)
+            limit = 4 if position.get("torchExtended") else catalog.CHAPTER_LENGTHS["torch"]
+            if type(other) is not int or other not in range(limit):
+                return False
         size = catalog.LECTURE_SIZES.get(key, 0)
         for field in ("sections", "revisit"):
             indices = position.get(field, [])

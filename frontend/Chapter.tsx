@@ -23,7 +23,11 @@ export function makeNotebook(file:string, script:string, python:string, notes:(i
 function notebook({cells,file}:Notebook) {
   const content = cells.flatMap(({title,source,notes},i)=>[
     {cell_type:'markdown',metadata:{},source:`## ${i+1}. ${title}\n\n${notes}`},
-    {cell_type:'code',metadata:{},execution_count:null,outputs:[],source},
+    ...source.split(/(?=^# (?:Automatic checks|Notebook helpers|Lesson) · )/m).map(part=>{
+      const check=part.startsWith('# Automatic checks · ') || part.startsWith('# Notebook helpers · ')
+      return {cell_type:'code',metadata:check?{jupyter:{source_hidden:true}}:{},
+        execution_count:null,outputs:[],source:part.replace(/\n$/,'')}
+    }),
   ])
   const doc = {nbformat:4,nbformat_minor:4,metadata:{kernelspec:{display_name:'Python 3',language:'python',name:'python3'}},cells:content}
   download(file,JSON.stringify(doc,null,2))

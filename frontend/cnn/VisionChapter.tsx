@@ -22,7 +22,7 @@ import { Review, Test } from '../ChapterPractice'
 import { path as path5 } from '../../content/cs231n/l5/path'
 import { path as path6 } from '../../content/cs231n/l6/path'
 import { LectureGuide } from '../LectureGuide'
-import { Features, Channels, Shapes, Transfer } from './Examples'
+import { Features, Channels, Shapes, Transfer, Architectures, LayerOrder } from './Examples'
 import { Lab, labs } from './Labs'
 import { CifarPractice } from './CifarPractice'
 import { ErrorAnalysis } from './ErrorAnalysis'
@@ -33,6 +33,10 @@ const books = {
   6:makeNotebook('CS231n-L6-Architecture.ipynb','cs231n_l6.py',arch,i=>notes(reference6[codeSections[6][i]],true)),
 }
 const workshop = makeNotebook('CS231n-PyTorch-Workshop.ipynb','cs231n_pytorch.py',training,i=>notes(steps[i],true))
+const continuation=makeNotebook('CS231n-PyTorch-Resume.ipynb','resume.py',
+  training.slice(0,training.indexOf('# %% Restore and compare'))+
+  starter(training.slice(training.indexOf('# %% Restore and compare'))),i=>i<4?
+    'Setup only · Run this cell to prepare the later tasks. / 仅准备环境，直接运行即可。':notes(steps[i],true))
 const exercise = makeNotebook('CS231n-PyTorch-Exercise.ipynb','pytorch_exercise.py',starter(training),i=>{
   const intro=i===0?'Replace each TODO and its exception before running the cell.\n\n运行每格前替换其中的 TODO 和对应的异常。\n\n':''
   return intro+notes(steps[i],true)
@@ -167,25 +171,29 @@ export function TorchWorkshop(props:LessonView) {
   const {language,progress}=props
   const en=language==='en'
   const advanced=(progress.section??0)>=basics.length
-  const [extended,setExtended]=useState(advanced)
-  const full=extended || advanced
+  const full=advanced || !!props.position.torchExtended
   const reference=full?workshop:first
   function switchPath(i:number) {
-    setExtended(i===1)
-    if(!i && advanced) props.patchProgress({section:0})
+    if(!!i===full) return
+    const other=props.position.torchOther??(advanced?0:progress.section??0)
+    props.patchProgress({section:!i && other>=basics.length?0:other},
+      {torchExtended:!!i,torchOther:progress.section??0})
   }
   return <div className="cnn"><Workshop {...props} steps={full?steps:basics} checks={checks}
+    patchProgress={(changes,position)=>props.patchProgress(changes,
+      changes.section===undefined?position:{...position,torchExtended:full})}
     finish={['Ready for A2 Q4.','可以开始 A2 Q4 的 CIFAR-10 实践。']}
     activity={i=>full?<TorchCell index={i} en={en}/>:<FirstCell index={i} language={language}/>}>
     <Title language={language} text={['PyTorch · Train a stripe classifier','PyTorch 专项 · 训练条纹分类器']}/>
     <Switch choices={en?['First four steps','Optional · All seven']:['基础四步','选学 · 完整七步']} index={Number(full)} set={switchPath}/>
-    {!full?<Parallel language={language} text={['Run the four cells in order on CPU with PyTorch. Then close the example and replace the five TODOs and their exceptions. Verify each output yourself. The sidebar counts all seven checks, including three optional ones.',
-      '先用 PyTorch 在 CPU 上顺序跑通四格。关掉示例，自己填练习版的 5 处 TODO，替换对应异常。核对输出再确认，两版共用前四步检查记录，侧栏总数含 3 步选学。']}/>:
-    <Parallel language={language} text={['Replace all 10 TODOs and their exceptions in the exercise. Run the seven cells in order. Check the reference separately. Answer each question here and confirm the run yourself. Progress is separate from L6 assignments. No code or results are uploaded to the studio.',
-      '在练习版中替换 10 处 TODO 和对应的异常，顺序运行七格。参考版可单独运行对照。每步答对检查题，再手动确认运行结果。专项进度与 L6 作业分开记录，平台不接收运行代码或结果。']}/>}
+    {!full?<Parallel language={language} text={['Run all four steps on CPU, including folded checks. Then close the example and replace the five TODOs and their exceptions. Verify each output yourself. The sidebar counts all seven checks, including three optional ones.',
+      '在 CPU 上顺序跑通四步。折叠的自动检查也要运行，无需手写。关掉示例，自己填练习版的 5 处 TODO，替换对应异常。核对输出再确认，两版共用前四步检查记录，侧栏总数含 3 步选学。']}/>:
+    <Parallel language={language} text={['Already did the basics? Choose Continue and run 1–4 as setup. For the full exercise replace all 10 TODOs and exceptions. Run the seven cells in order. Check the reference separately. Answer each question here and confirm the run yourself. Progress is separate from L6 assignments. No code or results are uploaded to the studio.',
+      '学过基础四步可选「接着练」，前四格直接运行准备环境。完整练习版需替换 10 处 TODO 和对应异常，顺序运行七格。参考版可单独运行对照。每步答对检查题，再手动确认运行结果。专项进度与 L6 作业分开记录，平台不接收运行代码或结果。']}/>}
     <div className="code-controls">
       {!full && <NotebookButton book={first} en={en} label={en?'Run first · Notebook':'先跑示例 Notebook'}/>}
       <NotebookButton book={full?exercise:practice} en={en} label={en?'Exercise Notebook':'练习版 Notebook'}/>
+      {full && <NotebookButton book={continuation} en={en} label={en?'Continue · Run 1–4, practice 5–7':'接着练 · 直跑 1–4，练 5–7'}/>}
       {full && <NotebookButton book={workshop} en={en} label={en?'Reference Notebook':'参考版 Notebook'}/>}
       <button className="secondary" onClick={()=>download(reference.script,reference.python)}><Download/>{en?'Reference .py':'参考代码 .py'}</button>
     </div>
@@ -215,6 +223,7 @@ export default function VisionChapter(props:LessonView) {
       case 7:return <Shapes language={language}/>
     }
     if(id===6) switch(index) {
+      case 0:return <Architectures language={language}/>
       case 1:return <Cost language={language}/>
       case 2:return <Norm language={language} focus="batch"/>
       case 3:return <Norm language={language} focus="modes"/>
@@ -222,7 +231,7 @@ export default function VisionChapter(props:LessonView) {
       case 5:return <Skip language={language} focus="skip"/>
       case 7:return <Transfer language={language}/>
       case 8:return <Backward language={language}/>
-      case 9:return <Dropout language={language} focus="mask"/>
+      case 9:return <><Dropout language={language} focus="mask"/><LayerOrder language={language}/></>
     }
   }
   function code(index:number) {

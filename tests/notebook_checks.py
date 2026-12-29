@@ -105,6 +105,39 @@ class NotebookChecks(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, reason):
                     run(code[:cell+1])
 
+    def test_stripe_exercise_checks_real_updates_pairing_and_short_batch(self):
+        step = "update(model, optimizer, x, y)"
+        for index, old, new, reason in [
+                (2, "criterion(scores, y)", "criterion(scores.softmax(1), y)", "logits"),
+                (2, "criterion(scores, y)", "criterion(scores, 1-y)", "logits"),
+                (3, step, "model(x)", "each training image"),
+                (3, step, "update(model, optimizer, images, labels)", "each training image"),
+                (3, step, "update(model, optimizer, x, labels)", "each training image"),
+                (3, step, "update(model, optimizer, *valid.dataset.tensors)", "each training image"),
+                (3, "hits += (scores.argmax(1) == y).sum().item()",
+                 "hits += (scores.argmax(1) == y).float().mean().item() * len(batches.dataset) / len(batches)",
+                 "Count hits")]:
+            with self.subTest(change=new):
+                code = cells("l6/first_run.py")
+                self.assertEqual(code[index].count(old), 1)
+                code[index] = code[index].replace(old, new)
+                with self.assertRaisesRegex(AssertionError, reason):
+                    run(code)
+
+    def test_stripes_accept_nested_layers_and_tensor_metrics(self):
+        code = cells("l6/first_run.py")
+        code[1] = code[1].replace("nn.Conv2d", "nn.Sequential(nn.Conv2d").replace(
+            "nn.BatchNorm2d(8),", "nn.BatchNorm2d(8)),").replace("nn.Linear(8, 2)", "nn.Sequential(nn.Linear(8, 2))")
+        code[3] = code[3].replace("criterion(scores, y).item()", "criterion(scores, y)").replace(
+            ".sum().item()", ".sum()")
+        self.assertGreaterEqual(run(code)["accuracy"], .9)
+
+    def test_zero_lr_is_an_expected_workshop_control(self):
+        code = cells("l6/workshop.py")[:3]
+        code[2] = code[2].replace("lr=0.03", "lr=0.")
+        curve = run(code)["curve"]
+        self.assertEqual(curve[0], curve[-1])
+
     def test_debug_bench_never_swallows_an_unrelated_runtime_error(self):
         check = run(cells("l6/workshop.py"))["expect_error"]
 
@@ -140,6 +173,35 @@ class NotebookChecks(unittest.TestCase):
                     scope["load_images"](path)
             with self.assertRaisesRegex(ValueError, "class 9"):
                 scope["partition"](labels[:-1], 100, 25)
+
+    def test_cifar_binary_input_and_separate_final_evaluation(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            rgb = np.random.default_rng(23).integers(0, 256, (1250, 3, 32, 32), dtype=np.uint8)
+            data = np.column_stack((np.arange(len(rgb)) % 10, rgb.reshape(len(rgb), -1))).astype(np.uint8)
+            for i, rows in enumerate(np.split(data, 5), 1):
+                rows.tofile(root / f"data_batch_{i}.bin")
+            code = cells("l6/cifar.py")
+            code[0] = code[0].replace("path = None", f"path = {folder!r}")
+            scope = run(code)
+            np.testing.assert_array_equal(scope["images"], rgb.transpose(0, 2, 3, 1))
+            # No test file was needed to select checkpoints.
+            test = data[:71].copy()
+            test[:, 1:] = 255 - test[:, 1:]
+            test.tofile(root / "test_batch.bin")
+            for name, snapshot in scope["checkpoints"].items():
+                self.assertEqual(snapshot["epoch"], scope["runs"][name][0])
+                torch.testing.assert_close(snapshot["mean"], scope["mean"])
+            final = cells("l6/cifar_report.py")
+            saved = root / "cnn.pt"
+            run([final[0].replace("filename = None", f"filename = {str(saved)!r}"),
+                 final[1].replace("test_path = None", f"test_path = {folder!r}")], scope)
+            values = scope["prepare"](scope["test_images"], scope["snapshot"])
+            truth = torch.tensor(test[:, 0], dtype=torch.long)
+            expected = scope["measure"](scope["selected"], values, truth)[:2]
+            np.testing.assert_allclose(scope["totals"]/len(truth), expected, atol=1e-6)
+            with self.assertRaises(FileExistsError):
+                run([final[0].replace("filename = None", f"filename = {str(saved)!r}")], scope)
 
     def test_cifar_controls_replay_and_exclude_validation_from_training(self):
         code = cells("l6/cifar.py")
@@ -200,6 +262,10 @@ class NotebookChecks(unittest.TestCase):
 
     def test_cifar_rejects_incorrect_evaluation_and_update(self):
         for old, new, reason in [
+                ("    opt.zero_grad(set_to_none=True)", "", "zero_grad"),
+                ("criterion(net(x), y)", "criterion(net(tiny_x), tiny_y)", "current labels"),
+                ("nn.Linear(16 * 4 * 4, 10),", "nn.Linear(16 * 4 * 4, 10), nn.Softmax(1),", "raw logits"),
+                ("x.split(64)", "x.split(128)", "at most 64"),
                 ("net.eval()", "net.train()", "eval"),
                 ("net.train()", "net.eval()", "train"),
                 ("return loss, accuracy, scores.softmax(1)", "return loss, accuracy, scores", "probabilities"),

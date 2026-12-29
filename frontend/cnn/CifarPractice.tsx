@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import type { Pair } from '../../content/cs231n/lessons'
 import source from '../../content/cs231n/l6/cifar.py?raw'
+import displayCode from '../../content/cs231n/l6/cifar_display.py?raw'
+import reportCode from '../../content/cs231n/l6/cifar_report.py?raw'
+import { Disclosure, More } from '../LectureGuide'
 import analysis from '../../content/cs231n/l6/errors.py?raw'
 import { makeNotebook, NotebookButton, Title } from '../Chapter'
 import { Parallel } from '../lessonUI'
@@ -8,9 +11,11 @@ import type { LessonView } from '../Reader'
 import { useDynamicExample } from '../StudyItem'
 import { starter } from '../starter'
 
+const npz:Pair=['If you already have training arrays, use a new filename with np.savez("train.npz", images=images, labels=labels). Use raw uint8 RGB (N,32,32,3) and integer IDs (N,) from 0 to 9. Set path to this file. Store the test split separately.',
+  '已有训练数组时，用新文件名执行 np.savez("train.npz", images=images, labels=labels)，把路径填入 path。图像是未标准化的 uint8 RGB (N,32,32,3)，标签是 0–9 的整数 (N,)。测试集单独存放。']
 const guide:Pair[]=[
-  ['Run in a fresh CPU session with NumPy and PyTorch. None generates simulated patches for a dry run only. For CIFAR-10, set path to an NPZ made from the original training split with np.savez("cifar_train.npz", images=images, labels=labels). Supply uint8 RGB (N,32,32,3) and integer IDs (N,) from 0 to 9. Keep test data out. Per class, reserve 25 for validation and use 100 for training. Normalize both using training statistics.',
-    '用 NumPy 和 PyTorch 在新的 CPU 会话中运行。None 只用模拟色块试跑。真实实验请用 CIFAR-10 原始训练集执行 np.savez("cifar_train.npz", images=images, labels=labels)，将文件路径填入 path。图像为 uint8 RGB (N,32,32,3)，标签为 0–9 的整数 (N,)。测试集留到最后。每类取 100 张训练、25 张验证，两边都用训练集统计量标准化。'],
+  ['Use a fresh NumPy + PyTorch CPU notebook. Run all cells, including folded checks. None means simulated data. For real images, set path to the extracted CIFAR-10 binary directory containing data_batch_1.bin through data_batch_5.bin. Leave test_batch.bin untouched until the last cell.',
+    '用新的 NumPy、PyTorch CPU 会话，折叠的检查格也要运行。None 仅用模拟图试跑。真实数据把 path 设为解压后含 data_batch_1.bin 到 data_batch_5.bin 的目录。test_batch.bin 留到最后一格。'],
   ['In the exercise replace the three TODOs and exceptions yourself. Try to memorize 32 fixed images first. If loss stalls, check the labels and parameter updates before trying augmentation.',
     '练习版请独立替换 3 个 TODO 和对应异常。先尝试记住固定的 32 张图。损失不降时先查标签和权重更新。'],
   ['Predict the effect of flips. A and B share the split, initial weights, sample order, learning rate and epoch budget. Only B flips training images. Evaluate both splits without augmentation at each epoch end. Optional C changes weight decay relative to A.',
@@ -19,29 +24,18 @@ const guide:Pair[]=[
     '每组都按验证交叉熵最低选轮次，对照同一轮的准确率。训练损失下降而验证损失持续上升时，怀疑过拟合。一个种子下的小幅变化还需复验。'],
   ['Compare full confusion counts, then inspect the source images by ID. Inspect both directions before changing one factor. Freeze the plan before evaluating the test set once.',
     '先比较全量混淆计数，再按原始编号找回图像，对照两个方向。提出只改一项的下一次实验。定好方案后再评估一次测试集。'],
+  ['Each best snapshot includes training statistics. Choose a new filename to save the winner. Reload and check a prediction.',
+    '各组最佳权重和训练集统计量保存在 checkpoints。可用新文件名保存胜出组，重载核对同一张图的预测。'],
+  ['Leave test_path at None while tuning. Freeze the plan, then run this cell once with the binary directory or a separate test NPZ. Explain the gap from validation.',
+    '调参期间保持 test_path 为 None。定好方案后填入二进制目录或独立测试 NPZ，只运行本格一次，解释与验证结果的差距。'],
 ]
 
 // Reuse the error notebook's functions, without its three-class example.
-const report=analysis.split('# Toy example only.')[0]+`
-for name, (_, _, val_probs) in runs.items():
-    counts, metrics, wrong = error_analysis(val_labels, val_probs)
-    print(name, "true rows × predicted columns", counts, sep="\\n")
-    print("Most common (true, predicted)", most_common_confusions(counts))
-    print("P / R / F1", metrics.round(3), "Macro-F1", metrics[:, 2].mean())
-    review = wrong if len(wrong) <= 10 else np.concatenate((wrong[:5], wrong[-5:]))
-    print("Original ID, true class, top two classes and probabilities")
-    for i in review:
-        top = np.argsort(-val_probs[i], kind="stable")[:2]
-        print(val_ids[i], val_labels[i], top, val_probs[i, top].round(3))
-        # Inspect images[val_ids[i]] in the original RGB array.
-        # Optional with matplotlib / 如已使用 matplotlib，可取消下面三行注释看原图。
-        # import matplotlib.pyplot as plt
-        # plt.imshow(images[val_ids[i]])
-        # plt.show()
-`
-const notes=(i:number)=>guide[i].join('\n\n')
-const exercise=makeNotebook('CS231n-CIFAR10-Practice.ipynb','practice.py',starter(source)+'\n'+report,notes)
-const reference=makeNotebook('CS231n-CIFAR10-Comparison.ipynb','cifar.py',source+'\n'+report,notes)
+const report=analysis.split('# Toy example only.')[0]+reportCode
+const notebook=(script:string)=>script.replace('# %% Write a small CNN',displayCode+'\n# %% Write a small CNN')+'\n'+report
+const notes=(i:number)=>(i===0?[...guide[i],...npz]:guide[i]).join('\n\n')
+const exercise=makeNotebook('CS231n-CIFAR10-Practice.ipynb','practice.py',notebook(starter(source)),notes)
+const reference=makeNotebook('CS231n-CIFAR10-Comparison.ipynb','cifar.py',notebook(source),notes)
 const record:Pair=[
   'CIFAR-10 · Independent check\nData, split, seed, epochs and batch size ___\nNetwork and fixed-batch result ___\nA / B · only change and prediction ___\nBest epoch, train CE, validation CE and accuracy, time per run ___\nOverfitting? Evidence from later epochs ___\nMistake IDs, frequent pair and reverse counts ___\nOne next change, expected effect and how to check ___',
   'CIFAR-10 · 独立训练验收\n数据、划分、种子、轮数和批大小 ___\n网络结构和固定批次结果 ___\nA / B 唯一改动与预测 ___\n各组最佳轮、训练 CE、验证 CE 与准确率、耗时 ___\n是否过拟合？后续轮次证据 ___\n错例编号、主要误判方向及反向计数 ___\n下一次只改什么、预期和验证办法 ___',
@@ -99,11 +93,25 @@ export function CifarPractice({language,capture,workshop}:Pick<LessonView,'langu
     </div>
     <Parallel language={language} text={['The default uses simulated data to check the code. Use the CIFAR-10 training set for the actual experiment.',
       '默认用模拟数据检查流程。正式实验请换成 CIFAR-10 训练集。']}/>
-    <details><summary>{en?'Prepare a local training file':'怎样接入本地训练集'}</summary><Parallel language={language} text={guide[0]}/></details>
+    <Disclosure label={en?'From stripes to RGB · 10–15 min':'从条纹改到 RGB 十分类 · 10–15 分钟'}>
+      <More language={language} blocks={[{text:['Copy the stripe model. For eight RGB images of side 32, which two layers must change? Will global averaging, cross-entropy or the update change? Try first.',
+        '复制条纹模型。输入改成 8 张 32 × 32 的彩色图，哪两层必须改？全局平均池化还能用吗？交叉熵和更新步骤需要改吗？先动手试一次。']}]}/>
+      <Disclosure label={en?'Check your edits':'核对修改'}>
+        <More language={language} blocks={[{text:['Change the convolution input from 1 to 3 and the linear output from 2 to 10. Pooling still gives eight features. Keep the update and CE, using class IDs 0–9. Try your model in network() in the practice notebook.',
+          '首层输入通道从 1 改成 3，分类头输出从 2 改成 10。全局平均池化后仍有 8 个特征。沿用更新步骤和交叉熵，标签改为 0–9。把模型放进独立练习的 network()。']},
+          {text:['Check network()(torch.randn(8,3,32,32)).shape → (8,10)','核对 network()(torch.randn(8,3,32,32)).shape → (8,10)']}]}/>
+      </Disclosure>
+    </Disclosure>
+    <Disclosure label={en?'Prepare a local training file':'怎样接入本地训练集'}>
+      <a className="study-link" href="https://www.cs.toronto.edu/~kriz/cifar.html" target="_blank" rel="noreferrer">CIFAR-10 · binary version</a>
+      <More language={language} blocks={[{text:guide[0]},{text:npz},{text:[
+        'Check the preview and labels. Use 100 training and 25 validation images per class. Both splits use only training statistics.',
+        '先核对样图与标签。每类 100 张训练、25 张验证。两边都用训练集统计量标准化。']}]}/>
+    </Disclosure>
     <Checkpoint language={language}/>
     <Parallel language={language} text={guide[2]}/>
-    <div className="takeaway"><Parallel language={language} text={['Milestone 1 · Rerun your own notebook. Explain the best epoch and the signs for or against overfitting. Cite an error and propose one change you can test.',
-      '第一处结业验收 · 独立重跑自己的 Notebook，解释最佳轮次，用曲线说明有无过拟合。结合错例，提出下次只改一项的实验。']}/></div>
+    <div className="takeaway"><Parallel language={language} text={['Milestone 1 · Rerun your own notebook. Explain the best epoch and the signs for or against overfitting. Cite an error and propose one change. Reload your winner and test once when the plan is fixed.',
+      '第一处结业验收 · 独立重跑自己的 Notebook，解释最佳轮次，用曲线说明有无过拟合。结合错例提出单变量实验。定好方案后重载最佳模型，做一次最终评估。']}/></div>
     <button className="secondary" onClick={()=>capture(en||language==='zh'?record[en?0:1]:record.join('\n\n'))}>{en?'Add experiment template to notes':'把实验记录模板加入笔记'}</button>
   </section>
 }

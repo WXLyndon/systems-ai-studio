@@ -16,8 +16,8 @@ export const basics:ChapterSection[]=[
       '第 2 格应输出 8 × 2 个分数，模型共 106 个参数。若只剩 8 个数，检查是否过早取了 argmax。'],
   },{
     label:['Update','更新'],heading:['Which line changes the weights?','哪一行让模型学了一步？'],
-    intro:['First clear the intentionally invalid old gradients (NaN). Repeat one batch 40 times. This checks whether the model can learn these eight images. What would happen if you skipped step()?',
-      '先清掉故意留下的无效旧梯度（NaN）。再把同一批图练 40 次，检查模型能否学会这 8 张图。猜猜跳过 step() 会怎样。'],
+    intro:['Repeat one batch 40 times. This checks whether the model can learn these eight images. What would happen if you skipped step()?',
+      '把同一批图练 40 次，检查模型能否学会这 8 张图。猜猜跳过 step() 会怎样。'],
     blocks:[],tip:['Expect the final loss below the first. If weights stay put, check gradients, the parameters passed to Adam and step(). Generalization needs new images.',
       '第 3 格最后一次损失应低于第一次。权重没动就查梯度、交给 Adam 的参数和 step()。能否举一反三还要用新图检验。'],
   },{
@@ -50,6 +50,7 @@ export const walkthrough:{line:string;explain:Pair}[][]=[
     {line:'opt.step',explain:['Adam uses these gradients and its history to update the parameters it owns.','Adam 用这些梯度和历史记录，更新交给它管理的参数。']},
   ],[
     {line:'model.train()',explain:['At the start of every epoch switch BN back to batch statistics and update its running estimates.','每轮开头切回训练模式，让 BN 使用当前批统计量并更新运行统计量。']},
+    {line:'update(model, optimizer',explain:['Use each training batch once. A full pass gives eight updates.','每批训练图和标签一起送入 update。走完一轮，共更新八次。']},
     {line:'@torch.no_grad',explain:['Skip recording a gradient graph during evaluation. This alone leaves BN in its current mode.','验证时省去梯度记录。此操作不会切换 BN 的模式。']},
     {line:'net.eval()',explain:['Use stored BN statistics and stop updating them. This also disables dropout in models that use it.','BN 改用积累的统计量，并停止更新。若模型里有 Dropout，也会在这里关掉。']},
     {line:'total +=',explain:['Undo the batch mean before summing. Divide by all 18 images so each has equal weight.','把每批平均值乘回张数再累加，最后除以 18，每张图才占一样的权重。']},

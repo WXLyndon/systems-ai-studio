@@ -101,3 +101,31 @@ export function Transfer({language}:Props) {
       '比较两种方案允许哪些权重改变。这里都固定骨干的 BN 统计量。学习率只是示例，实际要在验证集上比较。']}/>
   </section>
 }
+
+const designs:[string,string,Pair][]=[
+  ['AlexNet','▣ → ▤ → ▦',['Learn visual features at scale','大规模学习图像特征']],
+  ['VGG','3×3 → 3×3 → 3×3',['Stack small filters','重复堆叠小卷积核']],
+  ['Inception','[ 1×1 | 3×3 | 5×5 ]',['Concatenate parallel views','多尺度并行，沿通道拼接']],
+  ['ResNet','x + F(x)',['Add a correction','保留捷径，加上修正量']],
+]
+
+export function Architectures({language}:Props) {
+  const id=useDynamicExample(designs.flat(2).join(' '))
+  return <div className="cnn-stages" data-example={id}>
+    {designs.map(([name,diagram,idea])=><div key={name}>
+      <strong>{name}</strong><b>{diagram}</b><span>{compact(idea,language)}</span>
+    </div>)}
+  </div>
+}
+
+export function LayerOrder({language}:Props) {
+  const order=['Conv → BN → ReLU','Pool','Conv → BN → ReLU','Global Avg → Flatten','(Dropout) → Linear → Logits']
+  const note:Pair=['One possible design. Dropout before the head is optional. Compare validation results with and without it. Which layers change behavior in eval?',
+    '一种常见搭法。分类头前的 Dropout 可选，保留与否要做验证对照。切到 eval 时，哪些层的行为会改变？']
+  const id=useDynamicExample([...order,...note].join('\n'))
+  return <div className="l4-board cnn-demo" data-example={id}>
+    <h3>{language==='en'?'Where do BN and Dropout go?':'BN 和 Dropout 放在哪里？'}</h3>
+    <div className="cnn-stages">{order.map((s,i)=><div key={i}><b>{i? '↓ ':''}{s}</b></div>)}</div>
+    <Parallel text={note} language={language}/>
+  </div>
+}
