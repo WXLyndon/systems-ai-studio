@@ -1,7 +1,8 @@
-import type { ChapterSection } from '../chapter'
+import type { ChapterSection, GuidedSection } from '../chapter'
 
 const m = String.raw
-export const sections:ChapterSection[] = [
+// Keep the full explanations for notebook exports and optional readings.
+export const reference:ChapterSection[] = [
   {
     label:['Features','图像特征'], heading:['What changes when the edge moves?', '一条边挪了位置，分类器还能认出来吗？'],
     intro:['Imagine two photos of the same stop sign. Shift the second by one pixel. Its label survives, but a red pixel now meets a different weight in the linear classifier from L2.',
@@ -141,5 +142,94 @@ export const sections:ChapterSection[] = [
     ],
     tip:['Replace the 32 × 32 images with 48 × 48 images. Explain why the global-average head still works and a fixed 4096-input head would fail.',
       '把图像换成 48 × 48。解释为什么全局平均池化的分类头仍可使用，而固定输入宽度 4096 的分类头会报错。'],
+  },
+]
+
+export const sections:GuidedSection[] = [
+  {
+    ...reference[0],
+    intro:['A bright stripe shifts right one pixel. A classifier tied to fixed pixel positions has to handle a different input. Could we look for the same pattern everywhere?',
+      '一条亮纹向右移一格，亮起来的像素就换了位置。能不能在图像各处用同一种方法找它？先猜一猜，只有一条边时，最后一张图会亮吗？'],
+    blocks:[
+      {text:['A convolutional neural network (CNN) reuses a small set of weights, a filter, across the image. Its responses form a feature map. A bright cell here means a strong match at that location.',
+        '卷积神经网络（CNN）把一小组权重放在一起，组成卷积核，在不同位置重复使用。这就是权重共享。每个位置算出的响应排成一张特征图。这里格子越亮，说明该处越符合要找的模式。']},
+      {text:['Early layers can find edges. A later layer can combine two edges into a stripe, then repeated stripes into texture. Deeper features may represent parts such as a wheel. We chose these filters by hand to show the idea. Training normally learns them from data.',
+        '浅层可以找明暗边缘。后面的层能把两条边组合成亮纹，再把重复的条纹组合成纹理。更深的特征还有可能对应车轮这样的局部形状。图中为了演示手工指定了权重，实际训练通常从数据中学出权重。']},
+    ],
+    tip:['Weight sharing saves parameters and lets a pattern be detected in a new place. Its position on the map can still change.',
+      '共享权重能节省参数，也能在新位置发现相同模式。响应的位置仍然会跟着移动。'],
+    detail:{level:'deeper',title:['Compare learned features with color histograms and HOG','比较手工特征与学到的特征'],blocks:reference[0].blocks},
+  },
+  {
+    ...reference[1],
+    blocks:[
+      {text:['Read one row of the filter as right minus left. Here each row contributes 1, so the first output is 3. Move one window to the right. Which product changes?',
+        '把核的每一行读成「右边减左边」。三行各得 1，左上角输出就是 3。把窗口向右挪一格，哪个乘积变了？']},
+      {text:['Each window gives one number. The weights stay fixed while the patch changes. Most deep learning libraries slide the filter without flipping it. That operation is called cross-correlation.',
+        '一个窗口算出一个数。窗口里的像素在变，权重保持不变。深度学习库通常直接滑动卷积核，不先把核翻转。数学上这叫互相关。']},
+    ],
+    detail:{level:'deeper',title:['Write the sum and check when responses shift','写出求和式，检查平移的条件'],blocks:reference[1].blocks},
+  },
+  {
+    ...reference[2],
+    intro:['A yellow patch is bright in both red and green. Can two filters looking at this same patch disagree? Predict the red-minus-green response before switching from red to yellow.',
+      '黄色在红、绿两个通道里都很亮。同一个窗口，两个核能给出完全不同的结果吗？从红色切到黄色前，先猜「红减绿」会怎么变。'],
+    blocks:[
+      {text:['A standard RGB filter has three slices. Multiply each slice by its matching patch, add all three results, then add one bias. A 3 × 3 filter therefore uses 27 weights and one bias to make one output map.',
+        '普通 RGB 卷积核有三片权重。每片和对应通道的窗口逐项相乘再求和，把三份结果相加，最后只加一次偏置。一个 3 × 3 的核就有 27 个权重、1 个偏置，得到一张输出特征图。']},
+      {text:['Eight such filters produce eight channels using 8 × 28 = 224 parameters. Even a 1 × 1 filter can mix channels at one location. It cannot see a neighboring pixel directly.',
+        '8 个这样的核输出 8 个通道，共 8 × 28 = 224 个参数。即使是 1 × 1 的核也能在同一位置混合通道，只是看不到旁边的像素。']},
+    ],
+    tip:['A wider image reuses the same filters more times. More filters create more output channels.',
+      '图像变宽，同一组核多用几次。增加卷积核，输出通道才会变多。'],
+    detail:{level:'deeper',title:['Check the four weight axes and parameter count','核对权重的四个轴和参数量'],blocks:[{text:reference[2].intro},...reference[2].blocks]},
+  },
+  {
+    ...reference[3],
+    intro:['Return to the 5 × 5 image. With a 3 × 3 window, how many starts fit across a row if you jump two pixels each time? Change just the stride S, then add a border of zeros (P = 1).',
+      '回到 5 × 5 的输入，窗口仍是 3 × 3。每次跳两格，一行能放下几个完整窗口？先只改步幅 S，再在四周补一圈零（P = 1）。'],
+    blocks:[{text:['At stride 1, the window starts at 0, 1 and 2. At stride 2 only 0 and 2 fit. Padding by one gives width 7, so 0, 2 and 4 fit. The output side goes from 3 to 2 to 3.',
+        '步幅 1 时，起点有 0、1、2。步幅 2 时，只有 0、2。补零后宽度变成 7，可以从 0、2、4 出发。输出边长依次是 3、2、3。']},
+      {math:m`H'=\left\lfloor (H+2P-K)/S\right\rfloor+1`,
+        text:['For a contiguous kernel of size K, subtract its width from the padded length to find the last possible start. Count whole jumps, then add the initial window. Apply the same rule to width.',
+          '这里核内的采样点紧挨着。输入高度 H 加上两端填充，减去核大小 K，就得到最远起点。除以步幅后向下取整，数出能跳几次，再加最初的一个窗口。宽度同理。']}],
+    tip:['With a 3 × 3 kernel, stride 1 and padding 1, a 32 × 32 map stays 32 × 32.',
+      '3 × 3 的核、步幅 1、填充 1，能让 32 × 32 的特征图保持原来的高宽。'],
+    detail:{level:'deeper',title:['Handle gaps in the filter and leftover pixels','考虑膨胀卷积与放不下的窗口'],blocks:reference[3].blocks},
+  },
+  {
+    ...reference[4],label:['Pooling','池化'],heading:['What survives a smaller map?','缩小特征图时留下什么？'],
+    intro:['Four 2 × 2 windows share the center value 9. Predict their maxima. Replace 9 with 0, then compare Max with Mean.',
+      '四个 2 × 2 窗口都经过中心的 9。它们的最大值分别是多少？把 9 换成 0，再比较 Max 和 Mean。'],
+    blocks:[{text:['Pooling summarizes each channel separately. Max asks how strong the strongest match is. Mean measures the average response. The first window contains 1, 2, 4 and 9, so it produces 9 or 4.',
+      '池化在每个通道里独立做汇总。最大池化看最强响应，平均池化看整体水平。第一个窗口里是 1、2、4、9，取最大值得 9，取平均得 4。']}],
+    tip:['Pooling reduces spatial detail. A 2 × 2 pool with stride 2 halves even side lengths and keeps the channel count.',
+      '池化会损失位置细节。常用的 2 × 2、步幅 2 池化能让偶数边长减半，通道数不变。'],
+    detail:{level:'deeper',title:['Trace the backward pass and check the pooling code','追踪重叠窗口反传，对照池化代码'],blocks:[
+      {text:['For an interactive backward pass, open Visualizer → Pooling and reveal gradients.','想观察反传过程，可到「交互实验 → 池化」点「查看梯度」。']},
+      {text:reference[4].intro},...reference[4].blocks]},
+  },
+  {
+    ...reference[5],
+    intro:['If two networks both produce 16 × 16 maps, does one output cell see the same amount of the input? Move the pooling layer to the end and compare the last orange squares.',
+      '两个网络都输出 16 × 16 的特征图，一个格子能看到的原图范围一样大吗？把池化移到末尾，比较最后一个橙色方框。'],
+    blocks:[{text:['The receptive field is the region of the input that can affect one output. A 3 × 3 filter sees three pixels across. Pooling pairs of adjacent outputs expands that span to four and puts their centers two pixels apart.',
+      '一个输出可能受到原图哪些位置的影响？这片范围叫感受野。一个 3 × 3 卷积横向能看到 3 格。把相邻两个输出一起池化，范围扩到 4 格，池化结果的相邻中心在原图上相距 2 格。']},
+      {text:['The next convolution spans three centers, so it adds two gaps of two pixels: 4 + 2 × 2 = 8. Pool last instead and the span grows from 3 to 5 to 6.',
+        '后面的卷积跨 3 个中心，多覆盖两个间隔，每个间隔 2 格，所以是 4 + 2 × 2 = 8。改成最后才池化，跨度则从 3 变成 5，再变成 6。']}],
+    tip:['Map size counts outputs. Receptive field measures the input covered by one output.',
+      '特征图大小说的是有几个输出，感受野说的是一个输出能看到多大范围。'],
+    detail:{level:'deeper',title:['Compute the span and center spacing layer by layer','逐层推算理论跨度与间距'],blocks:reference[5].blocks},
+  },
+  {...reference[6],optional:{level:'deeper',title:['Implement convolution backward for A2 Q3','准备实现 A2 Q3 卷积反传时再读']}},
+  {
+    ...reference[7],
+    intro:['Four RGB images go into a ten-class CNN. Which number should stay at four? Predict each next shape before revealing it.',
+      '把 4 张 RGB 图片送进一个十分类 CNN。哪个数字应该始终是 4？先猜下一步的形状，再逐层揭晓。'],
+    blocks:[{text:['Read a shape as (batch, channels, height, width). ReLU keeps the shape. Global average pooling replaces each entire map by its mean. Flattening from axis 1 keeps one row per image.',
+      '按（批量、通道、高、宽）读形状。ReLU 保持形状。全局平均池化把每张特征图压成一个均值。从第 1 轴开始展平，仍然是一张图片占一行。']}],
+    tip:['The final linear layer maps the 16 features of each image to ten class scores. L2 tells us how to turn those scores into a loss.',
+      '最后的线性层把每张图的 16 个特征变成 10 个类别分数。接下来就能像 L2 那样算损失。'],
+    detail:{level:'deeper',title:['Audit all 1,562 parameters and the model code','核对 1,562 个参数和网络代码'],blocks:reference[7].blocks},
   },
 ]

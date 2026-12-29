@@ -10,6 +10,8 @@ import * as l11 from '../content/cs231n/l11/practice'
 import { path as l2Path } from '../content/cs231n/l2/path'
 import { path as l3Path } from '../content/cs231n/l3/path'
 import { path as l4Path } from '../content/cs231n/l4/path'
+import { path as l5Path } from '../content/cs231n/l5/path'
+import { path as l6Path } from '../content/cs231n/l6/path'
 import type { Card, LecturePath, Question } from '../content/cs231n/chapter'
 import type { ComponentType } from 'react'
 import type { LessonView } from './Reader'
@@ -38,8 +40,8 @@ const chapters:Record<MainKey,Chapter> = {
     Page:deferred(()=>import('./l3/LectureThree'))},
   l4:{...l4,guided:{checks:l4Path.checks,core:[1,2,3,5],cardSections:[1,2,2,null,4,6,7,8]},
     Page:deferred(()=>import('./l4/LectureFour'))},
-  l5:{...l5,Page:VisionChapter},
-  l6:{...l6,Page:VisionChapter},
+  l5:{...l5,guided:{checks:l5Path.checks,core:[1,2,3,4,5,6,8],cardSections:[1,2,3,4,null,null,7,8]},Page:VisionChapter},
+  l6:{...l6,guided:{checks:l6Path.checks,core:[1,3,4,6,8,10],cardSections:[1,2,3,4,5,null,7,null,9,null]},Page:VisionChapter},
   l7:{...l7,Page:deferred(()=>import('./l7/Recurrent'))},
   l8:{...l8,Page:deferred(()=>import('./l8/Attention'))},
   l11:{...l11,Page:deferred(()=>import('./l11/Distributed'))},

@@ -10,7 +10,7 @@ import {sections as l6} from '../content/cs231n/l6/sections.ts'
 import {questions as q5,cards as c5} from '../content/cs231n/l5/practice.ts'
 import {questions as q6,cards as c6} from '../content/cs231n/l6/practice.ts'
 import {steps,checks} from '../content/cs231n/l6/workshop.ts'
-import {inputGradient,square,pixels,convolve,kernels,pool,field,costs,normalization,initial,residual,normBackward,dropout,classReport} from '../frontend/cnn/model.ts'
+import {stripeFeatures,channelResponses,inputGradient,square,pixels,convolve,kernels,pool,field,costs,normalization,initial,residual,normBackward,dropout,classReport} from '../frontend/cnn/model.ts'
 import {starter} from '../frontend/starter.ts'
 import {readStudy,writeStudy,updateProgress} from '../frontend/progress.ts'
 
@@ -152,8 +152,10 @@ test('bilingual sections, KaTeX, cards and old answer indices remain usable',()=
       assert.equal(cards.length,sections.length)
     }
     for (const s of sections) {
+      if(s.optional) pair(s.optional.title)
+      if(s.detail) pair(s.detail.title)
       for (const p of [s.heading,s.intro,s.tip]) pair(p)
-      for (const b of s.blocks) {
+      for (const b of [...s.blocks,...s.detail?.blocks??[]]) {
         pair(b.text)
         if(b.math) katex.renderToString(b.math,{throwOnError:true,trust:false})
       }
@@ -260,4 +262,33 @@ test('input gradients match central differences for all 25 pixels, both strides 
   assert.deepEqual(paths[2][2].map(t=>t.weight),[1,0,-1,1,0,-1,1,0,-1])
   assert.equal(dx[2][2],-6)
   assert.equal(inputGradient(kernels[0],1,0,square(3,()=>1)).dx[2][2],0)
+})
+
+test('shared edge filters follow shifts and require both boundaries for a narrow stripe',()=>{
+  for(const [name,rise,fall,expected] of [['stripe',[1],[3],[1]],['edge',[1],[],[]],
+    ['wide',[1],[4],[]],['texture',[1,5,9],[3,7,11],[1,5,9]]]) {
+    for(const shift of [false,true]){
+      const maps=stripeFeatures(name,shift)
+      for(const [key,on] of [['rise',rise],['fall',fall],['stripe',expected]]){
+        assert.deepEqual(maps[key].flatMap((v,i)=>v?[i]:[]),on.map(i=>i+Number(shift)))
+      }
+    }
+  }
+  for(const [rgb,all,contrast] of [[[1,0,0],3,3],[[1,1,0],6,0],[[1,1,1],9,0]]){
+    const result=channelResponses(rgb)
+    assert.deepEqual([result.all,result.contrast],[all,contrast])
+  }
+})
+
+test('CNN recap links stay on the studied path and give a bilingual self-check',async()=>{
+  for(const [id,sections] of [[5,l5],[6,l6]]){
+    const {path}=await import('../content/cs231n/l'+id+'/path.ts')
+    assert.equal(path.checks.length,5)
+    for(const {section} of path.checks) assert.ok(sections[section-1] && !sections[section-1].optional)
+    for(const [en,zh] of [path.goal,...path.flow,path.recall,path.next,...path.checks.flatMap(q=>[q.question,q.answer]),
+      ...path.summary.flatMap(s=>[s.term,s.text])]){
+      assert.match(en,/[A-Za-z]/)
+      assert.match(zh,/\p{Script=Han}/u)
+    }
+  }
 })

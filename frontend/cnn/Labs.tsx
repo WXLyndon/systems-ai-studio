@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react'
-import { useMaterial, useStudyItem } from '../StudyItem'
+import { useDynamicExample, useStudyItem } from '../StudyItem'
 import type { Language } from '../journal'
 import { Parallel } from '../lessonUI'
 import { navigationColumns } from '../Chapter'
 import { normBackward, dropout, convolve, inputGradient, square, costs, field, initial, kernels, normalization, pool, residual } from './model'
 import './vision.css'
 
-type Props = {language:Language}
+type Props = {language:Language;focus?:'filter'|'shape'|'pool'|'field'|'batch'|'modes'|'skip'|'mask'}
 type Matrix = number[][]
 const fmt = (n:number)=>String(+n.toFixed(3))
 
@@ -38,7 +38,7 @@ function Range({label,value,min,max,step=1,set}:{label:string;value:number;min:n
     value={value} min={min} max={max} step={step} onChange={e=>set(e.target.valueAsNumber)}/><b>{value}</b></label>
 }
 
-function WindowLab({language}:Props) {
+function WindowLab({language,focus}:Props) {
   const en=language==='en'
   const [filter,setFilter]=useState(0)
   const [stride,setStride]=useState(1)
@@ -49,16 +49,16 @@ function WindowLab({language}:Props) {
   const row=Math.floor(position/side), col=position%side
   const dx=col*stride, dy=row*stride
   const pieces = terms(row,col)
-  useMaterial(`Slide the kernel without flipping it. Hout=floor((5+2P−3)/S)+1. S=${stride}, P=${pad}, kernel=${JSON.stringify(kernel)}, window=(${row},${col}), products=[${pieces}]. Sum them and check the output.`)
+  const example=useDynamicExample(`Slide the kernel without flipping it. Hout=floor((5+2P−3)/S)+1. S=${stride}, P=${pad}, kernel=${JSON.stringify(kernel)}, window=(${row},${col}), products=[${pieces}]. Sum them and check the output.`)
   const dot = pieces.map(v=>v<0?'('+v+')':String(v)).join(' + ')
   const prev=en?'Previous window':'上一个窗口',next=en?'Next window':'下一个窗口'
-  return <section className="l4-board cnn-demo">
+  return <section className="l4-board cnn-demo" data-example={example}>
     <div className="row"><h3>{en?'Sliding window':'滑动窗口'}</h3>
-      <Choices options={en?['Edge','Reverse','Center']:['边缘','反向','中心']} value={filter} pick={setFilter}/></div>
-    <div className="cnn-controls">
+      {focus!=='shape' && <Choices options={en?['Edge','Reverse','Center']:['边缘','反向','中心']} value={filter} pick={setFilter}/>}</div>
+    {focus!=='filter' && <div className="cnn-controls">
       <Choices options={['S = 1','S = 2']} value={stride-1} pick={n=>{setStride(n+1);setPosition(0)}}/>
       <Choices options={['P = 0','P = 1']} value={pad} pick={n=>{setPad(n);setPosition(0)}}/>
-    </div>
+    </div>}
     <div className="cnn-matrices convolution">
       <Grid label={en?'Input + padding':'含填充的输入'} values={input} mark={(i,j)=>i>=dy&&i<dy+3&&j>=dx&&j<dx+3}/>
       <Grid label={en?'Kernel':'卷积核'} values={kernel}/>
@@ -70,7 +70,7 @@ function WindowLab({language}:Props) {
       <span>{position+1} / {side*side} · {side} × {side}</span>
       <button className="icon" aria-label={next} onClick={()=>setPosition(position+1)} disabled={position===side*side-1}><ChevronRight/></button>
     </div>
-    <Parallel language={language} text={['Select any output or use the arrows. The orange outline tracks the input patch. Products are listed in row order. Try S = 2 and P = 1 together.',
+    <Parallel language={language} text={focus==='filter'?['Select an output. Orange marks its input window. Read products row by row.','点选输出，橙框标出对应窗口。乘积按行排列。']:['Select any output or use the arrows. The orange outline tracks the input patch. Products are listed in row order. Try S = 2 and P = 1 together.',
       '点选任意输出，或按两侧箭头。橙框标出对应的输入窗口，乘积按行排列。试试同时设置 S = 2、P = 1。']}/>
   </section>
 }
@@ -92,8 +92,8 @@ function InputGradientLab({language}:Props) {
   const factor=(n:number)=>n<0?`(${n})`:String(n)
   const products=terms.map(t=>`${factor(dy[t.i][t.j])}×${factor(t.weight)}`).join(' + ')
   const label=`dX[${r}, ${c}] = ${dx[r][c]}`
-  useMaterial(`K rows=[−1, 0, 1], S=${stride}, P=${pad}, dY=${JSON.stringify(dy)}, dX=${JSON.stringify(dx)}. ${label} from ${terms.length} windows: ${products}`)
-  return <section className="l4-board cnn-demo">
+  const example=useDynamicExample(`K rows=[−1, 0, 1], S=${stride}, P=${pad}, dY=${JSON.stringify(dy)}, dX=${JSON.stringify(dx)}. ${label} from ${terms.length} windows: ${products}`)
+  return <section className="l4-board cnn-demo" data-example={example}>
     <div className="row">
       <h3>{en?'Trace one input gradient':'追踪一个输入梯度'}</h3>
       <button className="icon" aria-label={en?'Reset':'重置'} onClick={()=>{setStride(1);setPad(0);setMode(0);focus([2,2])}}><RotateCcw/></button>
@@ -118,14 +118,14 @@ function InputGradientLab({language}:Props) {
   </section>
 }
 
-function PoolLab({language}:Props) {
+function PoolLab({language,focus}:Props) {
   const en=language==='en'
   const [mode,setMode]=useState(0)
   const [center,setCenter]=useState(0)
   const [show,reveal]=useState(false)
   const {input,output,gradient}=pool(mode===0,center===0)
-  useMaterial(`Overlapping ${mode?"mean":"max"} pools, K=2, S=1, input=${JSON.stringify(input)}. Compare how gradients accumulate at the center for unit upstream gradients.${show?" dX="+JSON.stringify(gradient):""}`)
-  return <section className="l4-board cnn-demo">
+  const example=useDynamicExample(focus?`Pooling K=2 S=1, ${mode?'mean':'max'}, X=${JSON.stringify(input)}, Y=${JSON.stringify(output)}`:`Overlapping ${mode?"mean":"max"} pools, K=2, S=1, input=${JSON.stringify(input)}. Compare how gradients accumulate at the center for unit upstream gradients.${show?" dX="+JSON.stringify(gradient):""}`)
+  return <section className="l4-board cnn-demo" data-example={example}>
     <h3>{en?'Overlapping pools':'重叠池化'} · K = 2, S = 1</h3>
     <div className="cnn-controls">
       <Choices options={['Max','Mean']} value={mode} pick={setMode}/>
@@ -136,29 +136,29 @@ function PoolLab({language}:Props) {
       <Grid label="Y" values={output}/>
       {show && <Grid label="∂L / ∂X" values={gradient} mark={(i,j)=>gradient[i][j]>0}/>}
     </div>
-    <Parallel language={language} text={['Sum the four outputs. Predict the gradient at the center, then reveal it and switch the pooling rule.',
+    {!focus && <><Parallel language={language} text={['Sum the four outputs. Predict the gradient at the center, then reveal it and switch the pooling rule.',
       '把四个输出加起来作为损失。先预测中心梯度，再揭晓并切换池化规则。']}/>
     <button className="secondary reveal" aria-expanded={show} onClick={()=>reveal(!show)}>
       {show?(en?'Hide gradients':'隐藏梯度'):(en?'Reveal gradients':'查看梯度')}</button>
-    {show && <div className="cnn-readout"><b>∂L / ∂x₁₁ = {gradient[1][1]}</b><span>Σ ∂L / ∂X = {gradient.flat().reduce((a,b)=>a+b,0)}</span></div>}
+    {show && <div className="cnn-readout"><b>∂L / ∂x₁₁ = {gradient[1][1]}</b><span>Σ ∂L / ∂X = {gradient.flat().reduce((a,b)=>a+b,0)}</span></div>}</>}
   </section>
 }
 
-function FieldLab({language}:Props) {
+function FieldLab({language,focus}:Props) {
   const en=language==='en'
   const [late,setLate]=useState(0)
   const [d,setD]=useState(1)
   const layers=field(!!late,d)
-  useMaterial(`Compare r′=r+(K−1)dj and j′=jS at fixed output size. Pool ${late?"last":"between convolutions"}, second dilation=${d}. ${layers.map(l=>l.name+" r="+l.span+" j="+l.jump).join(", ")}`)
-  return <section className="l4-board cnn-demo">
+  const example=useDynamicExample(`Compare r′=r+(K−1)dj and j′=jS at fixed output size. Pool ${late?"last":"between convolutions"}, second dilation=${d}. ${layers.map(l=>l.name+" r="+l.span+" j="+l.jump).join(", ")}`)
+  return <section className="l4-board cnn-demo" data-example={example}>
     <h3>{en?'Receptive field':'感受野'} · 32 × 32</h3>
     <Choices options={en?['Pool between','Pool last']:['中间池化','末尾池化']} value={late} pick={setLate}/>
-    <Range label={en?'Conv 2 dilation':'第二层膨胀率'} value={d} min={1} max={3} set={setD}/>
+    {!focus && <Range label={en?'Conv 2 dilation':'第二层膨胀率'} value={d} min={1} max={3} set={setD}/>}
     <div className="cnn-fields">{layers.map(v=><div key={v.name+v.span}>
       <strong>{v.name}</strong><div><i style={{width:v.span/32*100+'%'}}/></div>
       <b>r = {v.span} · j = {v.jump}</b><small>{v.side} × {v.side}</small>
     </div>)}</div>
-    <Parallel language={language} text={['The orange square shows the theoretical span r on the original image. j is the center spacing. Compare the last layer while holding its output size fixed. Dilation leaves holes between taps.',
+    <Parallel language={language} text={focus?['Orange marks the span r on the input. Center spacing is j.','橙色表示原图上覆盖的跨度 r，相邻中心的间距是 j。']:['The orange square shows the theoretical span r on the original image. j is the center spacing. Compare the last layer while holding its output size fixed. Dilation leaves holes between taps.',
       '橙色方块表示在原图上的理论跨度 r，j 是相邻中心的间距。比较相同输出尺寸下最后一层的跨度。膨胀卷积的采样点之间留有空隙。']}/>
   </section>
 }
@@ -168,8 +168,8 @@ function CostLab({language}:Props) {
   const [width,setWidth]=useState(16)
   const [side,setSide]=useState(32)
   const {plain,compressed,ratio,macs}=costs(width,side)
-  useMaterial(`Compare 3×3 with 1×1 → 3×3 → 1×1, no bias. Weights=128w+9w², w=${width}, side=${side}, MACs=${macs}. Double the side at fixed width.`)
-  return <section className="l4-board cnn-demo">
+  const example=useDynamicExample(`Compare 3×3 with 1×1 → 3×3 → 1×1, no bias. Weights=128w+9w², w=${width}, side=${side}, MACs=${macs}. Double the side at fixed width.`)
+  return <section className="l4-board cnn-demo" data-example={example}>
     <h3>{en?'Channel bottleneck':'通道瓶颈'} · 64 → {width} → 64</h3>
     <Range label={en?'Width':'瓶颈宽度'} value={width} min={8} max={64} step={8} set={setWidth}/>
     <Range label={en?'Map side':'特征图边长'} value={side} min={8} max={64} step={8} set={setSide}/>
@@ -184,42 +184,44 @@ function CostLab({language}:Props) {
   </section>
 }
 
-function NormLab({language}:Props) {
+function NormLab({language,focus}:Props) {
   const en=language==='en'
   const [mode,setMode]=useState(0)
   const [shift,setShift]=useState(0)
   const [running,setRunning]=useState(initial)
   const [count,setCount]=useState(0)
   const {input,used,normalized,next}=normalization(shift,(['BN','LN','eval'] as const)[mode],running)
-  useMaterial(`${["BN train","LN","BN eval"][mode]} NCHW (2,2,1,2), shift B=${shift}, X=${JSON.stringify(input)}, running updates=${count}, running=${JSON.stringify(running)}. Which values affect y(A₀)=(A₀−μ)/√(v+1e−5)? μ=${fmt(used.mean)}, v=${fmt(used.variance)}.`)
-  return <section className="l4-board cnn-demo">
+  const example=useDynamicExample(`${["BN train","LN","BN eval"][mode]} NCHW (2,2,1,2), shift B=${shift}, X=${JSON.stringify(input)}, running updates=${count}, running=${JSON.stringify(running)}. Which values affect y(A₀)=(A₀−μ)/√(v+1e−5)? μ=${fmt(used.mean)}, v=${fmt(used.variance)}.`)
+  return <section className="l4-board cnn-demo" data-example={example}>
     <h3>{en?'Which values affect A₀?':'哪些数会影响 A₀？'} · NCHW (2,2,1,2)</h3>
-    <Choices options={['BN train','LN','BN eval']} value={mode} pick={setMode}/>
+    {focus==='modes'?<Choices options={['BN train','BN eval']} value={mode/2} pick={i=>setMode(i*2)}/>:
+      !focus && <Choices options={['BN train','LN','BN eval']} value={mode} pick={setMode}/>}
     <Range label={en?'Shift B':'样本 B 偏移'} value={shift} min={-4} max={8} set={setShift}/>
     <Grid label="A / B · C₀ | C₁" values={input} mark={(i,j)=>mode===0?j<2:mode===1?i===0:false}/>
     <div className="cnn-readout" aria-live="polite">
       <b>y(A₀) = {fmt(normalized)}</b><span>μ = {fmt(used.mean)} · v = {fmt(used.variance)}</span>
     </div>
-    <div className="cnn-controls">
+    {focus!=='batch' && <div className="cnn-controls">
       <button className="secondary" disabled={mode!==0} onClick={()=>{setRunning(next);setCount(count+1)}}>{en?'Update BN once':'更新一次 BN'}</button>
       <button className="icon" aria-label={en?'Reset statistics':'重置统计量'} onClick={()=>{setCount(0);setRunning(initial)}}><RotateCcw/></button>
       <span>#{count} · μᵣ {fmt(running.mean)} · vᵣ {fmt(running.variance)}</span>
-    </div>
-    <Parallel language={language} text={['Rows are samples. Each channel occupies two columns. Orange cells supply the current statistics. Only the update button writes BN buffers (momentum 0.1). Try updating once, then switch to eval. γ = 1, β = 0, ε = 10⁻⁵.',
+    </div>}
+    <Parallel language={language} text={focus==='batch'?['Each row represents an image. Orange marks the first channel.','每行一张图片。橙框标出了第一个通道。']:
+      focus==='modes'?['Each update simulates one training batch. In eval the saved statistics stay fixed.','每点一次更新就模拟一次训练统计。切到 eval 后使用固定的统计量。']:['Rows are samples. Each channel occupies two columns. Orange cells supply the current statistics. Only the update button writes BN buffers (momentum 0.1). Try updating once, then switch to eval. γ = 1, β = 0, ε = 10⁻⁵.',
       '每行一个样本，每两列一个通道。橙框表示参与本次统计的值。点击更新才写入 BN 缓冲区（momentum 为 0.1）。先更新一次再切到 eval。γ = 1、β = 0、ε = 10⁻⁵。']}/>
   </section>
 }
 
-function SkipLab({language}:Props) {
+function SkipLab({language,focus}:Props) {
   const en=language==='en'
   const [x,setX]=useState(2)
-  const [slope,setSlope]=useState(-0.3)
+  const [slope,setSlope]=useState(focus?0:-0.3)
   const [gate,setGate]=useState(0)
   const v=residual(x,slope,!!gate)
-  useMaterial(`Trace both gradient paths through ${gate?"ReLU(x+ax)":"x+ax"}. Compare cancellation at a=−1. x=${x}, a=${slope}`)
-  return <section className="l4-board cnn-demo">
+  const example=useDynamicExample(focus?`Identity x=${x}, F(x)=ax, a=${slope}, sum=${fmt(v.sum)}`:`Trace both gradient paths through ${gate?"ReLU(x+ax)":"x+ax"}. Compare cancellation at a=−1. x=${x}, a=${slope}`)
+  return <section className="l4-board cnn-demo" data-example={example}>
     <h3>{en?'Two paths, one sum':'两条路径，一个和'}</h3>
-    <Choices options={['x + ax','ReLU(x + ax)']} value={gate} pick={setGate}/>
+    {!focus && <Choices options={['x + ax','ReLU(x + ax)']} value={gate} pick={setGate}/>}
     <Range label="x" value={x} min={-3} max={3} step={0.5} set={setX}/>
     <Range label="a" value={slope} min={-2} max={2} step={0.1} set={setSlope}/>
     <svg viewBox="0 0 400 139" role="img" aria-label={en?'Identity and residual branches':'恒等与残差分支'} className="skip-svg">
@@ -228,14 +230,15 @@ function SkipLab({language}:Props) {
       {[[28,`x = ${x}`,v.skipGrad],[108,`ax = ${fmt(v.branch)}`,v.branchGrad]].map(([y,title,grad])=>
         <g key={y} transform={`translate(174 ${y})`}>
           <rect x="-76" y="-25" width="152" height="50" rx="8" fill="#11151d" stroke="#49505c"/>
-          <text y="-4">{title}</text><text y="16" fill="#59d7b0">grad {fmt(+grad)}</text>
+          <text y={focus?5:-4}>{title}</text>{!focus && <text y="16" fill="#59d7b0">grad {fmt(+grad)}</text>}
         </g>)}
       <circle cx="287" cy="68" r="15" fill="#3b2820" stroke="#ff8b57"/>
       <text x="287" y="73">+</text><text x="30" y="58">x</text><text x="367" y="53">y</text>
     </svg>
+    {focus?<div className="cnn-readout" aria-live="polite"><b>y = {x} + ({fmt(v.branch)}) = {fmt(v.sum)}</b></div>:<>
     <div className="cnn-readout"><b>dy/dx = {fmt(v.grad)}</b><span>sum = {fmt(v.sum)} · y = {fmt(v.output)}</span></div>
     <Parallel language={language} text={['The mint numbers are contributions to the input gradient. Set a to −1 to cancel both paths. For ReLU at zero the display follows PyTorch and uses gradient zero.',
-      '绿色数值是两条路径对输入梯度的贡献。把 a 调到 −1，观察两者抵消。ReLU 在零点按 PyTorch 的约定取梯度零。']}/>
+      '绿色数值是两条路径对输入梯度的贡献。把 a 调到 −1，观察两者抵消。ReLU 在零点按 PyTorch 的约定取梯度零。']}/></>}
   </section>
 }
 
@@ -247,8 +250,8 @@ function BackwardLab({language}:Props) {
   const kind=mode===0?'BN':'LN'
   const {input,dx,dgamma,dbeta}=normBackward(kind,source,dy)
   const affine=`Σ dγ = ${fmt(dgamma)} · Σ dβ = ${fmt(dbeta)}`
-  useMaterial(`${kind} backward NCHW (2,2,1,2), γ=1, X=${JSON.stringify(input)}, dy[${source}]=${dy}, other entries zero. dx=${JSON.stringify(dx)}, ${affine}`)
-  return <section className="l4-board cnn-demo">
+  const example=useDynamicExample(`${kind} backward NCHW (2,2,1,2), γ=1, X=${JSON.stringify(input)}, dy[${source}]=${dy}, other entries zero. dx=${JSON.stringify(dx)}, ${affine}`)
+  return <section className="l4-board cnn-demo" data-example={example}>
     <h3>{en?'Where does one gradient go?':'一个梯度会传到哪里？'} · NCHW (2,2,1,2)</h3>
     <Choices options={['BN','LN']} value={mode} pick={pick}/>
     <Parallel language={language} text={['Click an input to send dy to its output alone. Each row is a sample, each pair of columns a channel. BN groups a channel across both rows. LN groups one whole row. Here γ = 1 and ε = 10⁻⁵.',
@@ -265,31 +268,31 @@ function BackwardLab({language}:Props) {
   </section>
 }
 
-function DropoutLab({language}:Props) {
+function DropoutLab({language,focus}:Props) {
   const en=language==='en'
   const [mode,pick]=useState(0)
   const [p,set]=useState(0.5)
   const [draws,resample]=useState([0.8,0.1,0.6,0.2])
   const x=[1,2,3,4], dy=[1,-1,2,-2]
   const {mask,scale,dx,y}=dropout(x,dy,draws,p,mode===0)
-  const rows={X:x,M:mask,Y:y,dY:dy,dX:dx}
-  useMaterial(`Inverted dropout ${mode?'eval':'train'}, p=${p}, scale=${fmt(scale)}, ${JSON.stringify(rows)}`)
-  return <section className="l4-board cnn-demo">
-    <h3>{en?'Trace one mask through both passes':'追踪同一掩码的前向与反传'}</h3>
+  const rows:Record<string,number[]>={X:x,M:mask,Y:y,...!focus && {dY:dy,dX:dx}}
+  const example=useDynamicExample(`Inverted dropout ${mode?'eval':'train'}, p=${p}, scale=${fmt(scale)}, ${JSON.stringify(rows)}`)
+  return <section className="l4-board cnn-demo" data-example={example}>
+    <h3>{focus?(en?'Which activations survive?':'哪些激活会保留？'):en?'Trace one mask through both passes':'追踪同一掩码的前向与反传'}</h3>
     <Choices options={['train','eval']} value={mode} pick={pick}/>
-    <Range label={en?'Drop rate p':'丢弃率 p'} value={p} min={0} max={0.9} step={0.1} set={set}/>
+    {mode===0 && <Range label={en?'Drop rate p':'丢弃率 p'} value={p} min={0} max={0.9} step={0.1} set={set}/>}
     <div className="cnn-readout">
       <b>{en?'Kept values':'保留项'} × {fmt(scale)}</b>
       <button className="secondary" disabled={mode===1} onClick={()=>resample(draws.map(()=>Math.random()))}>
         <RotateCcw/>{en?'Resample':'重新采样'}</button>
     </div>
-    <table className="dropout-values" aria-label={en?'Dropout values and gradients':'随机失活输出与梯度'}>
+    <table className="dropout-values" aria-label={focus?(en?'Dropout output':'随机失活输出'):en?'Dropout values and gradients':'随机失活输出与梯度'}>
       <tbody>{Object.entries(rows).map(([name,values])=><tr key={name}>
         <th scope="row">{name}</th>
         {values.map((v,i)=><td key={i} className={mask[i]?'kept':''}>{fmt(v)}</td>)}
       </tr>)}</tbody>
     </table>
-    <Parallel language={language} text={['Read down one column. In train mode the same mask M gates Y and dX. The slider reuses the same random draws until you resample. In eval mode both paths pass through unchanged.',
+    <Parallel language={language} text={focus?['Read down from X through mask M to Y. Changing p reuses the same draws until you resample.','从上到下读一列，输入 X 经过掩码 M 得到输出 Y。调节 p 时固定随机数，重新采样才换一组。']:['Read down one column. In train mode the same mask M gates Y and dX. The slider reuses the same random draws until you resample. In eval mode both paths pass through unchanged.',
       '竖着读一列。训练时 Y 和 dX 共用掩码 M。拖动滑块时固定随机数，点击重新采样才换一组。切到 eval，两条路径都原样通过。']}/>
   </section>
 }

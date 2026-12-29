@@ -65,7 +65,7 @@ export const diagnostics:Diagnostic[]=[
     followUp:['Does avoiding a full score matrix also eliminate quadratic arithmetic?','避免保存整张分数矩阵，能同时消除平方级计算量吗？'],
   },
   {
-    lessons:[4,5],
+    lessons:[4,5],requiresCode:5,
     title:['A shared pixel loses a gradient','重叠窗口漏掉了一份梯度'],
     problem:['Slide a width-two window over [1, 3, 2] at stride one, without padding. Try a convolution with kernel [1, 1], then try max pooling on the same input. Sum the two outputs in each experiment. Both backward passes report a gradient of 1 at the middle pixel. How would you check it?',
       '在 [1, 3, 2] 上用宽度为 2 的窗口，步幅为 1，不填充。分别对原输入做卷积核为 [1, 1] 的卷积和最大池化，每次把两个输出相加。两次反传都得到中间像素的梯度为 1。怎样核对？'],

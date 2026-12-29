@@ -224,10 +224,10 @@ test('the local date rotates the deck, spreads lectures and keeps quotas and ori
   assert.equal(day,reviewDay(new Date(2026,2,8,23,59)))
   assert.equal(day+1,reviewDay(new Date(2026,2,9,0,1)))
   const entries=Object.fromEntries(coreLessons.map(({id})=>[id,{
-    ...(id>4?{read:true}:{}),[mainKey(id)+'Answers']:{0:(full(id)[0]+1)%3,1:full(id)[1]},[mainKey(id)+'Known']:[0,1]}]))
+    ...(id>6?{read:true}:{}),[mainKey(id)+'Answers']:{0:(full(id)[0]+1)%3,1:full(id)[1]},[mainKey(id)+'Known']:[0,1]}]))
   const s=study(entries)
-  // Isolate card rotation using explicit ratings for the first four lectures.
-  for(const id of [1,2,3,4]){
+  // Isolate card rotation using explicit ratings for the first six lectures.
+  for(const id of [1,2,3,4,5,6]){
     s.learningPath??={lessons:{}}
     s.learningPath.lessons[id]={revisit:[2,3]}
   }
@@ -303,7 +303,7 @@ test('fallback fills missing categories without duplicates, unanswered questions
 test('new cases require both lectures and give numerical controls in both languages',()=>{
   for(const [ids,value] of [[[4,5],'0.01'],[[2,6],'0/5'],[[3,11],'1/128']]) {
     const [a,b]=ids
-    const active=study({[a]:{read:true},[b]:{read:true}})
+    const active=study({[a]:{read:true},[b]:{read:true,practice:b===5}})
     const item=dailyDeck(active,0).find(i=>i.kind==='case')
     assert.deepEqual(item.diagnostic.lessons,ids)
     for(const text of item.diagnostic.check) assert.ok(text.includes(value))
@@ -367,8 +367,10 @@ test('each reading mark enrolls exactly the matching topic and no unrelated card
     2:[[0],[1],[2],[3],[4],['oral'],['oral'],[7],[8],[9]],
     3:[[0],['oral'],['oral'],[3],[4],[5],[6],[7],[8],[9]],
     4:[[0],[1,2],['oral'],[4],['oral'],[5],[6],[7]],
+    5:[[0],[1],[2],[3],['oral'],['oral'],[6],[7]],
+    6:[[0],[1],[2],[3],[4],['oral'],[6],['oral'],[8],['oral']],
   }
-  for(const id of [1,2,3,4]) {
+  for(const id of [1,2,3,4,5,6]) {
     const {sections}=await vite.ssrLoadModule('/content/cs231n/l'+id+'/sections.ts')
     const {guided,cards}=chapterFor(id)
     assert.equal(guided.cardSections.length,cards.length)
@@ -438,4 +440,30 @@ test('an explicit revisit survives reload and backup even without reading marks 
   assert.deepEqual(recordReview(mixed,known,false),pending)
   assert.deepEqual(recordReview(mixed,known,true),resolved)
   assert.deepEqual(positionChanges(old,remember(old,{recap:true},1)),[{id:'1',sections:[],forgotten:[],moved:true}])
+})
+
+test('CNN core review covers both lectures without code, folded derivations or optional sections',()=>{
+  const state=study({5:{read:true},6:{read:true}})
+  const cards=new Set(), prompts=new Set()
+  for(let day=20800;day<20920;day++){
+    const deck=dailyDeck(state,day)
+    assert.equal(deck.length,8)
+    for(const item of deck){
+      if(item.kind==='oral') prompts.add(item.lesson+'/'+item.check.section)
+      else {
+        assert.equal(item.kind,'new')
+        cards.add(item.lesson+'/'+item.index)
+      }
+    }
+  }
+  assert.deepEqual(cards,new Set(['5/0','5/1','5/2','5/3','5/7','6/0','6/2','6/3']))
+  assert.deepEqual(prompts,new Set(['5/5','5/6','6/6','6/8','6/10']))
+  const before=study({4:{read:true},5:{read:true},6:{watched:true,torchSection:2}})
+  assert.ok(!dailyDeck(before,0).some(item=>item.kind==='case'||item.lesson===6))
+  const section=remember(study({}),{sections:[6]},5)
+  assert.deepEqual(dailyDeck(section,0),[{kind:'new',lesson:5,index:6}])
+  const old=study({5:{l5Known:[4]},6:{l6Known:[9],l6Answers:{8:(full(6)[8]+1)%3}}})
+  const deck=dailyDeck(old,0)
+  assert.equal(deck.length,3)
+  assert.deepEqual(deck.map(item=>item.kind).sort(),['known','known','mistake'])
 })

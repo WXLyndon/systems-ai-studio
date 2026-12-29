@@ -3,8 +3,8 @@ import { BookOpen, Code2, Download, FileText } from 'lucide-react'
 import { starter } from '../starter'
 import { Switch } from '../StudyChapter'
 import { download } from '../Notes'
-import { sections as l5 } from '../../content/cs231n/l5/sections'
-import { sections as l6 } from '../../content/cs231n/l6/sections'
+import { sections as l5, reference as reference5 } from '../../content/cs231n/l5/sections'
+import { sections as l6, reference as reference6 } from '../../content/cs231n/l6/sections'
 import { Workshop, notes } from '../Workshop'
 import { useStudyItem } from '../StudyItem'
 import { steps, checks } from '../../content/cs231n/l6/workshop'
@@ -15,15 +15,19 @@ import training from '../../content/cs231n/l6/workshop.py?raw'
 import type { Pair } from '../../content/cs231n/lessons'
 import type { LessonView } from '../Reader'
 import { Parallel, Resource } from '../lessonUI'
-import { CodeCell, CodeDownloads, NotebookButton, Guide, makeNotebook, Title } from '../Chapter'
+import { CodeCell, CodeDownloads, NotebookButton, makeNotebook, Title } from '../Chapter'
 import { Review, Test } from '../ChapterPractice'
+import { path as path5 } from '../../content/cs231n/l5/path'
+import { path as path6 } from '../../content/cs231n/l6/path'
+import { LectureGuide } from '../LectureGuide'
+import { Features, Channels, Shapes, Transfer } from './Examples'
 import { Lab, labs } from './Labs'
 import { ErrorAnalysis } from './ErrorAnalysis'
 
 const codeSections = {5:[6,4,7],6:[2,6,7,8,9]}
 const books = {
-  5:makeNotebook('CS231n-L5-Convolution.ipynb','cs231n_l5.py',conv,i=>notes(l5[codeSections[5][i]])),
-  6:makeNotebook('CS231n-L6-Architecture.ipynb','cs231n_l6.py',arch,i=>notes(l6[codeSections[6][i]],true)),
+  5:makeNotebook('CS231n-L5-Convolution.ipynb','cs231n_l5.py',conv,i=>notes(reference5[codeSections[5][i]])),
+  6:makeNotebook('CS231n-L6-Architecture.ipynb','cs231n_l6.py',arch,i=>notes(reference6[codeSections[6][i]],true)),
 }
 const workshop = makeNotebook('CS231n-PyTorch-Workshop.ipynb','cs231n_pytorch.py',training,i=>notes(steps[i],true))
 const exercise = makeNotebook('CS231n-PyTorch-Exercise.ipynb','pytorch_exercise.py',starter(training),i=>{
@@ -123,21 +127,41 @@ export default function VisionChapter(props:LessonView) {
   const id=lesson.id===5?5:6
   const en=language==='en'
   const sections=id===5?l5:l6
-  const [first,second,third,backward,dropout]=labs[id]
-  const illustrations=id===5
-    ? [undefined,first,undefined,first,second,third,backward]
-    : [undefined,first,second,second,second,third,undefined,undefined,backward,dropout]
+  const [Window,Pool,Field,InputGradient]=labs[5]
+  const [Cost,Norm,Skip,Backward,Dropout]=labs[6]
+  function illustration(index:number) {
+    if(id===5) switch(index) {
+      case 0:return <Features language={language}/>
+      case 1:return <Window language={language} focus="filter"/>
+      case 2:return <Channels language={language}/>
+      case 3:return <Window language={language} focus="shape"/>
+      case 4:return <Pool language={language} focus="pool"/>
+      case 5:return <Field language={language} focus="field"/>
+      case 6:return <InputGradient language={language}/>
+      case 7:return <Shapes language={language}/>
+    }
+    if(id===6) switch(index) {
+      case 1:return <Cost language={language}/>
+      case 2:return <Norm language={language} focus="batch"/>
+      case 3:return <Norm language={language} focus="modes"/>
+      case 4:return <Norm language={language}/>
+      case 5:return <Skip language={language} focus="skip"/>
+      case 7:return <Transfer language={language}/>
+      case 8:return <Backward language={language}/>
+      case 9:return <Dropout language={language} focus="mask"/>
+    }
+  }
+  function code(index:number) {
+    const cell=codeSections[id].indexOf(index)
+    return cell<0?null:<>
+      <CodeDownloads book={books[id]} id={cell} en={en}/>
+      <CodeCell book={books[id]} id={cell} en={en}/>
+    </>
+  }
   return <div className="l4 cnn">
-    {tab==='concepts' && <Guide {...props} sections={sections} illustration={idx=>{
-      const Demo=illustrations[idx]
-      return Demo && <Demo language={language}/>
-    }} extra={idx=>{
-      const cell=codeSections[id].indexOf(idx)
-      return cell<0?null:<>
-        <CodeDownloads book={books[id]} id={cell} en={en}/>
-        <CodeCell book={books[id]} id={cell} en={en}/>
-      </>
-    }}/>}
+    {tab==='concepts' && <LectureGuide view={props} sections={sections} path={id===5?path5:path6}
+      illustration={illustration} extra={i=>sections[i].optional && code(i)}
+      detailIllustration={code}/>}
     {tab==='visualizer' && <Lab id={id} language={language}/>}
     {tab==='assignment' && <Assignment id={id} language={language}/>}
     {tab==='quiz' && <Test {...props}/>}

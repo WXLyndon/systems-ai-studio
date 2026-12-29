@@ -58,7 +58,7 @@ export async function expandedNavigation() {
   try {
     const {chapterFor}=await vite.ssrLoadModule('/frontend/chapters.ts')
     for (const [id,page,total,wide,compact] of [
-      [6,'cnn/VisionChapter',10,5,5],[8,'l8/Attention',11,6,4],[11,'l11/Distributed',12,6,4],
+      [5,'cnn/VisionChapter',8,4,4],[6,'cnn/VisionChapter',10,5,5],[8,'l8/Attention',11,6,4],[11,'l11/Distributed',12,6,4],
     ]) {
       const {sections}=await vite.ssrLoadModule('/content/cs231n/l'+id+'/sections.ts')
       const {questions,cards}=chapterFor(id)
@@ -70,7 +70,9 @@ export async function expandedNavigation() {
       for (const tab of ['concepts','quiz','review']) {
         const html=renderToStaticMarkup(createElement(Page,{lesson,tab,language:'en',entry:{},progress:{}}))
         const concepts=tab==='concepts'
-        fixtures.push({name:'L'+id+' '+tab,html,total,concepts,wide:concepts?wide:total,compact:concepts?compact:wide})
+        const guided=concepts && chapterFor(id).guided
+        fixtures.push({name:'L'+id+' '+tab,html,total,concepts,core:guided?.core,
+          wide:guided?4:concepts?wide:total,compact:guided?4:concepts?compact:wide})
       }
     }
     return fixtures
@@ -82,10 +84,11 @@ export async function expandedNavigation() {
 // Use a fresh Playwright page. Vary the reading pane without resizing the window.
 export async function checkChapterNavigation(page) {
   const cases=await expandedNavigation()
-  const css=['studio','l4/lecture','cnn/vision','studyChapter'].map(file=>
+  const css=['studio','l4/lecture','cnn/vision','studyChapter','lectureGuide'].map(file=>
     readFileSync(new URL('../frontend/'+file+'.css',import.meta.url),'utf8')).join('\n')
   await page.setContent('<style>'+css+'</style><main class="scroll"><article class="reader">'+
     cases.map(c=>c.html).join('')+'</article></main>')
+  await page.locator('.path-top nav').evaluateAll(nodes=>nodes.forEach(node=>node.hidden=false))
   for (const width of [940,700,320]) {
     await page.locator('main').evaluate((el,w)=>{el.style.width=w+'px'},width)
     const grids=await page.locator('.l4-index,.number-strip').evaluateAll(elements=>elements.map(el=>({

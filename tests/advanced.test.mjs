@@ -80,7 +80,19 @@ test('appending a concept keeps code, downloads and assignment notes on the orig
 })
 
 test('expanded lessons size the concept, quiz and review grids from their own item counts',async()=>{
-  for (const {html,total,wide,compact,name} of await expandedNavigation()) {
+  for (const {html,total,wide,compact,name,core} of await expandedNavigation()) {
+    if(core){
+      // Guided outlines have a separate recap and optional list. CSS column
+      // counts for these grids are exercised at all widths in checkChapterNavigation.
+      const outline=html.match(/<nav [^>]*aria-label="Lecture outline".*?<\/nav>/s)?.[0]
+      assert.ok(outline,name)
+      assert.equal(outline.match(/<button/g).length,total+1,name)
+      assert.deepEqual(Array.from(outline.matchAll(/<span>(\d{2})<\/span>/g),m=>Number(m[1])),core,name)
+      assert.equal((outline.match(/Check &amp; recap/g)??[]).length,1,name)
+      const extras=Array.from({length:total},(_,i)=>i+1).filter(i=>!core.includes(i))
+      assert.deepEqual(Array.from(outline.matchAll(/<strong>(\d{2}) ·/g),m=>Number(m[1])),extras,name)
+      continue
+    }
     const grid=html.match(/<nav class="l4-index".*?<\/nav>|<div class="number-strip".*?<\/div>/s)?.[0]
     assert.ok(grid,name)
     assert.equal(grid.match(/<button/g).length,total,name)

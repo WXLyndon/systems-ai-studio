@@ -1,0 +1,38 @@
+import type { LecturePath } from '../chapter'
+
+export const path:LecturePath = {
+  goal:['Follow an image through a CNN, from the first local pattern to ten class scores. Recall the dot product from L2 and ReLU from L4.',
+    '从一个小窗口追到最后的 10 个分类分数。先想起 L2 的点积和 L4 的 ReLU，再看 CNN 怎样从图像中提取特征。'],
+  flow:[['Image','图像'],['Filter','卷积核'],['Maps','特征图'],['Pooling','池化'],['Scores','分数']],
+  checks:[
+    {section:2,question:['Move the image one pixel to the right. Does the filter need new weights?',
+      '图像向右挪一个像素，检测同一条边需要重新学权重吗？'],
+      answer:['No. The same filter slides over each patch. With unit stride away from boundaries, its response shifts with the edge.',
+        '不用。同一个核在各处复用。步幅为 1 且远离边界时，响应会随着边缘一起移动。']},
+    {section:3,question:['How many output maps do eight standard filters produce on one RGB image? What if the image doubles in width?',
+      '8 个普通卷积核处理一张 RGB 图，输出几张特征图？图片宽度翻倍呢？'],
+      answer:['Eight either way. Each filter sums across the three input channels. A wider image changes the number of window positions.',
+        '都是 8 张。每个核先把三个输入通道的贡献加起来。图像变宽会影响窗口位置的数量。']},
+    {section:5,question:['A 2 × 2 window contains 0, 0, 0 and 8. How do max and mean pooling describe it?',
+      '一个 2 × 2 窗口里有 0、0、0、8。最大池化和平均池化怎样描述它？'],
+      answer:['Max keeps the strongest match, 8. Mean gives 2, so a single peak counts less.',
+        '最大池化留下最强响应 8。平均池化得到 2，孤立峰值的影响变小了。']},
+    {section:6,question:['Two last layers both have 16 × 16 outputs. Must each cell see the same area?',
+      '两个网络最后都有 16 × 16 个位置，每个格子看到的原图范围一定一样吗？'],
+      answer:['No. Earlier stride changes the distance between neighboring centers, so a later filter may cover more of the image.',
+        '不一定。前面各层的步幅会改变相邻中心的间距，后面的核可能跨过更大的原图范围。']},
+    {section:8,question:['A batch of four maps has shape (4, 16, 12, 12). What enters a linear layer after global average pooling and flattening?',
+      '一批特征图形状为 (4, 16, 12, 12)。全局平均池化再展平后，线性层接收什么形状？'],
+      answer:['(4, 16). Each image contributes one mean per channel. The four images stay separate.',
+        '(4, 16)。每张图的每个通道留下一个均值，4 张图仍然各占一行。']},
+  ],
+  recall:['Explain how a CNN turns pixels into class scores. Give one example of what changes the map size and one of what changes its channel count.',
+    '讲清 CNN 怎样从像素得到分类分数。各举一个会改变特征图高宽、会改变输出通道数的例子。'],
+  summary:[
+    {term:['Shared filters','共享卷积核'],text:['A local pattern can be found in many places with one set of weights.','一组权重在多个位置寻找同一种局部模式。']},
+    {term:['Shape','形状'],text:['Stride and padding affect spatial size. One filter gives one output channel.','步幅和填充影响高宽。一个核给出一个输出通道。']},
+    {term:['Depth','深度'],text:['Later layers combine edges into larger patterns and can see a wider region.','深层能组合边缘等局部线索，也能看到更大范围。']},
+    {term:['Classification','分类'],text:['Pool spatially, keep one row per image, then score the classes.','汇总空间信息，每张图保留一行特征，最后给各类打分。']},
+  ],
+  next:['L6 asks how to train a deeper CNN while keeping useful features.','下一讲思考如何让更深的 CNN 保留有用特征，也更容易训练。'],
+}

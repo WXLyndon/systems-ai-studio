@@ -146,3 +146,26 @@ export function dropout(x:number[],dy:number[],draws:number[],p:number,training:
   const apply=(value:number,i:number)=>mask[i]?value*scale:0
   return {mask,scale,y:x.map(apply),dx:dy.map(apply)}
 }
+
+// A one-dimensional slice of an image with identical rows. Two opposite
+// filters detect transitions. A second layer pairs edges two columns apart.
+export const patterns=['stripe','edge','wide','texture'] as const
+export function stripeFeatures(pattern:typeof patterns[number],shift:boolean) {
+  const start=shift?2:1
+  const image=Array.from({length:14},(_,i)=>{
+    const x=i-start
+    return Number(x>=0 && (pattern==='edge' || (pattern==='wide'?x<3:pattern==='texture'?x<10 && x%4<2:x<2)))
+  })
+  const rise=image.map((v,i)=>Math.max(0,v-(image[i-1]??0)))
+  const fall=image.map((v,i)=>Math.max(0,(image[i-1]??0)-v))
+  const stripe=rise.map((v,i)=>Math.max(0,v+(fall[i+2]??0)-1))
+  return {image,rise,fall,stripe}
+}
+
+// Each row of a channel patch is [0,0,value]. The two filters use the
+// edge kernel from the window lab, with a different sign or zero per slice.
+export function channelResponses(rgb:number[]) {
+  const slices=rgb.map(value=>kernels[0].reduce((sum,row)=>sum+row[2]*value,0))
+  const [red,green,blue]=slices
+  return {slices,all:red+green+blue,contrast:red-green}
+}

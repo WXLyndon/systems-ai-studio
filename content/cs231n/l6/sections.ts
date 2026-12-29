@@ -1,7 +1,8 @@
-import type { ChapterSection } from '../chapter'
+import type { ChapterSection, GuidedSection } from '../chapter'
 
 const m = String.raw
-export const sections:ChapterSection[] = [
+// Keep the full explanations for notebook exports and optional readings.
+export const reference:ChapterSection[] = [
   {
     label:['Design','架构演进'], heading:['What did each architecture buy?','每一代网络解决了什么问题？'],
     intro:['Take the L5 CNN and give it a larger compute budget. You could widen the feature maps, stack more layers, or spend the budget on several scales in parallel. Each choice changes a different bottleneck.',
@@ -168,5 +169,100 @@ export const sections:ChapterSection[] = [
     ],
     tip:['Freeze the mask for numerical gradients. In cell 5 compare one draw with the mean of 20,000 draws. Check whether A2 Q2 specifies a keep or drop rate.',
       '做数值梯度检查时固定掩码。第 5 格比较单次结果和两万次抽样均值。做 A2 Q2 前确认题目给的是保留率还是丢弃率。'],
+  },
+]
+
+export const sections:GuidedSection[] = [
+  {
+    ...reference[0],
+    intro:['L5 found stripes with small filters. What if a decision depends on both stripes and the outline of a whole animal? Stacking layers lets later units combine clues from farther apart.',
+      'L5 用小卷积核找到了条纹。要区分斑马和条纹衣服，光看局部条纹够吗？把层叠起来，后面的单元就可以把相距更远的线索组合起来。'],
+    blocks:[
+      {text:['AlexNet learned features at scale. VGG repeatedly used small filters. Inception took several views in parallel and concatenated the channels. Two branches with 16 and 32 channels give 48 when their spatial sizes match.',
+        'AlexNet 在大规模图像上学习特征，VGG 反复堆叠小卷积核。Inception 并行观察不同尺度，再把通道拼起来。高宽相同时，16 个通道和 32 个通道可以拼成 48 个。']},
+      {text:['ResNet adds a correction to its input. Adding two matching 16-channel tensors still gives 16 channels. A deeper model also raises training questions. What if activations vary wildly in scale, or a new layer ruins an already useful feature?',
+        'ResNet 则把修正量加回输入。两个形状相同的 16 通道张量相加，结果仍是 16 通道。层数多了，训练也有新问题。各层数值尺度相差很大怎么办？加一层反而破坏了有用特征怎么办？']},
+    ],
+    tip:['Concatenation keeps separate channels. Addition combines corresponding values.',
+      '拼接把各自的通道留下来，相加把对应位置的值合起来。'],
+    detail:{level:'deeper',title:['Compare receptive fields and the cost of smaller filters','比较小卷积核的感受野与参数开销'],blocks:reference[0].blocks},
+  },
+  {...reference[1],optional:{level:'advanced',title:['Estimate the cost of a bottleneck block','估算瓶颈模块的参数量和运算量']}},
+  {
+    ...reference[2],heading:['Why does another image change my activation?','为什么换一张同批图片，我的输出也变了？'],
+    intro:['Suppose one feature regularly reaches 100 and another stays near 0.1. Batch normalization (BN) gives each channel a more predictable scale during training. Keep image A fixed and move only B. Predict what happens to A.',
+      '某个特征的响应常常上百，另一个只有 0.1 左右。批归一化（BatchNorm，简称 BN）能让训练时各通道的数值尺度更容易控制。固定图片 A，只改变同批的图片 B，先猜 A 的输出会不会变。'],
+    blocks:[
+      {text:['In training, BatchNorm2d collects one channel across images and spatial positions. Here A contributes 1 and 3, B contributes 5 and 7. Their mean is 4 and variance is 5. The other channel has no vote.',
+        '训练时，BatchNorm2d 把同一通道跨图片、跨空间位置放在一起统计。这里 A 提供 1 和 3，B 提供 5 和 7，均值是 4，方差是 5。另一个通道不参与这次计算。']},
+      {text:['Subtract the mean, then divide by the standard deviation with a small safeguard against division by zero. The first value becomes roughly (1 − 4) / √5 = −1.34. Each channel can learn a scale and offset afterward.',
+        '先减均值，再除以标准差，计算时会加一个小量防止除零。第一个数大约变成 (1 − 4) / √5 = −1.34。之后每个通道还可以学一个缩放量和偏移量。']},
+    ],
+    tip:['A depends on its batch partners through the shared statistics. This can make optimization easier, but tiny batches can give noisy estimates.',
+      'A 和 B 共用统计量，所以 B 能影响 A。归一化常能让优化更容易，但批量太小时统计量可能不稳定。'],
+    detail:{level:'deeper',title:['Work through the BN formula and compare with PyTorch','推算 BN 公式，对照 PyTorch 实现'],blocks:[{text:reference[2].intro},...reference[2].blocks]},
+  },
+  {
+    ...reference[3],heading:['Should a prediction depend on its neighbors?','上线后还要看同批的其他图片吗？'],
+    intro:['Two users submit the same photo in different batches. We want the same prediction. Update the running statistics once, switch to BN eval and change B. Check whether A still moves.',
+      '两位用户把同一张照片放在不同批次里，希望得到相同预测。点一次「更新一次 BN」，切到 BN eval，再改 B。看看 A 还会不会跟着变。'],
+    blocks:[
+      {text:['During training, default BN uses the current batch and keeps running estimates of its mean and variance. In evaluation it uses the saved estimates. Here the button simulates one training update. One batch is rarely representative.',
+        '默认 BN 训练时用当前批次，同时逐步积累均值和方差的估计。推理时用保存的估计。实验按钮模拟一次训练更新，只看一批通常还不够准确。']},
+      {text:['Use model.train() to train and model.eval() to validate. The latter also turns off ordinary Dropout, the random masking we will try in section 10. torch.no_grad() saves work by disabling gradient recording. It does not change either layer’s mode.',
+        '训练用 model.train()，验证用 model.eval()。后者还会关掉第 10 节要试的随机失活（Dropout）。torch.no_grad() 关闭梯度记录来节省开销，BN 和 Dropout 的模式仍要单独切换。']},
+    ],
+    tip:['For validation call eval() and run the forward pass without gradient tracking. Switch back to train() before resuming training.',
+      '验证前切到 eval()，前向时关闭梯度记录。恢复训练前记得切回 train()。'],
+    detail:{level:'deeper',title:['Check running variance and the two denominators','核对运行方差与两种分母'],blocks:reference[3].blocks},
+  },
+  {...reference[4],optional:{level:'deeper',title:['Compare with per-sample normalization before attention','想比较单样本的归一化方式时再看']}},
+  {
+    ...reference[5],
+    intro:['A useful feature has value 2. A new block only needs to reduce it to 1.4. How much should it add? Set a to zero first, then try −0.3.',
+      '一个已有特征的值是 2，希望新模块把它调到 1.4。需要补上多少？先把 a 调到 0，再试 −0.3。'],
+    blocks:[
+      {math:m`y=x+F(x)`,text:['The shortcut carries x unchanged. The other branch learns the correction F(x). Here F(x) = ax, so a = −0.3 contributes −0.6. A zero correction preserves the input at the sum.',
+        '捷径把 x 原样送过去，另一条路只学修正量 F(x)。这里 F(x) = ax，取 a = −0.3 就补上 −0.6。修正量为 0 时，相加的结果恰好等于输入。']},
+      {text:['As in L4, gradients can return along both paths. The direct path helps train deeper networks, though the two contributions can cancel. If the shapes differ, a projection can align them before addition.',
+        '和 L4 的分支图一样，梯度能沿两条路传回去。直接路径有助于训练更深的网络，两路贡献仍可能抵消。形状不匹配时，可以先用投影把它们对齐再加。']},
+    ],
+    tip:['A residual block can learn a small edit while keeping a direct route for the original feature.',
+      '残差块可以只学一小步修正，同时为原来的特征保留一条直接路径。'],
+    detail:{level:'deeper',title:['Trace both gradients and the effect of ReLU','追踪两路梯度和 ReLU 的影响'],blocks:[
+      {text:['Open Visualizer → Residual to see the two gradients and try a ReLU after addition.','在「交互实验 → 残差路径」能看到两路梯度，还可以在相加后接上 ReLU。']},
+      ...reference[5].blocks,{text:reference[5].tip}]},
+  },
+  {...reference[6],optional:{level:'deeper',title:['Match spatial and channel dimensions with a projection','用投影对齐高宽和通道数']}},
+  {
+    ...reference[7],heading:['How would you start with only 200 images?','只有 200 张标注图，怎么起步？'],
+    intro:['A pretrained network has learned edges and textures. You want to sort two types of leaves. Which part already has useful knowledge, and which part needs a new job?',
+      '一个预训练网络已经学到边缘和纹理。现在只有 200 张标注图，要分辨两种树叶。哪部分经验可以沿用？哪部分要学一个新任务？'],
+    blocks:[
+      {text:['Start with the feature extractor (backbone). Replace the original classifier (head) with one that gives two scores. Freeze the backbone weights and train the new head. Compare on held-out data.',
+        '先借用提取特征的主体网络，也叫骨干。把原来的分类器，也叫分类头，换成输出两个分数的新层。先冻结骨干权重，只训练新分类头，用验证集评估效果。']},
+      {text:['If the features transfer poorly, fine-tune a later block at a smaller learning rate and compare again. A fixed extractor also needs fixed BN statistics. Freezing weights alone does not stop BN updates.',
+        '如果旧特征不够适合新任务，可以解冻靠后的一块，用更小的学习率微调，再做对照。想让提取器保持固定，还得固定 BN 的统计量。只冻结权重，BN 仍可能更新。']},
+    ],
+    tip:['Reuse features, adapt the classifier, then let validation results guide how much to fine-tune.',
+      '先复用特征，换分类头，再看验证结果决定要微调多少。'],
+    detail:{level:'deeper',title:['Check optimizer groups and BN buffers in code','用代码核对优化器参数组与 BN 缓冲区'],blocks:reference[7].blocks},
+  },
+  {...reference[8],optional:{level:'advanced',title:['Derive normalization gradients for A2 Q1','准备 A2 Q1 时推导归一化反传']}},
+  {
+    ...reference[9],heading:['What if the classifier relies on one clue?','分类器只依赖一条线索怎么办？'],
+    intro:['Imagine a leaf classifier that relies too much on color. During training, Dropout randomly hides some activations. This can reduce reliance on particular combinations of features. Which entries survive the first mask?',
+      '假设树叶分类器太依赖颜色。训练时，Dropout 随机把一些激活置零，让网络少依赖某些固定的特征组合。先看看第一组掩码保留了哪些数。'],
+    blocks:[
+      {text:['X is the input. Mask M has a 1 for each kept entry. With drop probability 0.5, each kept value doubles. An input of 3 therefore gives either 0 or 6, averaging 3 over many draws.',
+        'X 是输入，掩码 M 中的 1 表示保留。丢弃概率是 0.5 时，保留的值要乘 2。比如输入 3，输出可能是 0 或 6，多次抽样的平均值接近 3。']},
+      {text:['Resample a few times, then switch to eval. Ordinary inverted Dropout now passes every input through unchanged. Random masking is a regularizer. Check validation results before increasing it.',
+        '重新采样几次，再切到 eval。这里采用常见的反向缩放式 Dropout，推理时每个输入都原样通过。随机失活是一种正则化手段，要看验证表现决定强度。']},
+    ],
+    tip:['BN changes how statistics are chosen. Dropout changes whether activations are randomly hidden. Both depend on the model mode.',
+      'BN 改变的是统计量的来源，Dropout 改变的是激活是否被随机遮掉。两者都受模型运行模式控制。'],
+    detail:{level:'deeper',title:['Reuse the mask for backward and check the expectation','复用掩码反传，验证输出期望'],blocks:[
+      {text:['Compare Y and dX in Visualizer → Dropout.','在「交互实验 → 随机失活」里对照 Y 和 dX。']},
+      {text:reference[9].intro},...reference[9].blocks]},
   },
 ]
