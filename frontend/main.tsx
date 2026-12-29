@@ -3,9 +3,10 @@ import { createRoot } from 'react-dom/client'
 import { Bot, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Languages, Maximize, Minimize, NotebookPen, PanelLeft, Video } from 'lucide-react'
 import { groups, lessons } from '../content/cs231n/lessons'
 import { JournalRecovery, loadJournal, useJournal, type Language, type Snapshot, type Tab } from './journal'
-import { activeKey, activeWorkshop, updateProgress, workshopFor, writeStudy } from './progress'
+import { activeKey, activeWorkshop, mainKey, updateProgress, workshopFor, writeStudy } from './progress'
 import { remember, returnLesson, visit } from './learningPath'
 import { Reader, tabs, type LessonView } from './Reader'
+import { chapterFor } from './chapters'
 import { Sidebar } from './Sidebar'
 import { coreLessons as core } from './review'
 import DailyReview from './DailyReview'
@@ -48,6 +49,8 @@ function App({start}: {start: Snapshot}) {
   const [library,setLibrary] = useState(false)
   const [review,setReview] = useState(false)
   const [preview,setPreview] = useState(false)
+  // Return from Foundations to the same task, without storing an answer in the journal.
+  const [lossCase,setLossCase]=useState(0)
   const [restored,setRestored] = useState(0)
   const {lesson:id, language, entries, tab} = study
   const index = lessons.findIndex(l=>l.id===id)
@@ -241,8 +244,29 @@ function App({start}: {start: Snapshot}) {
   }
 
   const following=lessons[index+1]
+  const guided=chapterFor(id)?.guided
+  function openReading(recap:boolean) {
+    const key=mainKey(id)
+    if(!guided || !key) return
+    const next=remember(visit(study,id,{tab:'concepts'}),{recap})
+    if(recap) {
+      // Use the lecture cursor even when the current tab is a workshop.
+      const section=guided.core[guided.core.length-1]-1
+      const record=updateProgress(next.entries[id]??{},key,{section})
+      save({...next,entries:{...next.entries,[id]:record}})
+    } else save(next)
+    setDrawer(undefined)
+    scroll.current?.scrollTo(0,0)
+    requestAnimationFrame(()=>{
+      const target=scroll.current?.querySelector<HTMLElement>('.path-top') ??
+        document.querySelector<HTMLElement>('.tabs [aria-current]')
+      target?.focus({preventScroll:true})
+    })
+  }
   const view:LessonView = {lesson,entry,language,tab,go,patch,capture,progress,patchProgress,
     position:study.learningPath?.lessons[id]??{},
+    openReading:guided?openReading:undefined,
+    lossCase:id===2?{index:lossCase,select:setLossCase}:undefined,
     nextLecture:following && {id:following.id,optional:!core.includes(following),open:()=>select(following.id)},
     workshop:workshopFor(id) && {open:step=>select(id,true,step),origin:returnLesson(study),back:()=>select(returnLesson(study))},
   }
@@ -359,7 +383,7 @@ function App({start}: {start: Snapshot}) {
       nextLecture={activeWorkshop(id,tab,entry)?undefined:view.nextLecture} close={()=>setReview(false)}/>}
     {library && <NotebookLibrary study={study} original={start} status={status} generating={generating}
       close={()=>setLibrary(false)} jump={openNote} restore={restore}
-      restored={()=>{setRecovery(false);setPreview(false);setRestored(n=>n+1);scroll.current?.scrollTo(0,0)}}/>}
+      restored={()=>{setLossCase(0);setRecovery(false);setPreview(false);setRestored(n=>n+1);scroll.current?.scrollTo(0,0)}}/>}
   </div>
 }
 

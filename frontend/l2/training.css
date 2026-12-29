@@ -3,6 +3,10 @@
 .l2 .foundation-link:hover { color:var(--accent) }
 .task-choice .row { flex-wrap:wrap; font-size:14px }
 .task-choice .row>span { font:13px var(--mono); color:var(--muted) }
+.task-guide { font-size:14px; line-height:1.65; margin:10px 0 16px }
+.task-guide summary { cursor:pointer; color:var(--mint) }
+.task-guide dt { color:var(--text); font-weight:600; margin-top:8px }
+.task-guide dd { margin:0; color:var(--copy) }
 .task-choice .answers { margin:14px 0 }
 .task-choice [role=status] { margin:14px 0; font-size:14px; line-height:1.8 }
 .task-choice [role=status] strong { color:var(--mint) }

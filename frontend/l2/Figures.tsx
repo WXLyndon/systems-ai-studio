@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from 'react'
-import { useDynamicExample, useMaterial } from '../StudyItem'
+import { useDynamicExample } from '../StudyItem'
 import { Move, RotateCcw } from 'lucide-react'
 import { distribution, examples, labels, logits, neighbors, type Metric } from './model'
 
@@ -36,7 +36,7 @@ export function Neighbors({en}:{en:boolean}) {
   const [point,setPoint] = useState({x:0,y:0})
   const region = useMemo(()=>decisionRegion(k,metric),[k,metric])
   const {nearest,a,b,winner} = neighbors(point,k,metric)
-  useMaterial(`k-NN: ${metric}, k=${k}, point=(${point.x.toFixed(2)}, ${point.y.toFixed(2)}), votes A=${a}, B=${b}`)
+  const example=useDynamicExample(`k-NN: ${metric}, k=${k}, point=(${point.x.toFixed(2)}, ${point.y.toFixed(2)}), votes A=${a}, B=${b}`)
   const hint = en?'Move the query with the arrow keys or drag it.':'拖动白点或按方向键移动查询点。'
   function update(x:number,y:number) {
     setPoint({x:clamp(Math.round(x*4)/4,9.5),y:clamp(Math.round(y*4)/4,5)})
@@ -47,7 +47,7 @@ export function Neighbors({en}:{en:boolean}) {
     const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse())
     update(p.x,-p.y)
   }
-  return <figure className="l4-board knn">
+  return <figure className="l4-board knn" data-example={example}>
     <div className="row">
       <div className="l4-switch">{[1,3,5,7].map(v=>
         <button key={v} aria-pressed={k===v} onClick={()=>setK(v)}>k={v}</button>)}</div>
@@ -123,7 +123,7 @@ function LossCurve({p,loss,color,en}:{p:number; loss:number; color:string; en:bo
   </svg>
 }
 
-const fmt = (n:number)=>Math.abs(n)>0 && Math.abs(n)<0.00005?n.toExponential(1):n.toFixed(4)
+const fmt = (n:number)=>Math.abs(n)>0 && Math.abs(n)<0.01?n.toExponential(4):n.toFixed(4)
 
 export function Scores({en,lossMode=false,guided=false}:{en:boolean; lossMode?:boolean; guided?:boolean}) {
   const names = en?['Cat','Plane','Dog']:['猫','飞机','狗']
@@ -174,7 +174,7 @@ export function Scores({en,lossMode=false,guided=false}:{en:boolean; lossMode?:b
     </div>}
     {lossMode ? <div className="loss-output">
       <div className="row metrics">
-        <span>ℓ = −ln({fmt(probabilities[target])})</span><strong>{fmt(loss)}</strong>
+        <span>ℓ ≈ −ln({probabilities[target].toPrecision(6)})</span><strong>{fmt(loss)}</strong>
       </div>
       <LossCurve p={probabilities[target]} loss={loss} color={colors[target]} en={en}/>
       {!guided && <div className="row metrics">

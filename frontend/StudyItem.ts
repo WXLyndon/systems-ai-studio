@@ -24,10 +24,10 @@ export function useMaterial(text:string|undefined,kind:MaterialKind='example',br
 
 // Mark the independently changing region with data-example={id}. Its readouts
 // can change or unmount while the rest of the study item stays visible.
-export function useDynamicExample(text:string) {
+export function useDynamicExample(text:string|undefined,displayState?:string) {
   const id=useId()
   const clear=useContext(ClearSelectionContext)
-  useLayoutEffect(()=>()=>clear(id),[clear,id,text])
+  useLayoutEffect(()=>()=>clear(id),[clear,id,text,displayState])
   useMaterial(text)
   return id
 }

@@ -64,8 +64,8 @@ export const sections: GuidedSection[] = [
       {math:m`w_{\rm new}=w-\eta g=3-0.1\times6=2.4`,
         text:['At 3 the slope is 6. With η = 0.1, subtract 0.6 to reach 2.4. Recompute the slope there before the next step.',
           '在 3 处斜率是 6。学习率取 0.1，减去 0.6 就走到 2.4。下一步要用新位置的斜率。']},
-      {text:['Small steps can be slow. Here 0.5 reaches zero in one step. At 1.1 each step overshoots by more and more. These numbers depend on the shape of this loss.',
-          '步子太小会走得慢。这里 0.5 一步到零，1.1 则越过谷底后越走越远。换了损失曲线，合适的学习率也会变。']},
+      {text:['Small steps can be slow. Here 0.5 reaches zero in one step. At 1.1 each step overshoots by more and more. These numbers depend on the shape of this loss. Near a minimum, noisy mini-batch gradients can keep nudging weights back and forth. Gradually lowering the learning rate reduces those swings. This is one example of a learning rate schedule.',
+          '步子太小会走得慢。这里 0.5 一步到零，1.1 则越过谷底后越走越远。换了损失曲线，合适的学习率也会变。接近谷底时，小批次的梯度可能让参数来回晃动。这时可以逐渐调低学习率，让后面的步子更小。这就是一种学习率调度。']},
     ],
     detail:{level:'deeper',title:['Derive the stable range for this curve','推导这条曲线的稳定步长范围'],blocks:[
       {math:m`J(w+\Delta)\approx J(w)+g^\top\Delta,\quad \Delta=-\eta g`,
@@ -117,8 +117,8 @@ export const sections: GuidedSection[] = [
       {math:m`J(u,v)=\tfrac12(u^2+10v^2)`,
         text:['This loss is steeper along v. Use the full gradient to isolate each update rule. With η = 0.1, plain SGD stops moving v after it hits zero. Momentum remembers past motion and carries v to −1.8 on step 2.',
           '这里沿 v 方向更陡。为单独比较更新规则，统一用全量梯度。取 η = 0.1 时，普通 SGD 的 v 到零就停了。Momentum 保留了之前的运动趋势，第 2 步把 v 带到了 −1.8。']},
-      {text:['Adam smooths the direction and uses recent squared gradients to scale each coordinate separately. A larger gradient need not produce a proportionally larger step. A fair performance comparison tunes each method separately.',
-          'Adam 会平滑梯度，还用近期的梯度平方给每个坐标单独调整步幅。梯度大的坐标，步幅未必按比例更大。要比较最终效果，还需要分别调参。']},
+      {text:['AdaGrad accumulates squared gradients for each weight. A long history of large gradients can shrink its steps too far. Adam gives recent gradients more weight when estimating this scale and smooths the direction like momentum. Tune each optimizer separately for a fair comparison.',
+          'AdaGrad 为每个权重累加历次梯度的平方。累积值越大，同样的梯度带来的步子就越小，久了可能走得太慢。Adam 估计这个尺度时更看重近期的梯度，同时像动量一样平滑方向。比较最终效果时要分别调参。']},
     ],
     detail:{level:'deeper',title:['Work through Momentum and Nesterov','手算动量与 Nesterov 更新'],blocks:[
       {math:m`m_t=\mu m_{t-1}+g_t,\qquad w_t=w_{t-1}-\eta m_t,\quad m_0=0`,

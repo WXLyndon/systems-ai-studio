@@ -28,6 +28,8 @@ export type LessonView = {
   position: Position
   patchProgress: (changes:ChapterProgress,position?:Position) => void
   go: (tab: Tab,changes?:Entry) => void
+  openReading?:(recap:boolean)=>void
+  lossCase?:{index:number;select:(index:number)=>void}
   nextLecture?: {id:number;optional:boolean;open:()=>void}
   workshop?: {origin:number;open:(step?:number)=>void;back:()=>void}
   patch: (changes: Entry) => void
@@ -186,7 +188,9 @@ export function Reader(props: LessonView) {
       {active.id !== 'quiz' && <button aria-pressed={done} className={done?'finished':'primary'} onClick={()=>patch({[active.field]:!done})}>
         <Check/>{done?(en?'Completed · Undo':'已完成 · 撤销'):(en?'Mark complete':active.action)}
       </button>}
-      {next && <button className="secondary" aria-label={en?'Next activity: '+next.en:'下一项 · '+next.label} onClick={()=>go(next.id)}>{en?next.en:next.label}<ArrowRight/></button>}
+      {tab==='visualizer' && props.openReading?
+        <button className="secondary" onClick={()=>props.openReading?.(true)}>{en?'Check & recap':'理解检查与复述'}<ArrowRight/></button>:
+        next && <button className="secondary" aria-label={en?'Next activity: '+next.en:'下一项 · '+next.label} onClick={()=>go(next.id)}>{en?next.en:next.label}<ArrowRight/></button>}
       {tab==='review' && <NextLecture {...props}/>}
     </footer>}
   </div>

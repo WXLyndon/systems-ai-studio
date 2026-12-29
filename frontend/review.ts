@@ -1,3 +1,4 @@
+import type { LecturePath } from '../content/cs231n/chapter'
 import { diagnostics, type Diagnostic } from '../content/cs231n/diagnostics'
 import { checks as foundations } from '../content/cs231n/l2/workshopPractice'
 import { checks as torch } from '../content/cs231n/l6/workshopPractice'
@@ -5,7 +6,7 @@ import { checks as capstone } from '../content/cs231n/l11/workshopPractice'
 import { groups, lessons } from '../content/cs231n/lessons'
 import { chapterFor } from './chapters'
 import { completed, type Entry, type Study } from './journal'
-import { coreProgress } from './learningPath'
+import { coreProgress, rateCard, remember } from './learningPath'
 import { mainKey, updateProgress, workshopFor, type WorkshopKey } from './progress'
 
 export const coreLessons=lessons.filter(l=>groups.some(g=>!('optional' in g && g.optional) && g.ids.includes(l.id)))
@@ -35,13 +36,14 @@ type Exercise = {lesson:number; index:number} & (
   {kind:'mistake'; workshop?:WorkshopKey} |
   {kind:'recall'; workshop:'foundations'}
 )
-export type ReviewItem = Exercise | {kind:'case'; diagnostic:Diagnostic}
+type Oral = {kind:'oral'; lesson:number; check:LecturePath['checks'][number]}
+export type ReviewItem = Exercise | Oral | {kind:'case'; diagnostic:Diagnostic}
 
-function started(entry:Entry,id:number) {
-  const progress=entry.chapters?.[mainKey(id)!]
-  return entry.watched || entry.read || entry.lab || entry.practice || entry.reviewed ||
-    entry.answer!==undefined || progress?.section!==undefined || !!progress?.known?.length ||
-    !!Object.keys(progress?.answers??{}).length
+function finishedReading(study:Study,id:number) {
+  if(study.entries[id]?.read) return true
+  const {guided,cards}=chapterFor(id)!
+  const marked=study.learningPath?.lessons[id]?.sections??[]
+  return guided ? guided.core.every(n=>marked.includes(n-1)) : cards.every((_,i)=>marked.includes(i))
 }
 
 // Use the local calendar date, including on days with a clock change.
@@ -70,19 +72,30 @@ function interleave(rows:Exercise[][],seed:number) {
 }
 
 export function dailyDeck(study:Study,seed:number):ReviewItem[] {
-  const active=coreLessons.map(l=>l.id).filter(id=>started(study.entries[id]??{},id))
-  const pools=active.map(lesson=>{
-    const entry=study.entries[lesson], progress=entry.chapters?.[mainKey(lesson)!]
-    const {questions,cards}=chapterFor(lesson)!
+  const oral:Oral[]=[]
+  const pools=coreLessons.map(({id:lesson})=>{
+    const entry=study.entries[lesson]??{}, progress=entry.chapters?.[mainKey(lesson)!]
+    const position=study.learningPath?.lessons[lesson]
+    const {questions,cards,guided}=chapterFor(lesson)!
     const answers:Record<number,number|undefined>=progress?.answers??{0:entry.answer}
     const row:Record<'new'|'known'|'mistake',Exercise[]>={new:[],known:[],mistake:[]}
     questions.forEach((q,index)=>{
       if(answers[index]!==undefined && answers[index]!==q.correct)
         row.mistake.push({kind:'mistake',lesson,index})
     })
+    const studied=(section:number)=>position?.sections?.includes(section-1) ||
+      (entry.read && (!guided || guided.core.includes(section)))
+    // Some core topics only have an advanced card. Reuse the ungraded
+    // explanation prompt instead of attributing its result to that card.
+    for(const check of guided?.checks??[]) {
+      if(!guided?.cardSections.includes(check.section) && studied(check.section))
+        oral.push({kind:'oral',lesson,check})
+    }
     cards.forEach((_,index)=>{
-      const kind=progress?.known?.includes(index)?'known':'new'
-      row[kind].push({kind,lesson,index})
+      const section=guided?guided.cardSections[index]:index+1
+      const read=section!=null && studied(section)
+      if(progress?.known?.includes(index)) row.known.push({kind:'known',lesson,index})
+      else if(read || position?.revisit?.includes(index)) row.new.push({kind:'new',lesson,index})
     })
     return row
   })
@@ -110,10 +123,13 @@ export function dailyDeck(study:Study,seed:number):ReviewItem[] {
   const fresh=interleave(pools.map(p=>p.new),seed)
   const missed=interleave(mistakes,seed+3)
   const known=interleave(pools.map(p=>p.known),seed+5)
-  const cases=diagnostics.filter(c=>c.lessons.every(id=>active.includes(id)))
+  const cases=diagnostics.filter(c=>c.lessons.every(id=>finishedReading(study,id)) &&
+    (c.requiresCode===undefined || study.entries[c.requiresCode]?.practice))
   const diagnostic=rotate(cases,seed)[0]
-  const items:ReviewItem[]=[...fresh.slice(0,3),...missed.slice(0,2),...rotate(recall,seed).slice(0,1),...known.slice(0,2),
-    ...missed.slice(2),...fresh.slice(3),...known.slice(2)].slice(0,diagnostic?7:8)
+  const prompt=rotate(oral,seed).slice(0,1)
+  const count=3-prompt.length
+  const items:ReviewItem[]=[...fresh.slice(0,count),...prompt,...missed.slice(0,2),...rotate(recall,seed).slice(0,1),...known.slice(0,2),
+    ...missed.slice(2),...fresh.slice(count),...known.slice(2)].slice(0,diagnostic?7:8)
   if(diagnostic) items.push({kind:'case',diagnostic})
   return items
 }
@@ -121,7 +137,7 @@ export function dailyDeck(study:Study,seed:number):ReviewItem[] {
 export function recordReview(study:Study,item:Exercise,result:boolean|number):Study {
   const {lesson,index,kind,workshop}=item
   if(kind==='recall') return study
-  const entry=study.entries[lesson]
+  const entry=study.entries[lesson]??{}
   const key=workshop??mainKey(lesson)!
   const progress=entry.chapters?.[key]
   let changed:Entry
@@ -136,8 +152,12 @@ export function recordReview(study:Study,item:Exercise,result:boolean|number):St
   } else {
     if(typeof result!=='boolean') throw new TypeError('Expected mastery decision')
     const known=progress?.known??[]
-    if(known.includes(index)===result) return study
-    changed=updateProgress(entry,key,{known:result?[...known,index]:known.filter(i=>i!==index)})
+    const revisit=study.learningPath?.lessons[lesson]?.revisit
+    const mastered=known.includes(index), pending=revisit?.includes(index)??false
+    if(mastered===result && pending!==result) return study
+    const rated=rateCard(known,revisit,index,result)
+    changed=updateProgress(entry,key,{known:rated.known})
+    if(revisit || !result) study=remember(study,{revisit:rated.revisit},lesson)
   }
   return {...study,entries:{...study.entries,[lesson]:changed}}
 }

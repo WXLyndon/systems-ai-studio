@@ -9,14 +9,15 @@ export type Position = {
   recap?:boolean
   quiz?:number
   review?:number
+  revisit?:number[]
 }
 export type LearningPath = {
   lessons:Record<number,Position>
   returnTo?:number
 }
 
-export function remember(study:Study,change:Position):Study {
-  const {lesson,learningPath}=study
+export function remember(study:Study,change:Position,lesson=study.lesson):Study {
+  const {learningPath}=study
   const lessons=learningPath?.lessons
   return {...study,learningPath:{...learningPath,lessons:{
     ...lessons,[lesson]:{...lessons?.[lesson],...change},
@@ -68,18 +69,33 @@ export function visit(study:Study,lesson:number,options:{tab?:Tab;workshop?:bool
   return opening?next:remember(next,{tab})
 }
 
+// Grade from either the lecture or the daily deck. A forgotten card must remain
+// eligible even when the original journal has no matching section mark.
+export function rateCard(known:number[],revisit:number[]|undefined,index:number,mastered:boolean) {
+  const updated=known.filter(i=>i!==index)
+  const pending=(revisit??[]).filter(i=>i!==index)
+  if(mastered) updated.push(index)
+  else pending.push(index)
+  return {known:updated,revisit:pending}
+}
+
 export function coreProgress(entry:Entry) {
   const done=[entry.read,entry.lab,entry.reviewed].filter(Boolean).length
   return {done,mastered:done===3}
 }
 
 export function positionChanges(current:Study,incoming:Study) {
-  return Object.entries(current.learningPath?.lessons??{}).flatMap(([id,before])=>{
+  const positions=current.learningPath?.lessons
+  const ids=new Set([...Object.keys(positions??{}),...Object.keys(incoming.learningPath?.lessons??{}),String(current.lesson)])
+  return [...ids].flatMap(id=>{
+    const before=positions?.[Number(id)]??{}
     const after=incoming.learningPath?.lessons[Number(id)]
     const sections=before.sections?.filter(i=>!after?.sections?.includes(i)).map(i=>i+1)??[]
-    const moved=!!((before.tab && before.tab!==after?.tab) || (before.recap && !after?.recap) ||
+    const forgotten=before.revisit?.filter(i=>!after?.revisit?.includes(i)).map(i=>i+1)??[]
+    const activeTabChanged=Number(id)===current.lesson && incoming.lesson===current.lesson && current.tab!==incoming.tab
+    const moved=!!(activeTabChanged || (before.tab && before.tab!==after?.tab) || !!before.recap!==!!after?.recap ||
       (before.quiz!==undefined && before.quiz!==after?.quiz) ||
       (before.review!==undefined && before.review!==after?.review))
-    return sections.length || moved ? [{id,sections,moved}]:[]
+    return sections.length || moved || forgotten.length ? [{id,sections,forgotten,moved}]:[]
   })
 }

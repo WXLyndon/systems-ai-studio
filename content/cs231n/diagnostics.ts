@@ -2,6 +2,7 @@ import type { Pair } from './lessons'
 
 export type Diagnostic = {
   lessons:number[]
+  requiresCode?:number
   title:Pair
   problem:Pair
   check:Pair
@@ -19,10 +20,10 @@ export const diagnostics:Diagnostic[]=[
     followUp:['Why might a solid gray test image hide this bug?','为什么纯灰色测试图可能漏掉这个错误？'],
   },
   {
-    lessons:[3,4],
+    lessons:[3,4],requiresCode:4,
     title:['Eight examples refuse to fit','八个样本都拟合不了'],
-    problem:['A two-layer network passes a gradient check but cannot memorize eight fixed examples with consistent labels. The classifier was replaced after building the optimizer. How can one update distinguish a broken graph from a stale optimizer?',
-      '两层网络通过梯度检查，却记不住标签一致的固定八样本。分类头在创建优化器后被替换了。如何用一次更新区分计算图断开和优化器仍持有旧参数？'],
+    problem:['A two-layer network passes a gradient check but cannot memorize eight fixed examples with consistent labels. The optimizer tracks the parameter objects it was given. You then replaced the classifier. How can one update distinguish a broken graph from a stale optimizer?',
+      '两层网络通过梯度检查，却记不住标签一致的固定八样本。优化器记住的是创建时交给它的那组参数。之后你换了分类头。如何用一次更新区分计算图断开和优化器仍持有旧参数？'],
     check:['Clear model gradients, clone the new weights and run backward once. A missing gradient suggests a disconnected path or frozen parameter. If the gradient is nonzero, check the learning rate and identity of each optimizer parameter, then measure the weight delta. Rebuild the groups with the new head and repeat the same step.',
       '清空模型梯度，复制新权重，再反传一次。梯度缺失时查断图和冻结参数。梯度非零时核对学习率和优化器参数对象的身份，再测量更新前后的权重差。让参数组包含新分类头，用同一批数据重试。'],
     followUp:['Why might two parameters with identical shapes still be different optimizer targets?','两个同形状的参数为什么仍可能指向不同的更新对象？'],

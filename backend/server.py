@@ -133,11 +133,12 @@ def valid_learning_path(path):
         if "recap" in position and type(position["recap"]) is not bool:
             return False
         size = catalog.LECTURE_SIZES.get(key, 0)
-        sections = position.get("sections", [])
-        if (not isinstance(sections, list) or len(sections) > size
-                or any(type(i) is not int or i not in range(size) for i in sections)
-                or len(set(sections)) != len(sections)):
-            return False
+        for field in ("sections", "revisit"):
+            indices = position.get(field, [])
+            if (not isinstance(indices, list) or len(indices) > size
+                    or any(type(i) is not int or i not in range(size) for i in indices)
+                    or len(set(indices)) != len(indices)):
+                return False
         for field in ("quiz", "review"):
             if field in position and (type(position[field]) is not int or position[field] not in range(size)):
                 return False

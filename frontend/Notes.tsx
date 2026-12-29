@@ -64,6 +64,8 @@ export function Notes({view,status,close,preview,toggle,library}: {
     const i=tabs.findIndex(t=>t.id===id)
     const t=tabs[i]
     const label=!en?t.task:id==='visualizer'?'Test an example':id==='review'?'Explain from memory':t.en
+    const reading=view.openReading && (id==='concepts' || id==='review')
+    const current=reading ? tab==='concepts' && !!view.position.recap===(id==='review') : tab===id
     return <div key={t.id} className={`task ${done[i]?'done':''}`}>
         <button className="check" role={t.id==='quiz'?'button':'checkbox'} aria-checked={t.id==='quiz'?undefined:done[i]}
           aria-label={t.id==='quiz'?(en?'Open quiz':'打开自测'):label}
@@ -71,8 +73,8 @@ export function Notes({view,status,close,preview,toggle,library}: {
           onClick={()=>t.id==='quiz'?go(t.id):patch({[t.field]:!done[i]})}>
           {done[i] && <Check size={12} strokeWidth={3}/>}
         </button>
-        <button className="task-name" onClick={()=>go(t.id)}>{label}
-          {!done[i] && tab===t.id && !opened && <i>{en?'Current':'当前'}</i>}
+        <button className="task-name" onClick={()=>reading?view.openReading?.(id==='review'):go(id)}>{label}
+          {!done[i] && current && !opened && <i>{en?'Current':'当前'}</i>}
         </button>
       </div>
   }

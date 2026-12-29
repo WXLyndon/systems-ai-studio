@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import type { Pair } from '../../content/cs231n/lessons'
 import type { LessonView } from '../Reader'
-import { useDynamicExample, useMaterial, useStudyItem } from '../StudyItem'
+import { useDynamicExample, useStudyItem } from '../StudyItem'
 import { compact, Parallel } from '../lessonUI'
 import { biasShapes, broadcast, changeChannel, channels, layouts, original } from './model'
 
@@ -74,7 +74,7 @@ export function Pixels({mode,en}:{mode:number;en:boolean}) {
   })
   const address = channels[channel]+coord(pixel)
   const shape = '('+n+', 2, 2, 3) → ('+n+', 3, 2, 2) → ('+n+', 12)'
-  useMaterial(mode===2?undefined:[
+  const example=useDynamicExample(mode===2?undefined:[
     'HWC image = '+JSON.stringify([image.slice(0,2),image.slice(2)]),
     'RGB'+coord(pixel)+' = ['+rgb.join(', ')+']',
     ...(mode===0 ? ['RGB / 255 = ['+scaled.join(', ')+']'] : [
@@ -91,7 +91,7 @@ export function Pixels({mode,en}:{mode:number;en:boolean}) {
     setN(16)
   }
   const resetLabel = en?'Reset image and controls':'重置图像和参数'
-  return <section className="l4-board pixel-lab">
+  return <section className="l4-board pixel-lab" data-example={example}>
     <div className="row">
       <strong>{en?'2 × 2 image':'2 × 2 图像'} <code>· {mode===0?'RGB'+coord(pixel):address+' = '+rgb[channel]}</code></strong>
       <button className="icon" onClick={reset} title={resetLabel} aria-label={resetLabel}><RotateCcw size={16}/></button>

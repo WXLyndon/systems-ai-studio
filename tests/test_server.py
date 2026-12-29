@@ -95,7 +95,7 @@ class JournalTests(unittest.TestCase):
     def test_learning_path_preview_roundtrip_and_invalid_positions_are_atomic(self):
         old = study("before")
         self.assertEqual(self.put(old)[0], 200)
-        path = {"lessons": {"1": {"tab": "review", "review": 4},
+        path = {"lessons": {"1": {"tab": "review", "review": 4, "revisit": [0, 4]},
                             "2": {"tab": "concepts", "sections": [0, 9], "quiz": 8, "recap": True},
                             "12": {"tab": "visualizer"}}, "returnTo": 1}
         new = {**old, "learningPath": path, "tab": "assignment"}
@@ -109,7 +109,8 @@ class JournalTests(unittest.TestCase):
                         *({"lessons": {"1": item}} for item in [
                             None, {"tab": "unknown"}, {"sections": [0, 0]}, {"sections": [[1]]},
                             {"sections": [-1]}, {"sections": [5]}, {"sections": [True]},
-                            {"quiz": 5}, {"review": -1}, {"review": False}, {"recap": 1}])]:
+                            {"revisit": [5]}, {"revisit": [0, 0]}, {"revisit": [False]},
+                            {"revisit": {}}, {"revisit": [[1]]}, {"quiz": 5}, {"review": -1}, {"review": False}, {"recap": 1}])]:
             with self.subTest(invalid=invalid):
                 bad = {**new, "learningPath": invalid}
                 self.assertEqual(self.preview(bad)[0], 400)

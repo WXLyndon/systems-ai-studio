@@ -10,7 +10,7 @@ import {checks as capstone} from '../content/cs231n/l11/workshop.ts'
 export async function checkDailyReview(page,url) {
   const old={0:0,1:2,2:0,3:1,4:0,5:2,6:1,7:2,8:0,9:1}
   let state={lesson:2,tab:'concepts',language:'stack',entries:{
-    1:{answer:0,watched:true,l1Known:[0,1]},
+    1:{answer:0,watched:true,read:true,l1Known:[0,1]},
     2:{answer:0,l2Answers:old,read:true,l2Section:2,l2Known:[0,1],foundationsKnown:[0],note:'untouched'},
     6:{torchKnown:[1,2]},11:{capstoneKnown:[0]},12:{watched:true},
   }}
@@ -44,7 +44,7 @@ export async function checkDailyReview(page,url) {
   await link.click()
   assert.deepEqual(await link.locator('b').allTextContents(),['0/9','4/21'])
   assert.deepEqual((await dialog.locator('.daily-overview b').allTextContents()).slice(0,4),['0 / 9','1 / 9','0 / 9','0 / 9'])
-  assert.deepEqual(await dialog.locator('.daily-mix b').allTextContents(),['3','2','1','1','1'])
+  assert.deepEqual(await dialog.locator('.daily-mix b').allTextContents(),['1','2','2','1','1','1'])
   await dialog.locator('.daily-browse').click()
   for(let i=0;i<9;i++){
     assert.equal(await dialog.locator('.daily-feedback').count(),0)
@@ -72,7 +72,10 @@ export async function checkDailyReview(page,url) {
   await button('重试').click()
   await saved()
   await card(true)
-  await card(true)
+  const beforeOral=writes
+  await button('核对口述').click()
+  await button('可以独立解释').click()
+  assert.equal(writes,beforeOral)
   for(let i=0;i<2;i++){
     const [lesson,number]=await origin()
     assert.equal(number,1)
@@ -113,7 +116,7 @@ export async function checkDailyReview(page,url) {
   assert.deepEqual([state.lesson,state.tab,state.entries[2].l2Section],[2,'concepts',2])
   await button('再来一轮').click()
   assert.equal(await dialog.locator('.daily-overview b').nth(2).innerText(),'2 / 9')
-  assert.equal(await dialog.locator('.daily-mix b').nth(1).innerText(),'0')
+  assert.equal(await dialog.locator('.daily-mix div').filter({hasText:'错题重练'}).locator('b').innerText(),'0')
   await page.keyboard.press('Escape')
   await dialog.waitFor({state:'detached'})
   await page.reload()

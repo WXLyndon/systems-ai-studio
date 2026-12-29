@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { useMaterial } from './StudyItem'
+import { useDynamicExample } from './StudyItem'
 import { distribution, initialWeight, linear } from './l2/model'
 import { Cat, Dog, Plane, RotateCcw, Move } from 'lucide-react'
 
@@ -32,7 +32,7 @@ export function Classifier({ english, details = false }: { english: boolean; det
   const {scores, x, y, zones, edges} = linear(point,weight,bias)
   const probabilities = distribution(scores,0).probabilities.map(p=>100*p)
   const best = scores.indexOf(Math.max(...scores))
-  useMaterial(`Linear s=Wx+b. Compare the boundaries. x=[${x.toFixed(2)}, ${y.toFixed(2)}], w₁=${weight}, b=${bias}, scores=[${scores.map(s=>s.toFixed(2)).join(", ")}]`)
+  const example=useDynamicExample(`Linear s=Wx+b. Compare the boundaries. x=[${x.toFixed(2)}, ${y.toFixed(2)}], w₁=${weight}, b=${bias}, scores=[${scores.map(s=>s.toFixed(2)).join(", ")}]`)
   const label = english ? 'Move the white point' : '拖动白点，观察分类变化'
   const reset = english ? 'Reset' : '重置'
   function move(e: React.PointerEvent<SVGSVGElement>) {
@@ -41,7 +41,7 @@ export function Classifier({ english, details = false }: { english: boolean; det
     const p = new DOMPoint(e.clientX,e.clientY).matrixTransform(inverse)
     setPoint({ x: clamp(p.x,440), y: clamp(p.y,240) })
   }
-  return <div className="linear-plot">
+  return <div className="linear-plot" data-example={example}>
   <figure className="classifier">
     <svg className="plane" viewBox="0 0 440 240" preserveAspectRatio="none"
       aria-label={english ? 'Feature plane. Move with the arrow keys.' : '特征平面，可用方向键移动样本'} role="group" tabIndex={0}

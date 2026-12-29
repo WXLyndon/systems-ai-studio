@@ -7,7 +7,10 @@ import * as l6 from '../content/cs231n/l6/practice'
 import * as l7 from '../content/cs231n/l7/practice'
 import * as l8 from '../content/cs231n/l8/practice'
 import * as l11 from '../content/cs231n/l11/practice'
-import type { Card, Question } from '../content/cs231n/chapter'
+import { path as l2Path } from '../content/cs231n/l2/path'
+import { path as l3Path } from '../content/cs231n/l3/path'
+import { path as l4Path } from '../content/cs231n/l4/path'
+import type { Card, LecturePath, Question } from '../content/cs231n/chapter'
 import type { ComponentType } from 'react'
 import type { LessonView } from './Reader'
 import { deferred } from './PanelBoundary'
@@ -22,12 +25,19 @@ export const workshopPages:Record<WorkshopKey,ComponentType<LessonView>> = {
 }
 
 // Keys come from the shared manifest. Bodies and experiments stay lazy.
-type Chapter = {Page:ComponentType<LessonView>; questions:Question[]; cards:Card[]; guided?:boolean}
+// One-based section numbers, in outline and published card order respectively.
+// A null card requires a folded explanation, so only explicit card practice enrolls it.
+type Guide = {core:number[]; cardSections:(number|null)[]; checks?:LecturePath['checks']}
+type Chapter = {Page:ComponentType<LessonView>; questions:Question[]; cards:Card[]; guided?:Guide}
 const chapters:Record<MainKey,Chapter> = {
-  l1:{...l1,guided:true,Page:deferred(()=>import('./l1/LectureOne'))},
-  l2:{...l2,guided:true,Page:deferred(()=>import('./l2/LectureTwo'))},
-  l3:{...l3,guided:true,Page:deferred(()=>import('./l3/LectureThree'))},
-  l4:{...l4,guided:true,Page:deferred(()=>import('./l4/LectureFour'))},
+  l1:{...l1,guided:{core:[1,2,3,4],cardSections:[1,2,3,4,5]},
+    Page:deferred(()=>import('./l1/LectureOne'))},
+  l2:{...l2,guided:{checks:l2Path.checks,core:[1,2,3,4,5,6,7],cardSections:[1,2,3,4,5,null,null,8,9,10]},
+    Page:deferred(()=>import('./l2/LectureTwo'))},
+  l3:{...l3,guided:{checks:l3Path.checks,core:[1,2,3,4,5,9],cardSections:[1,null,null,4,5,6,7,8,9,10]},
+    Page:deferred(()=>import('./l3/LectureThree'))},
+  l4:{...l4,guided:{checks:l4Path.checks,core:[1,2,3,5],cardSections:[1,2,2,null,4,6,7,8]},
+    Page:deferred(()=>import('./l4/LectureFour'))},
   l5:{...l5,Page:VisionChapter},
   l6:{...l6,Page:VisionChapter},
   l7:{...l7,Page:deferred(()=>import('./l7/Recurrent'))},

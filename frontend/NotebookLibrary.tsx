@@ -71,8 +71,9 @@ function Comparison({study,candidate,t}:{study:Study;candidate:Candidate;t:Trans
       <p className="loss">{t('专项返回位置将更改或清除','Workshop return point changes or clears')} · L{origin}</p>}
     {!!(lectures.length || positions.length) && <div className="lecture-changes">
       <strong>{t('逐讲进度变化','Lecture progress changes')}</strong>
-      {positions.map(({id,sections,moved})=><p key={'path-'+id}><b>L{id}</b>
+      {positions.map(({id,sections,forgotten,moved})=><p key={'path-'+id}><b>L{id}</b>
         {!!sections.length && <span className="loss">{t('将清除已读小节','Section marks lost')} · {sections.join(', ')}</span>}
+        {!!forgotten.length && <span className="loss">{t('将清除再练标记','Revisit marks lost')} · {forgotten.join(', ')}</span>}
         {moved && <span>{t('续读位置将更改或清除','Resume position changes or clears')}</span>}
       </p>)}
       {lectures.map(({id,flags,answer,quizMode,answers,removed,section})=>

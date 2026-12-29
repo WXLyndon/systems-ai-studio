@@ -41,8 +41,8 @@ export const sections: GuidedSection[] = [
     blocks: [
       {text:['Flattening gives one list of features. Look at the first three numbers. In HWC they describe one pixel. In CHW they come from three different pixels. The red value 48 moves from index 3 to index 1.',
         '把图片展平，就得到一串特征。看前三个数，HWC 里它们属于同一个像素，CHW 里却来自三个像素。右上角的红色分量 48 从下标 3 移到了下标 1。']},
-      {text:['Stacking several images makes a batch. If each image becomes one row, two tiny RGB images give two rows of 12 numbers. The labels stay separate.',
-        '多张图放在一起就是一个批次。把每张图展平成一行，两张 2 × 2 的 RGB 图就得到两行，每行 12 个数。标签单独保存。']},
+      {text:['Stacking several images makes a batch. If each image becomes one row, two tiny RGB images give two rows of 12 numbers. The labels stay separate. To put channels first, swap the axes into NCHW order before flattening each image.',
+        '多张图放在一起就是一个批次。把每张图展平成一行，两张 2 × 2 的 RGB 图就得到两行，每行 12 个数。标签单独保存。要让通道排在高和宽之前，先调整轴的顺序，从 NHWC 变成 NCHW，再逐张展平。']},
     ],
     detail: {level:'deeper',title:['Compute offsets and move axes in NumPy','手算下标与 NumPy 换轴'],blocks:[
       {math: m`i_{HWC}=(hW+w)C+c,\qquad i_{CHW}=cHW+hW+w`,

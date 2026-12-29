@@ -8,7 +8,8 @@ export function Network({english,delta}: {english: boolean; delta?:number}) {
   const [row, setRow] = useState(0)
   const {x, h, a, scores, probabilities, loss} = network(row,delta)
   const initial=delta===undefined?undefined:network(row)
-  const example=useDynamicExample(`Network sample ${row+1}, x=[${x}], hidden=[${h}], logits=[${scores}], loss=${loss.toFixed(6)}`)
+  const example=useDynamicExample(`Network sample ${row+1}, x=[${x}], hidden=[${h}], logits=[${scores}], loss=${loss.toFixed(6)}`+
+    (delta===undefined?'':`, Δw=${delta.toFixed(5)}, Δscore=${(h[2]*delta).toFixed(5)}`))
   const xs = [81,286,491]
   const ys = [[92,190],[57,141,225],[92,190]]
   const layers = [x,h,scores]

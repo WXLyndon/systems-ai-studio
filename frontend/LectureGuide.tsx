@@ -6,7 +6,7 @@ import type { LessonView } from './Reader'
 import { SectionMark, sectionExcerpt, Title } from './Chapter'
 import { CoreCheck } from './CoreCheck'
 import { compact, Formula, Parallel } from './lessonUI'
-import { useClearSelectionOnUnmount, useDynamicExample, useStudyItem } from './StudyItem'
+import { useDynamicExample, useStudyItem } from './StudyItem'
 import './lectureGuide.css'
 
 type Language = LessonView['language']
@@ -40,8 +40,24 @@ export function Disclosure({label,children,kind=''}:{label:ReactNode;children:Re
 }
 
 function Feedback({children}:{children:ReactNode}) {
-  useClearSelectionOnUnmount()
-  return <div className="path-feedback">{children}</div>
+  const id=useDynamicExample(undefined)
+  return <div className="path-feedback" data-example={id}>{children}</div>
+}
+
+function Summary({path,language,notes,capture}:{
+  path:LecturePath;language:Language;notes:Pair[];capture:LessonView['capture']
+}) {
+  const en=language==='en'
+  const id=useDynamicExample(notes.flat().join('\n'))
+  return <div className="path-feedback" data-example={id}>
+    {path.summary.map(({term,text},i)=><div key={i}>
+      <strong>{compact(term,language)}</strong>
+      <Parallel text={text} language={language}/>
+    </div>)}
+    <button className="excerpt" onClick={()=>capture(notes.map(p=>en||language==='zh'?compact(p,language):p.join('\n')).join('\n\n'))}>
+      <NotebookPen size={14}/>{en?'Save lecture summary':'摘录本讲总结'}
+    </button>
+  </div>
 }
 
 function Recap({path,view,jump,application}:{path:LecturePath;view:LessonView;jump:(index:number)=>void;application?:ReactNode}) {
@@ -49,7 +65,7 @@ function Recap({path,view,jump,application}:{path:LecturePath;view:LessonView;ju
   const en=language==='en'
   const title:Pair=['Explain it without notes','合上笔记，讲给自己听']
   const notes=path.summary.map(({term,text}):Pair=>[term[0]+' · '+text[0],term[1]+' · '+text[1]])
-  useStudyItem('recap',0,title,[...path.checks.flatMap(c=>c.question),...path.recall,...notes.flat(),...path.next])
+  useStudyItem('recap',0,title,[...path.checks.flatMap(c=>c.question),...path.recall,...path.next])
   return <section className="l4-section path-recap">
     <Title text={title} language={language}/>
     <p className="guide">{en?'Answer aloud, then open each question to compare. This practice does not change your quiz score.':
@@ -73,15 +89,7 @@ function Recap({path,view,jump,application}:{path:LecturePath;view:LessonView;ju
       <Parallel text={path.recall} language={language}/>
     </div>
     <Disclosure label={en?'Check the lecture summary':'展开本讲总结核对'} kind="path-summary">
-      <Feedback>
-        {path.summary.map(({term,text},i)=><div key={i}>
-          <strong>{compact(term,language)}</strong>
-          <Parallel text={text} language={language}/>
-        </div>)}
-        <button className="excerpt" onClick={()=>capture(notes.map(p=>en||language==='zh'?compact(p,language):p.join('\n')).join('\n\n'))}>
-          <NotebookPen size={14}/>{en?'Save lecture summary':'摘录本讲总结'}
-        </button>
-      </Feedback>
+      <Summary path={path} language={language} notes={notes} capture={capture}/>
     </Disclosure>
     <Parallel text={path.next} language={language}/>
     <CoreCheck view={view}/>
@@ -113,6 +121,8 @@ export function LectureGuide({view,sections,path,illustration,detailIllustration
   const recap=!!view.position?.recap && index===lastCore
   const marked=view.position?.sections??[]
   const [menu,setMenu]=useState(false)
+  // The checklist can change the reading position without going through jump().
+  useLayoutEffect(()=>setMenu(false),[index,recap])
   const menuId=useId()
   const top=useRef<HTMLDivElement>(null)
   const moving=useRef(false)

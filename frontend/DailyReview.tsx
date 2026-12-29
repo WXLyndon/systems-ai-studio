@@ -22,6 +22,7 @@ type Props={
 }
 
 const labels:Record<ReviewItem['kind'],Pair>={
+  oral:['Explain aloud','核心口述'],
   new:['Cards to learn','未掌握卡片'], mistake:['Quiz corrections','错题重练'],
   known:['Recall checks','已掌握抽查'], recall:['Foundations','补遗抽查'], case:['Troubleshooting','跨讲排障'],
 }
@@ -75,12 +76,23 @@ function Practice({item,study,save,blocked,finish}:Pick<Props,'study'|'save'> & 
   const [choice,choose]=useState<number>()
   const {language}=study, en=language==='en'
   if(item.kind==='case') return <Scenario diagnostic={item.diagnostic} language={language} finish={finish}/>
+  if(item.kind==='oral') return <>
+    <div className="daily-origin">L{item.lesson} · {en?'Section':'小节'} {item.check.section}</div>
+    <Parallel text={item.check.question} language={language}/>
+    {open ? <>
+      <div className="daily-feedback"><Parallel text={item.check.answer} language={language}/></div>
+      <div className="daily-actions">
+        <button className="secondary" onClick={()=>finish(false)}>{en?'Need practice':'还需练习'}</button>
+        <button className="primary" onClick={()=>finish(true)}>{en?'I can explain it':'可以独立解释'}</button>
+      </div>
+    </> : <button className="primary" onClick={()=>reveal(true)}>{en?'Check my explanation':'核对口述'}</button>}
+  </>
   const {lesson,index,kind,workshop}=item
   const cards=workshop ? foundationCards : chapterFor(lesson)!.cards
   const title=workshop ? workshopFor(lesson)!.title : lessons.find(l=>l.id===lesson)!.title
   const heading=<div className="daily-origin">L{lesson} · {compact(title,language)} · {kind==='mistake'?(en?'Question':'题目'):(en?'Card':'卡片')} {index+1}</div>
   function grade(ok:boolean) {
-    if(item.kind==='case') return
+    if(item.kind==='case'||item.kind==='oral') return
     const next=recordReview(study,item,ok)
     if(next!==study) save(next)
     finish(ok)
@@ -166,11 +178,11 @@ export default function DailyReview({study,save,status,retry,close,nextLecture}:
           <div className="row"><h3>{t('本轮练习','This round')}</h3><span>{deck.length} {t('项','items')} · {t('约 10 分钟','~10 min')}</span></div>
           {deck.length ? <>
             <div className="daily-mix">{Object.entries(labels).map(([kind,label])=>
-              (kind!=='recall' || deck.some(x=>x.kind==='recall')) &&
+              ((kind!=='recall' && kind!=='oral') || deck.some(x=>x.kind===kind)) &&
               <div key={kind}><b>{deck.filter(x=>x.kind===kind).length}</b>{compact(label,language)}</div>)}</div>
-            <p className="daily-hint">{t('从已学主线和专项抽取。主线卡片和错题改答同步到原处。补遗卡片与排障题仅本轮自评。','Drawn from started lectures and workshops. Core card ratings and quiz corrections sync to their source. Foundations cards and cases are self-checked for this round only.')}</p>
+            <p className="daily-hint">{t('按已读内容和练习记录抽取。卡片标记和错题改答同步到原处。口述、补遗卡和排障题仅本轮自评。','Based on reading marks and practice. Card ratings and quiz corrections sync to their source. Oral prompts, Foundations cards and cases are self-checked for this round only.')}</p>
             <button className="primary" disabled={blocked} onClick={()=>setScreen('practice')}>{t('开始复习','Start review')}<ArrowRight/></button>
-          </> : <p className="daily-hint">{t('还没有可抽取的记录。先学习主线小节、完成补遗步骤或做一道自测。也可以在下方选做排障题。','No core material or workshop items to draw yet. Visit a section, complete a Foundations step or take a quiz. You can also explore the cases below.')}</p>}
+          </> : <p className="daily-hint">{t('还没有可抽取的记录。先标记已读小节或勾选「阅读核心概念」，或先练一张复习卡。下方的排障题可自由选做。','No core material or workshop items to draw yet. Mark a section or lecture as read, or rate a recall card. You can also explore the cases below.')}</p>}
         </div>
         <button className="daily-browse" onClick={()=>setScreen('cases')}>{t('跨讲排障','Troubleshooting')} · {diagnostics.length} {t('题','cases')}<ChevronRight size={16}/></button>
         <p className="daily-hint">{t('想接受追问？打开「AI 助教 → 快捷提问 → 阶段考核」。','For follow-up questions, open AI tutor → Quick prompts → Stage assessments.')}</p>

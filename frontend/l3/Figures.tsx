@@ -1,6 +1,6 @@
-import { useContext, useState } from 'react'
+import { useState } from 'react'
 import { curves, patterns } from '../../content/cs231n/l3/curves'
-import { ClearSelectionContext, useDynamicExample, useMaterial } from '../StudyItem'
+import { useDynamicExample } from '../StudyItem'
 import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react'
 import { descent, fitCurve, optimizers, regularized, schedule, totalSteps, trainingY, trajectory,
   validationY, type Method, type State } from './model'
@@ -227,8 +227,8 @@ export function Schedule({en}:{en:boolean}) {
   const [warmup,setWarmup]=useState(4)
   const [peak,setPeak]=useState(.1)
   const values=Array.from({length:totalSteps},(_,i)=>schedule(i+1,warmup,peak,.01))
-  useMaterial(`Warmup + cosine, warmup=${warmup}, peak=${peak}, step=${t}/${totalSteps}, η=${values[t-1].toFixed(5)}`)
-  return <figure className="l4-board opt-board schedule">
+  const example=useDynamicExample(`Warmup + cosine, warmup=${warmup}, peak=${peak}, step=${t}/${totalSteps}, η=${values[t-1].toFixed(5)}`)
+  return <figure className="l4-board opt-board schedule" data-example={example}>
     <div className="row">
       <strong>{en?'Linear warmup + cosine':'线性预热与余弦衰减'}</strong>
       <Reset en={en} onClick={()=>{setT(12);setWarmup(4);setPeak(.1)}}/>
@@ -245,7 +245,6 @@ export function Schedule({en}:{en:boolean}) {
 }
 
 export function Diagnosis({en}:{en:boolean}) {
-  const clearSelection=useContext(ClearSelectionContext)
   const [run,setRun]=useState(0)
   const [step,setStep]=useState(0)
   const [guess,setGuess]=useState<string>()
@@ -255,13 +254,12 @@ export function Diagnosis({en}:{en:boolean}) {
   const example=String.fromCharCode(65+run)
   const lang=en?0:1
   function select(i:number) {
-    clearSelection()
     setRun(i)
     setStep(0)
     setGuess(undefined)
   }
-  useMaterial(`Synthetic three-class cross-entropy, no penalty. Run ${example}, step ${step}. Train=[${train}], validation=[${validation}], gap (val − train)=${gap}.${guess?` ${patterns[pattern][lang]}. ${next[lang]}`:''}`)
-  return <figure className="l4-board opt-board diagnosis">
+  const id=useDynamicExample(`Synthetic three-class cross-entropy, no penalty. Run ${example}, step ${step}. Train=[${train}], validation=[${validation}], gap (val − train)=${gap}.${guess?` ${patterns[pattern][lang]}. ${next[lang]}`:''}`,guess)
+  return <figure className="l4-board opt-board diagnosis" data-example={id}>
     <div className="row">
       <strong>{en?'Read the curves':'训练曲线诊断'}</strong>
       <Reset en={en} onClick={()=>select(0)}/>
@@ -277,10 +275,10 @@ export function Diagnosis({en}:{en:boolean}) {
       <span className="reference-key">{en?'Validation':'验证'} {validation[step].toFixed(2)}</span>
       <span>{en?'Gap':'差值'} {gap}</span>
     </div>
-    <Scrub en={en} t={step} max={train.length-1} change={value=>{clearSelection();setStep(value)}}/>
+    <Scrub en={en} t={step} max={train.length-1} change={setStep}/>
     <small>{en?'Which pattern best fits the whole run?':'完整曲线最符合哪一种情况？'}</small>
     <div className="l4-switch">{Object.entries(patterns).map(([key,label])=>
-      <button key={key} aria-pressed={guess===key} onClick={()=>{clearSelection();setGuess(key)}}>{label[lang]}</button>)}</div>
+      <button key={key} aria-pressed={guess===key} onClick={()=>setGuess(key)}>{label[lang]}</button>)}</div>
     <div aria-live="polite">{guess && <div className="diagnosis-feedback">
       <strong>{guess===pattern?(en?'Correct':'判断正确'):(en?'Look again':'再对照曲线')} · {patterns[pattern][lang]}</strong>
       <div>{en?'First validation minimum at step ':'验证损失首次触底于第 '}{best}{en?'':' 步'} ({validation[best].toFixed(2)})</div>

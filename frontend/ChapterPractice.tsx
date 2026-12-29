@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Check, ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react'
 import type { LessonView } from './Reader'
 import type { Pair } from '../content/cs231n/lessons'
+import { rateCard } from './learningPath'
 import { useStudyItem } from './StudyItem'
 import { Parallel } from './lessonUI'
 import { chapterFor } from './chapters'
@@ -90,19 +91,18 @@ export function Review({lesson,progress,position,patchProgress,language}:LessonV
   const [index,setIndex] = useState(()=>position?.review??Math.max(0,cards.findIndex((_,i)=>!known.includes(i))))
   const [open,setOpen] = useState(false)
   useStudyItem('card',index,cards[index].front,[],open)
-  function jump(i:number,updated?:number[]) {
+  function jump(i:number,updated?:ReturnType<typeof rateCard>) {
     const review=(i+cards.length)%cards.length
     setIndex(review)
     setOpen(false)
-    patchProgress(updated?{known:updated}:{},{review})
+    patchProgress(updated?{known:updated.known}:{},updated?{review,revisit:updated.revisit}:{review})
   }
   function grade(mastered:boolean) {
-    const list = known.filter(i=>i!==index)
-    if(mastered)list.push(index)
+    const updated=rateCard(known,position?.revisit,index,mastered)
     for(let n=1;n<cards.length;n++){
-      if(!list.includes((index+n)%cards.length))return jump(index+n,list)
+      if(!updated.known.includes((index+n)%cards.length))return jump(index+n,updated)
     }
-    jump(mastered ? index+1 : index,list)
+    jump(mastered ? index+1 : index,updated)
   }
   return <>
     <div className="row"><h3>{en?'Recall cards':'复习卡片'}</h3><span className="score">{en?'Known':'已掌握'} {known.length} / {cards.length}</span></div>

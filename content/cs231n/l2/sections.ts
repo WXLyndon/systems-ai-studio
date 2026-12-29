@@ -48,8 +48,8 @@ export const sections: GuidedSection[] = [
     intro: ['To recognize cars in new videos, you need a fair rehearsal. Adjacent frames are almost copies. Keep frames from the same video together. Which row below should decide k?',
       '想让模型认出新视频中的汽车，就要拿没见过的视频练习评估。相邻帧几乎一样，要按视频分组划分。看下面两行成绩，你会用哪行选 k？'],
     blocks: [
-      {text: ['Train on the training split. Use validation data to select hyperparameters such as k and the distance metric. Keep the test set untouched until the procedure is fixed.',
-        '训练集用来拟合模型，验证集用来选择 k、距离度量等超参数。测试集留到整个方案定下来之后，做最终评估。']},
+      {text: ['Fit the model and any preprocessing statistics, such as the mean pixel value, on the training split. Use validation data to select hyperparameters such as k and the distance metric. Keep the test set untouched until the procedure is fixed.',
+        '训练集用来拟合模型。预处理需要的像素均值也只从训练集计算。验证集用来选择 k、距离度量等超参数。测试集留到整个方案定下来之后，做最终评估。']},
       {math: m`\begin{array}{c|ccc}k&1&3&7\\\hline \mathrm{train}&100\%&94\%&88\%\\ \mathrm{val}&69\%&76\%&73\%\end{array}`,
         text: ['In this example, training accuracy favors k = 1 because each distinct point can retrieve itself. Validation accuracy favors k = 3. Report the test accuracy for the selected procedure, even if it disappoints.',
           '这个例子中，每个不同的训练点都能找到自己，训练准确率偏向 k = 1。按验证准确率应选 k = 3。即使最终测试结果不理想，也应如实记录。']},
@@ -70,8 +70,8 @@ export const sections: GuidedSection[] = [
         text: ['Use zero bias and class order cat, plane, dog. Sample 1 gives 1 × 1 + 1 × 1 = 2 for cat. Its other scores are 1 and 0. Sample 2 flips the second feature and now dog wins. These two rows will reappear in the notebook.',
           '偏置取零，类别顺序为猫、飞机、狗。样本 1 的猫分数为 1 × 1 + 1 × 1 = 2，其余两类是 1 和 0。样本 2 把第二个特征变号，狗就赢了。后面的 Notebook 会继续用这两行。']},
       {math: m`S=XW+b,\quad (N,D)(D,C)\to(N,C),\quad b\in\mathbb R^C`,
-        text: ['X holds N rows of D features. Each column of W scores one of C classes. The bias b adds the same class offsets to every row. For 64 CIFAR images, S holds 64 × 10 scores.',
-          'X 的 N 行是 N 个样本，每行有 D 个特征。W 的每列给一个类别打分，共 C 类。偏置 b 给每行加上同一组类别分数。64 张 CIFAR 图片得到 64 × 10 个分数。']},
+        text: ['X holds N rows of D features. Each column of W scores one of C classes. The bias b adds the same class offsets to every row. For 64 CIFAR images, S holds 64 × 10 scores. The slides use a column for each image in Wx, so their weights are transposed relative to ours.',
+          'X 的 N 行是 N 个样本，每行有 D 个特征。W 的每列给一个类别打分，共 C 类。偏置 b 给每行加上同一组类别分数。64 张 CIFAR 图片得到 64 × 10 个分数。课件的 Wx 把一张图写成一列，每类权重占一行。这里把图片按行排成 X，所以 XW 里的 W 也要转置，每类占一列。']},
     ],
     detail: {level:'deeper', title:['Match the slide notation to NumPy and count parameters', '对照课件的列向量写法，核算参数量'], blocks: [
         {math: m`W=W_{\rm col}^{\mathsf T},\quad s=W_{\rm col}x+b,\quad W_{\rm col}\in\mathbb R^{C\times D},\quad x\in\mathbb R^{D\times1}`,
