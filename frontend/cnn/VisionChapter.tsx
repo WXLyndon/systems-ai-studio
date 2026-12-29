@@ -6,7 +6,9 @@ import { download } from '../Notes'
 import { sections as l5, reference as reference5 } from '../../content/cs231n/l5/sections'
 import { sections as l6, reference as reference6 } from '../../content/cs231n/l6/sections'
 import { Workshop, notes } from '../Workshop'
-import { useStudyItem } from '../StudyItem'
+import { useDynamicExample, useStudyItem } from '../StudyItem'
+import { basics, walkthrough } from '../../content/cs231n/l6/firstRun'
+import firstRun from '../../content/cs231n/l6/first_run.py?raw'
 import { steps, checks } from '../../content/cs231n/l6/workshop'
 import { reviewNotebook } from '../../content/cs231n/resources'
 import conv from '../../content/cs231n/l5/convolution.py?raw'
@@ -22,6 +24,7 @@ import { path as path6 } from '../../content/cs231n/l6/path'
 import { LectureGuide } from '../LectureGuide'
 import { Features, Channels, Shapes, Transfer } from './Examples'
 import { Lab, labs } from './Labs'
+import { CifarPractice } from './CifarPractice'
 import { ErrorAnalysis } from './ErrorAnalysis'
 
 const codeSections = {5:[6,4,7],6:[2,6,7,8,9]}
@@ -69,17 +72,22 @@ const tasks:Record<5|6,{name:string;task:Pair;hint:Pair}[]> = {
       hint:['Freeze randomness during a numerical gradient check. Compare test-mode outputs with the original inputs.',
         '数值梯度检查时先固定随机性。测试模式下要对照输出与原输入。']},
     {name:'Q4 · PyTorch.ipynb',
-      task:['Complete the workshop first. On CIFAR-10, establish a baseline, then change one design decision per run. Compare validation accuracy with the same split and training budget.',
-        '先完成专项实践。回到 CIFAR-10 后建立基线，每次只改一项设计。在相同划分和训练预算下比较验证准确率。'],
+      task:['Start with the four basic steps. On CIFAR-10, establish a baseline, then change one design decision per run. Compare validation accuracy with the same split and training budget.',
+        '先完成 PyTorch 基础四步。回到 CIFAR-10 后建立基线，每次只改一项设计。在相同划分和训练预算下比较验证准确率。'],
       hint:['Check BN buffers before and after validation, class-index dtype and optimizer parameters. Reserve the test split for a final estimate.',
         '检查验证前后的 BN 缓冲区、类别标签类型和优化器参数。测试集留给最后评估。']},
   ],
 }
 
-function Assignment({id,language}:{id:5|6;language:LessonView['language']}) {
-  useStudyItem('assignment',id,['Assignment 2','编程作业 2'],tasks[id].flatMap(t=>[t.name,...t.task]))
+function Assignment({id,language,capture,workshop}:{id:5|6}&Pick<LessonView,'language'|'capture'|'workshop'>) {
+  const [more,setMore]=useState(false)
+  const extra=useDynamicExample(more?tasks[id].flatMap(t=>[t.name,...t.task]).join('\n'):undefined)
+  useStudyItem('assignment',id,id===5?['Assignment 2','编程作业 2']:['Q4 · CIFAR-10','Q4 · CIFAR-10 对照实验'],
+    id===5?tasks[id].flatMap(t=>[t.name,...t.task]):[
+      'Implement a CNN, an update and validation. Compare A and B at minimum validation CE, changing only train-time flips.',
+      '独立写小网络、训练和验证。按最低验证交叉熵比较 A、B 两组，只改变训练时的随机水平翻转。'])
   const en=language==='en'
-  return <>
+  const assignments=<>
     <Title language={language} text={id===5?['A2 · Convolution and pooling','实现卷积与池化']:['A2 · Normalization and training','归一化与网络训练']}/>
     <Parallel language={language} text={id===5?
       ['Run the three independent example cells in order on CPU before starting Q3. Check the first output 3, the shared weight gradient 10, the center input gradient −6 at S = 1, P = 0 with dY = j − i and the 1,562 parameters. Use your own Stanford copy for the assignment.',
@@ -92,8 +100,59 @@ function Assignment({id,language}:{id:5|6;language:LessonView['language']}) {
       <h3>{t.name}</h3><Parallel language={language} text={t.task}/>
       <details><summary>{en?'Debugging hint':'调试提示'}</summary><Parallel language={language} text={t.hint}/></details>
     </section>)}
-    {id===6 && <ErrorAnalysis language={language}/>}
   </>
+  if(id===5) return assignments
+  return <>
+    <CifarPractice language={language} capture={capture} workshop={workshop}/>
+    <ErrorAnalysis language={language}/>
+    <details className="l4-board" data-example={extra} onToggle={e=>setMore(e.currentTarget.open)}>
+      <summary>{en?'Optional · Architecture notebook and official A2 tasks':'选学 · 架构示例与官方 A2 作业'}</summary>
+      {assignments}
+    </details>
+  </>
+}
+
+const first = makeNotebook('CS231n-PyTorch-First-Run.ipynb','first_run.py',firstRun,i=>
+  [notes(basics[i]),...walkthrough[i].map(t=>t.explain.join('\n\n'))].join('\n\n'))
+const practice = makeNotebook('CS231n-PyTorch-Practice.ipynb','practice.py',starter(firstRun),i=>
+  'Replace each TODO and its exception. / 替换 TODO 和对应的异常。\n\n'+notes(basics[i]))
+
+function Trace({index,language}:{index:number;language:LessonView['language']}) {
+  const [active,setActive]=useState(0)
+  const lines=first.cells[index].source.split('\n').map(s=>s.trim())
+  const trace=walkthrough[index]
+  const code=trace.map(t=>lines.find(s=>s.startsWith(t.line)))
+  const explanation=trace[active].explain
+  const example=useDynamicExample(['Active line · '+code[active],...explanation,...code].join('\n'))
+  return <div className="torch-trace" data-example={example}>
+    {index===0 && <div className="stripe-samples" aria-hidden="true">
+      {[0,1].map(label=><span key={label}>
+        <svg viewBox="0 0 80 80">
+          {Array.from({length:64},(_,i)=>{
+            const x=i%8, y=Math.floor(i/8), pos=label?y:x
+            return <rect key={i} x={x*10} y={y*10} width={9} height={9} rx={1.5}
+              fill={pos===3 || pos===4?'var(--mint)':'#353d49'}/>
+          })}
+        </svg>y = {label}
+      </span>)}
+    </div>}
+    <p className="eyebrow">{language==='en'?'Select a key line to trace its effect':'点一行，看看这一步改变了什么'}</p>
+    {code.map((line,i)=><button key={i} aria-pressed={active===i} onClick={()=>setActive(i)}>
+      <span>{i+1}</span><code>{line}</code>
+    </button>)}
+    <div aria-live="polite"><Parallel language={language} text={explanation}/></div>
+  </div>
+}
+
+function FirstCell({index,language}:{index:number;language:LessonView['language']}) {
+  const [mode,setMode]=useState(0)
+  const en=language==='en', step=basics[index]
+  useStudyItem('assignment',index,step.heading,[...step.intro,...step.tip])
+  return <div className="cnn-demo">
+    <Switch choices={en?['Key lines','Try · TODO','Full cell']:['逐行读','自己写 · TODO','完整代码']} index={mode} set={setMode}/>
+    {mode===0?<Trace index={index} language={language}/>:
+      <CodeCell key={mode} id={index} en={en} book={mode===1?practice:first} exercise={mode===1}/>}
+  </div>
 }
 
 function TorchCell({index,en}:{index:number;en:boolean}) {
@@ -105,21 +164,36 @@ function TorchCell({index,en}:{index:number;en:boolean}) {
 }
 
 export function TorchWorkshop(props:LessonView) {
-  const {language}=props
+  const {language,progress}=props
   const en=language==='en'
-  return <div className="cnn"><Workshop {...props} steps={steps} checks={checks}
+  const advanced=(progress.section??0)>=basics.length
+  const [extended,setExtended]=useState(advanced)
+  const full=extended || advanced
+  const reference=full?workshop:first
+  function switchPath(i:number) {
+    setExtended(i===1)
+    if(!i && advanced) props.patchProgress({section:0})
+  }
+  return <div className="cnn"><Workshop {...props} steps={full?steps:basics} checks={checks}
     finish={['Ready for A2 Q4.','可以开始 A2 Q4 的 CIFAR-10 实践。']}
-    activity={i=><TorchCell index={i} en={en}/>}>
+    activity={i=>full?<TorchCell index={i} en={en}/>:<FirstCell index={i} language={language}/>}>
     <Title language={language} text={['PyTorch · Train a stripe classifier','PyTorch 专项 · 训练条纹分类器']}/>
+    <Switch choices={en?['First four steps','Optional · All seven']:['基础四步','选学 · 完整七步']} index={Number(full)} set={switchPath}/>
+    {!full?<Parallel language={language} text={['Run the four cells in order on CPU with PyTorch. Then close the example and replace the five TODOs and their exceptions. Verify each output yourself. The sidebar counts all seven checks, including three optional ones.',
+      '先用 PyTorch 在 CPU 上顺序跑通四格。关掉示例，自己填练习版的 5 处 TODO，替换对应异常。核对输出再确认，两版共用前四步检查记录，侧栏总数含 3 步选学。']}/>:
     <Parallel language={language} text={['Replace all 10 TODOs and their exceptions in the exercise. Run the seven cells in order. Check the reference separately. Answer each question here and confirm the run yourself. Progress is separate from L6 assignments. No code or results are uploaded to the studio.',
-      '在练习版中替换 10 处 TODO 和对应的异常，顺序运行七格。参考版可单独运行对照。每步答对检查题，再手动确认运行结果。专项进度与 L6 作业分开记录，平台不接收运行代码或结果。']}/>
+      '在练习版中替换 10 处 TODO 和对应的异常，顺序运行七格。参考版可单独运行对照。每步答对检查题，再手动确认运行结果。专项进度与 L6 作业分开记录，平台不接收运行代码或结果。']}/>}
     <div className="code-controls">
-      <NotebookButton book={exercise} en={en} label={en?'Exercise Notebook':'练习版 Notebook'}/>
-      <NotebookButton book={workshop} en={en} label={en?'Reference Notebook':'参考版 Notebook'}/>
-      <button className="secondary" onClick={()=>download(workshop.script,workshop.python)}><Download/>{en?'Reference .py':'参考代码 .py'}</button>
+      {!full && <NotebookButton book={first} en={en} label={en?'Run first · Notebook':'先跑示例 Notebook'}/>}
+      <NotebookButton book={full?exercise:practice} en={en} label={en?'Exercise Notebook':'练习版 Notebook'}/>
+      {full && <NotebookButton book={workshop} en={en} label={en?'Reference Notebook':'参考版 Notebook'}/>}
+      <button className="secondary" onClick={()=>download(reference.script,reference.python)}><Download/>{en?'Reference .py':'参考代码 .py'}</button>
     </div>
-    {assignmentLinks(en)}
-  </Workshop></div>
+    {full && assignmentLinks(en)}
+  </Workshop>
+  {!full && basics.every((_,i)=>progress.known?.includes(i)) &&
+    <button className="primary" onClick={()=>props.go('assignment')}>{en?'Train on CIFAR-10 →':'进入 CIFAR-10 对照实验 →'}</button>}
+  </div>
 }
 
 export default function VisionChapter(props:LessonView) {
@@ -163,7 +237,7 @@ export default function VisionChapter(props:LessonView) {
       illustration={illustration} extra={i=>sections[i].optional && code(i)}
       detailIllustration={code}/>}
     {tab==='visualizer' && <Lab id={id} language={language}/>}
-    {tab==='assignment' && <Assignment id={id} language={language}/>}
+    {tab==='assignment' && <Assignment id={id} language={language} capture={props.capture} workshop={props.workshop}/>}
     {tab==='quiz' && <Test {...props}/>}
     {tab==='review' && <Review {...props}/>}
   </div>

@@ -45,6 +45,7 @@ export function Workshop({lesson,progress,language,patchProgress,capture,steps,c
   const {choices,lines}=quizOptions(workshopFor(lesson.id)!.key,index,q.options)
   useMaterial([...q.ask,...lines].join('\n'),'check')
   const known=progress.known??[], answers=progress.answers??{}
+  const verified=steps.filter((_,i)=>known.includes(i)).length
   const done=known.includes(index), correct=answers[index]===q.correct
   const nav=useRef<HTMLDivElement>(null)
   function jump(i:number) {
@@ -57,7 +58,7 @@ export function Workshop({lesson,progress,language,patchProgress,capture,steps,c
   return <div className="l4 workshop">
     {children}
     <div className="torch-steps" ref={nav}>
-      <div className="row"><h3>{supplement?(en?'Study alongside lectures':'随讲补遗'):(en?'CPU workshop':'CPU 实践')}</h3><span className="score">{known.length} / {steps.length}</span></div>
+      <div className="row"><h3>{supplement?(en?'Study alongside lectures':'随讲补遗'):(en?'CPU workshop':'CPU 实践')}</h3><span className="score">{verified} / {steps.length}</span></div>
       <div className="number-strip" style={navigationColumns(steps.length,6,3)}>{steps.map((s,i)=><button key={i} className={known.includes(i)?'good':''}
         aria-current={index===i?'step':undefined} onClick={()=>jump(i)}>{i+1} · {compact(s.label,language)}</button>)}</div>
     </div>
@@ -87,6 +88,6 @@ export function Workshop({lesson,progress,language,patchProgress,capture,steps,c
       {index<steps.length-1 && <button className="secondary" onClick={()=>jump(index+1)}>{en?'Next step':'下一步'}</button>}
       <button className="excerpt" onClick={()=>capture(notes(section,true,language))}>{en?'Save to notes':'摘录到笔记'}</button>
     </div>
-    {known.length===steps.length && <p className="score">{known.length}/{steps.length} · {compact(finish,language)}</p>}
+    {verified===steps.length && <p className="score">{verified}/{steps.length} · {compact(finish,language)}</p>}
   </div>
 }

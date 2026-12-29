@@ -4,6 +4,7 @@ from copy import deepcopy
 import io
 from pathlib import Path
 import unittest
+from tempfile import TemporaryDirectory
 
 import numpy as np
 import torch
@@ -67,6 +68,149 @@ class NotebookChecks(unittest.TestCase):
         self.assertEqual(counts[0, 0], 50)
         np.testing.assert_array_equal(most_common(report["counts"]), [[0, 1], [1, 2]])
         self.assertEqual(len(most_common(np.eye(3, dtype=int))), 0)
+
+    def test_first_run_reloads_best_weights_and_handles_short_batches(self):
+        scope = run(cells("l6/first_run.py"))
+        self.assertLess(scope["curve"][-1], scope["curve"][0])
+        self.assertGreaterEqual(scope["accuracy"], .9)
+        saved = scope["saved"]
+        self.assertFalse(saved.training)
+        x, y = scope["valid"].dataset.tensors
+        with torch.no_grad():
+            scores = saved(x)
+            targets = scores.argmax(1)
+            targets[-2:] = 1 - targets[-2:]
+            expected = scope["criterion"](scores, targets).item()
+        loss, acc = scope["evaluate"](saved, [(x[:16], targets[:16]), (x[16:], targets[16:])])
+        self.assertAlmostEqual(loss, expected, places=5)
+        self.assertAlmostEqual(acc, 16/18)
+        with torch.no_grad():
+            scope["model"][-1].weight.zero_()
+        self.assertGreater(scope["best"]["5.weight"].abs().sum().item(), 0)
+        torch.testing.assert_close(saved.state_dict(), scope["best"])
+
+    def test_first_run_gives_specific_feedback_for_training_errors(self):
+        for cell, old, reason in [
+                (0, ", shuffle=True", "shuffle"),
+                (2, "    opt.zero_grad(set_to_none=True)", "zero_grad"),
+                (2, "    loss.backward()", "backward"),
+                (2, "    opt.step()", "step"),
+                (3, "    net.eval()", "eval"),
+                (3, "    model.train()", "train mode"),
+                (3, " * len(y)", "Weight batch losses")]:
+            with self.subTest(old=old):
+                code = cells("l6/first_run.py")
+                self.assertEqual(code[cell].count(old), 1)
+                code[cell] = code[cell].replace(old, "")
+                with self.assertRaisesRegex(AssertionError, reason):
+                    run(code[:cell+1])
+
+    def test_debug_bench_never_swallows_an_unrelated_runtime_error(self):
+        check = run(cells("l6/workshop.py"))["expect_error"]
+
+        def unrelated():
+            raise RuntimeError("unrelated failure")
+
+        with self.assertRaisesRegex(RuntimeError, "unrelated failure"):
+            check(unrelated, "stride", "layout")
+        with self.assertRaisesRegex(AssertionError, "unexpectedly passed"):
+            check(lambda: None, "stride", "layout")
+
+    def test_cifar_local_input_split_statistics_and_rejections(self):
+        source = cells("l6/cifar.py")[0]
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "train.npz"
+            labels = np.repeat(np.arange(10), 125)
+            images = np.random.default_rng(19).integers(0, 256, (1250, 32, 32, 3), dtype=np.uint8)
+            np.savez(path, images=images, labels=labels)
+            scope = run([source.replace("path = None", f"path = {str(path)!r}")])
+            ids, val = scope["train_ids"], scope["val_ids"]
+            self.assertEqual(len(np.union1d(ids, val)), 1250)
+            np.testing.assert_array_equal(np.bincount(labels[ids]), [100]*10)
+            np.testing.assert_array_equal(np.bincount(labels[val]), [25]*10)
+            mean = images[ids].mean((0, 1, 2)) / 255
+            std = images[ids].std((0, 1, 2)) / 255
+            np.testing.assert_allclose(scope["val_x"].permute(0, 2, 3, 1), (images[val]/255-mean)/std, atol=1e-6)
+            np.testing.assert_array_equal(scope["val_y"], labels[val])
+            for x, y in [(images[:2].astype(float), labels[:2]), (images[:2], labels[:1]),
+                         (images[:2], [-1, 0]), (images[:2], [1, 10]), (images[:2], [.1, 1.]),
+                         (images[:2, :, :, 0], labels[:2]), (np.array(0, dtype=np.uint8), [1])]:
+                np.savez(path, images=x, labels=y)
+                with self.assertRaises(ValueError):
+                    scope["load_images"](path)
+            with self.assertRaisesRegex(ValueError, "class 9"):
+                scope["partition"](labels[:-1], 100, 25)
+
+    def test_cifar_controls_replay_and_exclude_validation_from_training(self):
+        code = cells("l6/cifar.py")
+        scope = run(code[:2])
+        train, val = scope["train_x"].clone(), scope["val_x"].clone()
+        run(code[2:], scope)
+        torch.testing.assert_close(scope["train_x"], train)
+        torch.testing.assert_close(scope["val_x"], val)
+        for batches in scope["batches"]:
+            torch.testing.assert_close(torch.cat(batches).sort().values, torch.arange(len(train)))
+        for name, (epoch, history, probs) in scope["runs"].items():
+            self.assertEqual(epoch, 1 + np.argmin([row[2] for row in history]))
+            expected = probs[np.arange(len(probs)), scope["val_labels"]]
+            self.assertAlmostEqual(-np.log(expected).mean().item(), history[epoch-1][2], places=5)
+            self.assertAlmostEqual((probs.argmax(1) == scope["val_labels"]).mean(), history[epoch-1][3])
+            with redirect_stdout(io.StringIO()):
+                replay = scope["fit"](name, flip=name == "B")
+            self.assertEqual(replay[:2], (epoch, history))
+            np.testing.assert_array_equal(replay[2], probs)
+        scope["val_y"] = (scope["val_y"] + 1) % 10
+        with redirect_stdout(io.StringIO()):
+            changed = scope["fit"]("A")[1]
+        np.testing.assert_array_equal(np.array(changed)[:, :2], np.array(scope["runs"]["A"][1])[:, :2])
+
+    def test_cifar_only_flips_training_images_horizontally(self):
+        code = cells("l6/cifar.py")
+        scope = run(code[:2])
+        original = scope["update"]
+        steps = []
+        optimizers = set()
+
+        def observe(net, opt, x, y):
+            group = opt.param_groups[0]
+            steps.append((x.clone(), y.clone(), group["lr"], group["weight_decay"]))
+            if opt not in optimizers:
+                optimizers.add(opt)
+                torch.testing.assert_close(net.state_dict(), scope["initial"].state_dict())
+            original(net, opt, x, y)
+
+        scope["update"] = observe
+        run(code[2:], scope)
+        order = [ids for epoch in scope["batches"] for ids in epoch]
+        self.assertEqual(len(optimizers), 2)
+        self.assertEqual(len(steps), 2 * len(order))
+        flips = 0
+        for i, ids in enumerate(order):
+            a, labels_a, *settings = steps[i]
+            b, labels_b, *other = steps[i+len(order)]
+            self.assertEqual(settings, other)
+            torch.testing.assert_close(a, scope["train_x"][ids])
+            torch.testing.assert_close(labels_a, scope["train_y"][ids])
+            torch.testing.assert_close(labels_b, labels_a)
+            changed = (a != b).flatten(1).any(1)
+            torch.testing.assert_close(b[changed], a[changed].flip(-1))
+            flips += int(changed.sum())
+        self.assertGreater(flips, 0)
+        self.assertLess(flips, len(scope["train_x"]) * scope["epochs"])
+
+    def test_cifar_rejects_incorrect_evaluation_and_update(self):
+        for old, new, reason in [
+                ("net.eval()", "net.train()", "eval"),
+                ("net.train()", "net.eval()", "train"),
+                ("return loss, accuracy, scores.softmax(1)", "return loss, accuracy, scores", "probabilities"),
+                ("loss = criterion(scores, y).item()", "loss = criterion(scores[:64], y[:64]).item()", "Average"),
+                ("    opt.step()", "", "step")]:
+            with self.subTest(old=old):
+                code = cells("l6/cifar.py")[:2]
+                self.assertEqual(code[1].count(old), 1)
+                code[1] = code[1].replace(old, new)
+                with self.assertRaisesRegex(AssertionError, reason):
+                    run(code)
 
     def test_workshop_accepts_tensor_metric_accumulators(self):
         code = cells("l6/workshop.py")

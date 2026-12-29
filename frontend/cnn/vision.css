@@ -84,3 +84,21 @@
 @container (max-width:460px) {
   .feature-maps { grid-template-columns:repeat(2,minmax(0,1fr)) }
 }
+
+.torch-trace { margin:16px 0; padding:14px; border:1px solid var(--border); border-radius:12px; background:#10141b }
+.torch-trace button { display:flex; justify-content:flex-start; gap:12px; width:100%; padding:9px; text-align:left; color:var(--copy); font:13px/1.5 var(--mono); white-space:normal; border-radius:6px }
+.torch-trace button span { color:var(--muted) }
+.torch-trace button[aria-pressed=true] { color:var(--mint); background:#183530 }
+.torch-trace button:hover { outline:1px solid var(--mint) }
+.torch-trace code { overflow-wrap:anywhere; white-space:pre-wrap }
+
+.cifar-check { margin:20px 0; padding:16px 0; border-block:1px solid var(--border) }
+.cifar-check svg { display:block; width:100% }
+.cifar-epochs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)) }
+.cifar-epochs button { display:block; padding:8px 1px; border:1px solid transparent; border-radius:8px; font-size:13px; white-space:normal; overflow-wrap:anywhere }
+.cifar-epochs button span { display:block; margin-top:4px; font:13px var(--mono) }
+.cifar-epochs button[aria-pressed=true],.cifar-epochs button:hover { border-color:var(--mint); background:#10141b }
+.cifar button.secondary { white-space:normal }
+.stripe-samples { display:flex; justify-content:center; gap:22px; flex-wrap:wrap; margin:14px auto; font:13px var(--mono); color:var(--copy) }
+.stripe-samples svg { display:block; width:84px; margin:0 auto 6px }
+.stripe-samples span { text-align:center }

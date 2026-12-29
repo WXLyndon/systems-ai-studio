@@ -82,6 +82,7 @@ def check_update(x, y, message):
     # Use batch statistics even if the previous update ended in eval mode.
     clean = deepcopy(model).train()
     expected = torch.autograd.grad(criterion(clean(x), y), tuple(clean.parameters()))
+    # Deliberate stale gradients to test zero_grad(). / 故意留下旧梯度，检查清零。
     for p in model.parameters():
         p.grad = torch.ones_like(p)
     loss = update(x, y)
@@ -173,6 +174,7 @@ def check_controls():
                                    msg=f"Compute validation loss over the {size} supplied samples")
 
 check_controls()
+print("Control passed · 对照通过 → last two labels deliberately flipped / 仅对照组翻转最后两个标签")
 
 # %% Restore and compare
 # Only load the checkpoint this notebook created.
@@ -318,18 +320,20 @@ check_snapshot(last, buffer)
 print("Replay OK, next LR", schedule.get_last_lr())
 
 # %% Diagnostic bench · reproduce a failure before fixing it
-def expect_error(action):
+def expect_error(action, message, fix):
     try:
         action()
     except RuntimeError as error:
-        print("Expected:", str(error).splitlines()[0])
+        if message not in str(error).lower():
+            raise
+        print("Expected · 预期故障 →", fix, "|", str(error).splitlines()[0])
     else:
         raise AssertionError("The negative control unexpectedly passed")
 
 t = torch.arange(6).reshape(2, 3).T
-expect_error(lambda: t.view(-1))
+expect_error(lambda: t.view(-1), "stride", "reshape or contiguous / 先处理非连续布局")
 torch.testing.assert_close(t.reshape(-1), t.contiguous().view(-1))
-expect_error(lambda: criterion(logits, labels.float()))
+expect_error(lambda: criterion(logits, labels.float()), "long", "use long class IDs / 类别编号转 long")
 device = next(selected.parameters()).device
 # A device guard also works on a CPU-only machine.
 def checked_forward(x):
@@ -337,7 +341,8 @@ def checked_forward(x):
         raise RuntimeError(f"input {x.device}, model {device}")
     return selected(x)
 
-expect_error(lambda: checked_forward(torch.empty_like(images, device="meta")))
+expect_error(lambda: checked_forward(torch.empty_like(images, device="meta")), "input meta, model",
+             "match devices / 输入与模型放在同一设备")
 scores = checked_forward(images.to(device))
 assert torch.isfinite(criterion(scores, labels.to(device=device, dtype=torch.long)))
 
@@ -352,6 +357,7 @@ assert id(probe[-1].weight) not in owned
 before = probe[-1].weight.detach().clone()
 old_opt.step()
 assert torch.equal(probe[-1].weight, before)
+print("Expected · 预期故障 → detach blocks the backbone, old optimizer misses the new head / 梯度截断，旧优化器漏掉新头")
 # Task: Build grouped = AdamW with each probe parameter exactly once and one shared positive learning rate. Decay matrices and kernels at 0.01, vectors at zero. / 为 probe 构建 grouped，每个参数恰好加入一次，共用正学习率。矩阵和卷积核衰减 0.01，向量不衰减。
 grouped = torch.optim.AdamW([
     {"params": [p for p in probe.parameters() if p.ndim > 1], "weight_decay": 0.01},

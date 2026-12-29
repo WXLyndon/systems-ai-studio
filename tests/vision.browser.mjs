@@ -150,3 +150,103 @@ export async function checkVisionWorkshop(page,url) {
   assert.deepEqual([record.l6Section,record.l6Known.length,record.torchSection,record.torchKnown.length],[9,10,6,7])
   assert.deepEqual([record.l6Answers[8],record.l6Answers[9],record.torchAnswers[5],record.torchAnswers[6]],[1,2,0,1])
 }
+
+export async function checkFirstTrainingRun(page,url) {
+  let revision=0
+  let state={lesson:6,tab:'assignment',language:'zh',entries:{6:{
+    torchOpen:true,torchSection:6,torchKnown:[6],torchAnswers:{6:1},note:'保留原笔记',
+  }}}
+  await page.route('**/api/journal',route=>{
+    const req=route.request()
+    if(req.method()==='PUT') {
+      state=req.postDataJSON().state
+      return route.fulfill({json:{revision:++revision}})
+    }
+    return route.fulfill({headers:{'X-Studio-Instance':'first-run'},json:{state,revision}})
+  })
+  const button=name=>page.getByRole('button',{name,exact:true})
+  const score=text=>page.locator('.torch-steps .score').filter({hasText:text}).waitFor()
+  async function notebook(label,name) {
+    const [file]=await Promise.all([page.waitForEvent('download'),button(label).click()])
+    assert.equal(file.suggestedFilename(),'CS231n-'+name+'.ipynb')
+    const {cells}=JSON.parse(await readFile(await file.path(),'utf8'))
+    const code=cells.filter(c=>c.cell_type==='code')
+    assert.ok(cells.every(c=>c.source.trim()))
+    assert.equal(code.length,name.startsWith('PyTorch')?4:5)
+    return code.map(c=>c.source).join('\n')
+  }
+  await page.goto(url)
+  await score('1 / 7')
+  await button('基础四步').click()
+  await score('0 / 4')
+  const first=await notebook('先跑示例 Notebook','PyTorch-First-Run')
+  const practice=await notebook('练习版 Notebook','PyTorch-Practice')
+  assert.match(first,/saved.load_state_dict/)
+  assert.equal(practice.match(/# TODO:/g).length,5)
+  assert.doesNotMatch(practice,/opt\.step\(\)/)
+  const answers=['(2,1,8,8)','logits + int64 labels','step()','4/3']
+  for(const [i,text] of answers.entries()) {
+    const lines=page.locator('.torch-trace button')
+    await lines.first().waitFor()
+    for(const line of await lines.all()) {
+      await line.click()
+      assert.equal(await line.getAttribute('aria-pressed'),'true')
+      assert.ok(first.includes(await line.locator('code').innerText()))
+    }
+    await button('自己写 · TODO').click()
+    const code=page.locator('.cnn .code-cell code')
+    assert.ok(practice.includes((await code.textContent()).trim()))
+    await button('完整代码').click()
+    assert.ok(first.includes((await code.textContent()).trim()))
+    const confirm=button('我已运行并核对结果')
+    if(i===2) {
+      await page.locator('.cnn .answers button').filter({hasText:'backward()'}).click()
+      await page.locator('.explanation').filter({hasText:'再试一次'}).waitFor()
+      assert.ok(await confirm.isDisabled())
+    }
+    await page.locator('.cnn .answers button').filter({hasText:text}).click()
+    await confirm.click()
+    if(i<3) await button('下一步').click()
+  }
+  await score('4 / 4')
+  await button('已验证 · 撤销').click()
+  assert.equal(await button('进入 CIFAR-10 对照实验 →').count(),0)
+  await button('我已运行并核对结果').click()
+  await button('选学 · 完整七步').click()
+  await score('5 / 7')
+  await button('基础四步').click()
+  await score('4 / 4')
+  await page.getByText('已保存到本地',{exact:true}).waitFor()
+  await page.reload()
+  await button('进入 CIFAR-10 对照实验 →').click()
+  const reference=await notebook('下载对照参考版','CIFAR10-Comparison')
+  const independent=await notebook('下载独立练习','CIFAR10-Practice')
+  assert.match(reference,/fit\("B", flip=True\)/)
+  assert.equal(independent.match(/# TODO:/g).length,3)
+  for(const code of [reference,independent]) {
+    assert.match(code,/def error_analysis/)
+    assert.match(code,/val_ids\[i\]/)
+    assert.doesNotMatch(code,/Toy example only/)
+  }
+  await page.setViewportSize({width:320,height:740})
+  await page.locator('.cifar-epochs button').filter({hasText:'第 4 轮'}).click()
+  const feedback=page.locator('.cifar-check [role=status]')
+  assert.match(await feedback.innerText(),/训练损失/)
+  await page.locator('.cifar-epochs button').filter({hasText:'第 2 轮'}).click()
+  assert.match(await feedback.innerText(),/过拟合/)
+  await button('难分的错例').click()
+  assert.match(await page.locator('.error-analysis').innerText(),/鸟 32%/)
+  assert.deepEqual(await page.locator('main .scroll,.cifar-epochs button,.cifar button.secondary').evaluateAll(
+    els=>els.filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>el.className)),[])
+  await page.setViewportSize({width:1440,height:900})
+  await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/journal') && r.request().method()==='PUT'),
+    button('把实验记录模板加入笔记').click()])
+  const record=state.entries[6]
+  assert.match(record.note,/^保留原笔记[\s\S]*独立训练验收[\s\S]*是否过拟合/)
+  assert.deepEqual(record.torchKnown.slice().sort(),[0,1,2,3,6])
+  assert.equal(record.torchAnswers[6],1)
+  assert.ok(!record.practice && !record.torchOpen)
+  await button('从 PyTorch 第一步开始').click()
+  await score('4 / 4')
+  assert.equal(await page.locator('.torch-steps button').first().getAttribute('aria-current'),'step')
+}

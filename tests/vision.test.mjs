@@ -9,6 +9,7 @@ import {sections as l5} from '../content/cs231n/l5/sections.ts'
 import {sections as l6} from '../content/cs231n/l6/sections.ts'
 import {questions as q5,cards as c5} from '../content/cs231n/l5/practice.ts'
 import {questions as q6,cards as c6} from '../content/cs231n/l6/practice.ts'
+import {basics,walkthrough} from '../content/cs231n/l6/firstRun.ts'
 import {steps,checks} from '../content/cs231n/l6/workshop.ts'
 import {stripeFeatures,channelResponses,inputGradient,square,pixels,convolve,kernels,pool,field,costs,normalization,initial,residual,normBackward,dropout,classReport} from '../frontend/cnn/model.ts'
 import {starter} from '../frontend/starter.ts'
@@ -182,6 +183,32 @@ test('the AMP guide weights microbatch means before backward and unscales once p
     assert.match(text,language===0?/scale fixed/i:/缩放倍数保持不变/)
     assert.match(text,/opt\.zero_grad\(\).*scaler\.scale\(weight \* loss\)\.backward\(\).*scaler\.unscale_\(opt\).*(clip|裁剪).*scaler\.step\(opt\).*scaler\.update\(\)/)
     assert.doesNotMatch(text,/scaler\.scale\(loss\)\.backward/)
+  }
+})
+
+test('basic steps use the first four checks and trace real lines from the runnable notebook',()=>{
+  const python=name=>readFileSync(new URL('../content/cs231n/l6/'+name+'.py',import.meta.url),'utf8')
+  const first=python('first_run'), cifar=python('cifar')
+  const cells=first.trim().split(/^# %% /m).slice(1)
+  assert.equal(cells.length,4)
+  assert.equal(basics.length,cells.length)
+  assert.equal(walkthrough.length,cells.length)
+  assert.deepEqual(checks.slice(0,4).map(q=>q.correct),[1,0,2,1])
+  for(const [i,cell] of cells.entries()) {
+    const step=basics[i]
+    for(const pair of [step.heading,step.tip,step.intro,...walkthrough[i].map(t=>t.explain)]) {
+      assert.match(pair[0],/[a-z]/i)
+      assert.match(pair[1],/\p{Script=Han}/u)
+    }
+    for(const t of walkthrough[i])
+      assert.equal(cell.split('\n').filter(line=>line.trim().startsWith(t.line)).length,1,t.line)
+  }
+  for(const [source,count] of [[first,5],[cifar,3]]) {
+    const practice=starter(source)
+    assert.equal(practice.match(/raise NotImplementedError/g).length,count)
+    assert.doesNotMatch(practice,/nn\.Conv2d\(|\.backward\(\)|^ +opt\.step\(\)/m)
+    assert.match(practice,/torch\.testing\.assert_close/)
+    assert.doesNotMatch(practice,/# END|# Task:/)
   }
 })
 

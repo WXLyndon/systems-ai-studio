@@ -63,8 +63,8 @@ export const steps:ChapterSection[] = [
   },
   {
     label:['Debug','排障'],heading:['Find the first broken training invariant','定位训练中第一个异常'],
-    intro:['Predict each failure before running cell 7. Separate layout, device and dtype issues from gradient and optimizer issues.',
-      '先预测每个故障，再运行第 7 格。先看布局、设备和类型，再查梯度与优化器。'],
+    intro:['Cell 7 deliberately prints four Expected diagnostics. If execution stops with an exception or assertion, inspect that line before continuing. Check layout, dtype and device first, then gradients and optimizer ownership.',
+      '第 7 格故意制造故障，会打印四条「预期故障」和对应线索。若遇到异常或断言导致运行中断，先检查停下的那一行。依次排查布局、类型、设备，再看梯度和优化器。'],
     blocks:[
       {text:['Transposing changes strides. A flat view may fail. reshape may copy. Match inputs and class indices to the model device (CPU, MPS or CUDA). Use long indices for this CE. A meta tensor simulates the wrong device without hardware.',
         '转置改变步幅，展平 view 可能失败，reshape 可能复制。输入与类别索引都要和模型在同一设备（CPU、MPS 或 CUDA），本例类别索引用 long。用 meta 张量在 CPU 上模拟设备不一致。']},
