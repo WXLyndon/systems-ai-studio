@@ -50,3 +50,26 @@
   text-align:left; white-space:normal; line-height:1.5; gap:6px;
 }
 .study-chapter .cell-reading:hover { text-decoration:underline }
+
+.study-chapter .lab-modes button { flex-wrap:wrap; white-space:normal; overflow-wrap:anywhere; gap:4px }
+.lab-extra { color:var(--muted); font-size:11px }
+.token-grid { width:100%; table-layout:fixed; text-align:center; font:clamp(10px,2.8cqi,14px)/2 var(--mono); color:var(--mint) }
+.token-grid th { font-weight:500; color:var(--copy) }
+.token-grid td { padding:2px 0; border-radius:4px; background:#142b2a }
+.token-grid .ignored { color:var(--muted); background:#212833 }
+.token-grid .mismatch { color:#ffab80; background:#3c251e }
+.row-matrix { margin:10px 0; text-align:center; font:13px/1.6 var(--mono); color:var(--copy) }
+.row-matrix>div { display:flex; align-items:center; gap:5px; padding:4px }
+.row-matrix b { min-width:3.5em; font-weight:500; text-align:left }
+.row-matrix span { flex:1; background:#10151e; border-radius:5px; padding:6px 0 }
+.row-matrix .active, .row-matrix .first { color:var(--mint) }
+.row-matrix .active span { background:#153632 }
+.row-matrix .second { color:#ffab80 }
+.split-heads { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr)); gap:8px }
+.block-flow { margin:16px auto; max-width:370px; text-align:center; font-size:13px; line-height:1.6; color:var(--copy) }
+.block-flow strong { display:block; font-weight:500; padding:5px }
+.block-flow .branch { display:flex; align-items:center; gap:10px; color:var(--muted) }
+.block-flow .branch span { flex:1; background:#10151e; padding:12px 2px; border:1px solid var(--border); border-radius:8px }
+.block-flow .branch b { border:2px solid currentColor; border-left:0; padding:16px 8px 16px 0; border-radius:0 10px 10px 0 }
+.block-flow .active .branch span { color:var(--mint); border-color:currentColor }
+.block-flow .active .branch b { color:#ffab80 }

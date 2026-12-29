@@ -224,10 +224,10 @@ test('the local date rotates the deck, spreads lectures and keeps quotas and ori
   assert.equal(day,reviewDay(new Date(2026,2,8,23,59)))
   assert.equal(day+1,reviewDay(new Date(2026,2,9,0,1)))
   const entries=Object.fromEntries(coreLessons.map(({id})=>[id,{
-    ...(id>6?{read:true}:{}),[mainKey(id)+'Answers']:{0:(full(id)[0]+1)%3,1:full(id)[1]},[mainKey(id)+'Known']:[0,1]}]))
+    ...(id>7?{read:true}:{}),[mainKey(id)+'Answers']:{0:(full(id)[0]+1)%3,1:full(id)[1]},[mainKey(id)+'Known']:[0,1]}]))
   const s=study(entries)
-  // Isolate card rotation using explicit ratings for the first six lectures.
-  for(const id of [1,2,3,4,5,6]){
+  // Isolate card rotation using explicit ratings for the first seven lectures.
+  for(const id of [1,2,3,4,5,6,7]){
     s.learningPath??={lessons:{}}
     s.learningPath.lessons[id]={revisit:[2,3]}
   }
@@ -369,8 +369,10 @@ test('each reading mark enrolls exactly the matching topic and no unrelated card
     4:[[0],[1,2],['oral'],[4],['oral'],[5],[6],[7]],
     5:[[0],[1],[2],[3],['oral'],['oral'],[6],[7]],
     6:[[0],[1],[2],[3],[4],['oral'],[6],['oral'],[8],['oral']],
+    7:[['oral'],[1],[2],[3],[4],[5],[6],[7],[8],[9]],
+    8:[[0],[1],[2],[3],[4],[5],[6],[7],[8],[9],[10]],
   }
-  for(const id of [1,2,3,4,5,6]) {
+  for(const id of [1,2,3,4,5,6,7,8]) {
     const {sections}=await vite.ssrLoadModule('/content/cs231n/l'+id+'/sections.ts')
     const {guided,cards}=chapterFor(id)
     assert.equal(guided.cardSections.length,cards.length)
@@ -415,8 +417,8 @@ test('120 days of core-only study cover the essentials without advanced question
   assert.deepEqual(cases(study({3:{read:true,practice:true},4:{read:true}})),[])
   assert.deepEqual(cases(remember(study({3:{read:true},4:{practice:true}}),{sections:[0,1,2]},4)),[])
   assert.deepEqual(cases(study({3:{read:true},4:{read:true,practice:true}})),[[3,4]])
-  const unguided=dailyDeck(study({7:{read:true},8:{read:true}}),0)
-  assert.equal(new Set(unguided.filter(x=>x.kind==='new').map(x=>x.lesson+'/'+x.index)).size,7)
+  const unguided=dailyDeck(study({11:{read:true}}),0)
+  assert.equal(new Set(unguided.filter(x=>x.kind==='new').map(x=>x.index)).size,8)
 })
 
 test('an explicit revisit survives reload and backup even without reading marks or other activity',()=>{
@@ -440,6 +442,22 @@ test('an explicit revisit survives reload and backup even without reading marks 
   assert.deepEqual(recordReview(mixed,known,false),pending)
   assert.deepEqual(recordReview(mixed,known,true),resolved)
   assert.deepEqual(positionChanges(old,remember(old,{recap:true},1)),[{id:'1',sections:[],forgotten:[],moved:true}])
+})
+
+test('sequence recall only enrolls core cards, with an oral check instead of the parameter derivation',()=>{
+  const seen=new Set(), core=study({7:{read:true},8:{read:true}})
+  const marked=remember(remember(study({}),{sections:[0,1,2,3,4,5,6]},7),{sections:[0,1,2,3,4,5,6,7]},8)
+  for(let day=0;day<120;day++) {
+    const deck=dailyDeck(core,day)
+    assert.deepEqual(deck,dailyDeck(marked,day))
+    assert.equal(deck.length,8)
+    assert.equal(new Set(deck.slice(0,7).map(i=>i.lesson+'/'+(i.index??i.kind))).size,7)
+    assert.deepEqual(deck.at(-1).diagnostic.lessons,[7,8])
+    for(const i of deck.slice(0,7)) seen.add(i.lesson+'/'+(i.index??i.kind))
+  }
+  assert.deepEqual(seen,new Set(['7/oral','7/1','7/2','7/3','7/4','7/5','7/6',
+    '8/0','8/1','8/2','8/3','8/4','8/5','8/6','8/7']))
+  assert.ok(dailyDeck(remember(marked,{sections:[0,1,2,3,4,5,6]},8),0).every(i=>i.kind!=='case'))
 })
 
 test('CNN core review covers both lectures without code, folded derivations or optional sections',()=>{

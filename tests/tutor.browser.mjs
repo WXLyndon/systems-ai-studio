@@ -772,6 +772,7 @@ export async function checkTutorStudyMaterials(page,url) {
     await button('AI 助教').click()
     await preview.click()
     if(lesson===3 && tab==='visualizer') await button('训练诊断').click()
+    if(lesson===8 && tab==='visualizer') await button('掩码检验').click()
     await editor.fill(draft)
   }
   async function checkRequest(current,obsolete,selection) {
@@ -1013,6 +1014,22 @@ export async function checkTutorStudyMaterials(page,url) {
   await editor.focus()
   await page.getByRole('slider',{name:'x',exact:true}).press('End')
   await checkRequest('x=5, f(x)=5.0000','x=1, f(x)=1.0000',await intro.innerText())
+
+  await openExperiment(7,'concepts',{7:{l7Section:1}})
+  await selectText(page.locator('.study-lab output'))
+  await page.getByRole('slider',{name:'PAD',exact:true}).press('End')
+  await button('照抄输入（错误）').click()
+  await checkRequest('aligned=false','aligned=true')
+
+  await openExperiment(8,'concepts',{8:{l8Section:2}})
+  const fold=page.locator('.path-fold button').filter({hasText:'稳定计算'})
+  await fold.click()
+  await content.filter({hasText:'单位方差'}).waitFor()
+  await selectText(page.locator('.path-fold .l4-block p').first())
+  await fold.click()
+  await button('3 · 输出').click()
+  await page.getByRole('slider',{name:'V₁',exact:true}).press('End')
+  await checkRequest('V = [[2], [10]]','单位方差')
 
   await openExperiment(8)
   const heatmap=page.locator('.study-lab output')

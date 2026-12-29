@@ -561,6 +561,8 @@ export async function checkCoreLabs(page,url) {
 
   await choose(8)
   await tab('交互实验')
+  assert.match(await page.locator('.study-lab output').innerText(),/= 3\.5/)
+  await button('掩码检验').click()
   const output=page.locator('.study-lab output')
   const fixed=await output.textContent()
   const comparison=page.locator('.scaling-demo code')

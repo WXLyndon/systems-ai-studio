@@ -1,3 +1,4 @@
+import { path } from '../../content/cs231n/l7/path'
 import { sections } from '../../content/cs231n/l7/sections'
 import python from '../../content/cs231n/l7/sequence.py?raw'
 import type { LessonView } from '../Reader'
@@ -12,5 +13,5 @@ const next:Pair=['For optional A2 Q5, open RNN_Captioning_pytorch.ipynb via the 
 const link:[string,string]=["https://cs231n.github.io/assignments2026/assignment2/","2026 · A2 Q5"]
 
 export default function Recurrent(props:LessonView) {
-  return <StudyChapter {...props} chapter={{...practice,labs,assignment,link,next}}/>
+  return <StudyChapter {...props} chapter={{...practice,path,labs,assignment,link,next}}/>
 }

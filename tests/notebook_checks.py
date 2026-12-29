@@ -548,6 +548,32 @@ class NotebookChecks(unittest.TestCase):
                 self.assertEqual(state["step"].item(), 6)
         run(code[5:], scope)
 
+    def test_shared_weight_receives_earlier_steps_and_the_loss_derivative(self):
+        code = cells("l7/sequence.py")[:2]
+        scope = run(code)
+        self.assertAlmostEqual(scope["dw"].sum(), .67815465)
+        self.assertLess(scope["loss_terms"].sum(), 0)
+        for old, bad in (("dh = delta * w", "dh = 0"),
+                         ("(h[-1] - 1) * dw", "dw")):
+            self.assertEqual(code[1].count(old), 1)
+            with self.subTest(bad=bad), self.assertRaises(AssertionError):
+                run([code[0], code[1].replace(old, bad)])
+
+    def test_attention_rows_catch_scaling_masks_and_mixed_head_axes(self):
+        code = cells("l8/attention.py")
+        scope = run(code)
+        np.testing.assert_allclose(scope["mixed"], [[3.98143], [6.01857]], atol=1e-5)
+        for i, old, bad in (
+            (0, "/ np.sqrt(q.shape[-1])", "/ q.shape[-1]"),
+            (0, "scores, -np.inf", "scores, 0."),
+            (0, "causal[keep] & keep[None, :]", "causal[keep]"),
+            (0, "causal[keep] & keep[None, :]", "full[keep] & keep[None, :]"),
+            (2, "x.reshape(B, T, H, d).transpose(0, 2, 1, 3)", "x.reshape(B, H, T, d)"),
+        ):
+            self.assertEqual(code[i].count(old), 1)
+            with self.subTest(bad=bad), self.assertRaises(AssertionError):
+                run([*code[:i], code[i].replace(old, bad)])
+
     def test_caption_ppl_distinguishes_pooling_from_averaging(self):
         scope = run(cells("l7/sequence.py"))
         self.assertAlmostEqual(scope["current"], 25.88051708946)

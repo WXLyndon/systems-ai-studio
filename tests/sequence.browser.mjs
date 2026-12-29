@@ -50,24 +50,27 @@ export async function checkSequenceLabs(page,url) {
       await page.locator('.catalog .outline-item').filter({has:page.getByText('08',{exact:true})}).click()
       await tab('核心概念')
     }
-    const sections=page.locator('.l4-index button')
-    await sections.nth(old-1).waitFor()
-    assert.equal(await sections.nth(old-1).getAttribute('aria-current'),'step')
+    await button('本讲目录与选学').click()
+    const options=page.locator('.path-option')
+    const current=options.filter({hasText:String(old).padStart(2,'0')+' ·'})
+    assert.equal(await current.getAttribute('aria-current'),'step')
+    await button('本讲目录与选学').click()
     const cells=await notebook('下载完整 Notebook',await script('l'+id+'/'+file+'.py'))
     assert.equal(cells.length,5)
     assert.deepEqual((await code.allTextContents()).map(c=>c.trim()),cells)
-    await sections.last().click()
+    await button('本讲目录与选学').click()
+    await options.last().click()
     await page.locator('.formula .katex').first().waitFor()
     assert.equal(await code.count(),0)
     await tab('交互实验')
     await modes.nth(3).waitFor()
     if(id===7) {
-      await modes.nth(3).click()
+      await button('嵌入累加').click()
       assert.match(await output.innerText(),/dog → \[4, 1\]/)
       await button('dog · EOS · EOS').click()
       assert.match(await output.innerText(),/EOS → \[3, 4\]/)
       await narrow()
-      await modes.nth(4).click()
+      await button('困惑度').click()
       await button('当前词').click()
       assert.match(await output.innerText(),/PPL = 25.88/)
       const comparison=page.locator('.study-lab .guide').filter({hasText:'错误聚合'})
@@ -77,14 +80,14 @@ export async function checkSequenceLabs(page,url) {
       assert.match(await output.innerText(),/PPL = 4$/)
       assert.match(await comparison.innerText(),/= 4$/)
     } else {
-      await modes.nth(4).click()
+      await button('交叉注意力').click()
       assert.match(await output.innerText(),/2.4067/)
       await button('遮住区域 2').click()
       const before=await output.innerText()
       await slider('Δ V[2,0]').press('End')
       assert.equal(await output.innerText(),before)
       await narrow()
-      await modes.nth(5).click()
+      await button('正弦位置编码').click()
       const dot=async()=>(await output.innerText()).split(' = ').at(-1)
       const initial=await dot()
       await slider('t').press('End')
@@ -143,5 +146,116 @@ export async function checkSequenceLabs(page,url) {
     assert.equal(entry['l'+id+'Section'],n-1)
     assert.equal(entry['l'+id+'Known'].length,n)
     assert.equal(Object.keys(entry['l'+id+'Answers']).length,n)
+  }
+}
+
+export async function checkSequencePath(page,url) {
+  let state, revision=0
+  await page.route('**/api/journal',route=>{
+    const req=route.request()
+    if(req.method()==='PUT'){
+      state=req.postDataJSON().state
+      return route.fulfill({json:{revision:++revision}})
+    }
+    return route.fulfill({headers:{'X-Studio-Instance':'seq-path'},json:{state,revision}})
+  })
+  const button=name=>page.getByRole('button',{name,exact:true})
+  const slider=name=>page.getByRole('slider',{name,exact:true})
+  const out=()=>page.locator('.study-lab output').innerText()
+  const next=page.locator('.section-pages .primary')
+  for(const lesson of [7,8]) {
+    const key='l'+lesson, known=[0,lesson+1], answers={0:1}
+    const entry={note:'keep',[key+'Known']:known,[key+'Answers']:answers}
+    state={lesson,tab:'concepts',language:'zh',entries:{[lesson]:entry}}
+    await page.setViewportSize({width:320,height:740})
+    await page.goto(url)
+    for(let i=1;i<=lesson;i++){
+      const count=page.locator('.path-tools strong')
+      assert.match(await count.innerText(),new RegExp('核心必学 0'+i+' / 0'+lesson))
+      assert.equal(await page.locator('.code-cell,.katex-error,.path-fold [aria-expanded=true],.scaling-demo,.kv-heads').count(),0)
+      if(lesson===7){
+        if(i===1) {
+          await slider('w').fill('0')
+          const old=(await out()).split(' → ').at(-1)
+          await slider('x₁').press('End')
+          assert.equal((await out()).split(' → ').at(-1),old)
+        } else if(i===2) {
+          await slider('PAD').press('End')
+          assert.match(await out(),/4 \/ 7/)
+          await button('照抄输入（错误）').click()
+          assert.match(await out(),/复制/)
+        } else if(i===3) {
+          assert.match(await out(),/部分和/)
+          await button('3 → 2 → 1').press('Enter')
+          assert.match(await out(),/∂L\/∂w.*≈ -0\.336/)
+        } else if(i===5) {
+          await slider('f').press('End')
+          await slider('o').press('Home')
+          assert.match(await out(),/c₁₀ = 1 · h₁₀ = 0/)
+        } else if(i===6) {
+          await slider('z').fill('0.5')
+          assert.match(await out(),/= 0$/)
+        }
+      } else {
+        if(i===1) {
+          await slider('2 的权重 (%)').press('End')
+          assert.match(await out(),/= 2$/)
+        } else if(i===3) {
+          await button('2 · 权重').click()
+          const weights=await out()
+          assert.match(weights,/0\.6698, 0\.3302/)
+          await button('3 · 输出').click()
+          await slider('V₁').fill('8')
+          assert.match(await out(),/3\.9814/)
+          await button('2 · 权重').click()
+          assert.equal(await out(),weights)
+        } else if(i===4) {
+          await button('K0 是 PAD').click()
+          assert.match(await out(),/O\[1\] = \[0, 8\]/)
+          await button('Q0').click()
+          assert.match(await out(),/零向量/)
+          await button('双向').click()
+          assert.doesNotMatch(await out(),/零向量|NaN/)
+        } else if(i===5) {
+          await button('两个头').click()
+          const red=page.locator('.split-heads .row-matrix').last().locator('div').nth(1)
+          assert.deepEqual(await red.locator('span').allTextContents(),['7','8'])
+        } else if(i===6) {
+          const original=await out()
+          await button('cat 在前').click()
+          assert.equal(await out(),original)
+          await button('加上位置').click()
+          const positioned=await out()
+          await button('dog 在前').click()
+          assert.notEqual(await out(),positioned)
+        } else if(i===7) {
+          await button('逐词加工').press('Enter')
+          assert.match(await page.locator('.block-flow .active').innerText(),/FFN[\s\S]*\+ U/)
+        }
+      }
+      await button('标记本节已读').click()
+      if(i===lesson) {
+        const saved=page.waitForResponse(r=>r.url().endsWith('/api/journal') && r.request().method()==='PUT' &&
+          r.request().postDataJSON().state.learningPath.lessons[lesson]?.recap===true)
+        await next.press('Enter')
+        assert.ok((await saved).ok())
+      } else await next.press('Enter')
+    }
+    const checks=page.locator('.path-recap .path-fold:not(.path-summary)>button')
+    assert.equal(await checks.count(),5)
+    await checks.nth(1).press('Enter')
+    if(lesson===8) assert.match(await page.locator('.path-feedback').innerText(),/3\.98.*6\.02/)
+    await button('展开本讲总结核对').click()
+    await page.reload()
+    await page.locator('.path-recap').waitFor()
+    assert.equal(await page.locator('.path-feedback').count(),0)
+    assert.deepEqual(state.learningPath.lessons[lesson].sections,Array.from({length:lesson},(_,i)=>i))
+    assert.deepEqual(state.entries[lesson],{...entry,[key+'Section']:lesson-1})
+    await checks.nth(1).press('Enter')
+    const returned=page.waitForResponse(r=>r.url().endsWith('/api/journal') && r.request().method()==='PUT' &&
+      r.request().postDataJSON().state.learningPath.lessons[lesson]?.recap===false)
+    await page.locator('.path-feedback button').click()
+    assert.ok((await returned).ok())
+    assert.match(await page.locator('.path-tools strong').innerText(),lesson===7?/02 \/ 07/:/03 \/ 08/)
   }
 }

@@ -113,7 +113,7 @@ export const lessons: Lesson[] = [
   },
   {
     id: 7, title: ['Recurrent Neural Networks', '循环神经网络'], video: 'kG2lAPBF7zA',
-    keywords: ["BPTT LSTM GRU embedding perplexity PPL PAD captioning teacher forcing RNN gradient clipping","时间反传 门控 长短期记忆 词嵌入 困惑度 填充 图像描述 教师强制 梯度裁剪"],
+    keywords: ["BPTT LSTM GRU token embedding perplexity PPL PAD captioning teacher forcing RNN gradient clipping","时间反传 门控 长短期记忆 词元 词嵌入 困惑度 填充 图像描述 教师强制 梯度裁剪"],
     topic: ['Reusing hidden state', '隐藏状态的传递'],
     lead: ['A recurrent network combines the previous hidden state and the current input. Reusing weights lets one transition process sequences of different lengths.',
       '循环网络把上一步的隐藏状态和当前输入结合起来。各步复用相同权重，就能处理不同长度的序列。'],
@@ -127,7 +127,7 @@ export const lessons: Lesson[] = [
   },
   {
     id: 8, title: ['Attention & Transformers', '注意力与 Transformer'], video: 'RQowiOF_FvQ',
-    keywords: ["QKV multi-head causal mask self cross attention Transformer ViT FlashAttention Online Softmax MQA GQA Pre-Norm Post-Norm Final Norm encoder decoder KV cache sinusoidal RoPE","注意力 多头 因果 掩码 图像分块 交叉注意力 正弦位置编码 键值缓存 前置归一化 后置归一化 编码器 解码器"],
+    keywords: ["QKV multi-head causal padding mask self cross attention Transformer ViT FlashAttention Online Softmax MQA GQA Pre-Norm Post-Norm Final Norm encoder decoder KV cache sinusoidal RoPE","注意力 多头 因果 填充掩码 掩码 图像分块 交叉注意力 正弦位置编码 键值缓存 前置归一化 后置归一化 编码器 解码器"],
     topic: ['Scaled dot-product attention', '缩放点积注意力'],
     lead: ['A query compares itself with every eligible key. Softmax converts the scores into weights for a weighted sum of values.',
       '每个查询向量与所有可见的键向量计算相似度。Softmax 将分数转成权重，再对值向量加权求和。'],

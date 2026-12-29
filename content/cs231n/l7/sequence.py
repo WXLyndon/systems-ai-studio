@@ -27,6 +27,15 @@ numeric = (unroll(w + eps)[-1] - unroll(w - eps)[-1]) / (2 * eps)
 print("contributions", dw, "total", dw.sum(), "numeric", numeric)
 np.testing.assert_allclose(dw.sum(), numeric, atol=1e-9, rtol=0)
 
+# Section 03 uses a loss rather than h₃ itself. / 第 03 节还要乘损失对末状态的导数。
+loss_terms = (h[-1] - 1) * dw
+def final_loss(weight):
+    return (unroll(weight)[-1] - 1) ** 2 / 2
+
+loss_fd = (final_loss(w + eps) - final_loss(w - eps)) / (2 * eps)
+np.testing.assert_allclose(loss_terms.sum(), loss_fd, atol=1e-9, rtol=0)
+print("loss gradient, last to first", loss_terms[::-1], "sum", loss_terms.sum())
+
 # %% Captions · 对齐目标与忽略填充
 pad, bos, dog, eos = range(4)
 tokens = np.array([[bos, dog, eos, pad], [bos, dog, dog, eos]])

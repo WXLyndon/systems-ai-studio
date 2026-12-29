@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight, Check, ChevronDown, Lightbulb, List, NotebookPen
 import type { GuidedSection, LecturePath } from '../content/cs231n/chapter'
 import type { Pair } from '../content/cs231n/lessons'
 import type { LessonView } from './Reader'
-import { SectionMark, sectionExcerpt, Title } from './Chapter'
+import { SectionMark, sectionExcerpt, Title, useCellReading } from './Chapter'
 import { CoreCheck } from './CoreCheck'
 import { compact, Formula, Parallel } from './lessonUI'
 import { useDynamicExample, useStudyItem } from './StudyItem'
@@ -112,6 +112,7 @@ export function LectureGuide({view,sections,path,illustration,detailIllustration
   const en=language==='en'
   const index=progress.section??0
   const section=sections[index]
+  const reading=useCellReading(sections,index,language,patchProgress)
   const {optional,detail}=section
   // Keep the original section indices for bookmarks even when a core path skips extras.
   const core=sections.flatMap((s,i)=>s.optional?[]:[i])
@@ -179,10 +180,10 @@ export function LectureGuide({view,sections,path,illustration,detailIllustration
         </span>)}</div>
       </section>}
       <section key={index} className="l4-section">
-        <Title text={section.heading} language={language}/>
+        <Title text={section.heading} language={language} ref={reading.heading}/>
         <Parallel text={section.intro} language={language}/>
         {illustration?.(index)}
-        <Reading blocks={section.blocks} language={language} after={i=>afterBlock?.(index,i)}/>
+        <Reading blocks={section.blocks} language={language} after={i=><>{reading.link(i)}{afterBlock?.(index,i)}</>}/>
         <div className="takeaway">
           <div className="row">
             <h3><Lightbulb size={16}/>{en?'Takeaway':'本节要点'}</h3>
@@ -192,6 +193,7 @@ export function LectureGuide({view,sections,path,illustration,detailIllustration
           </div>
           <Parallel text={section.tip} language={language}/>
           <SectionMark index={index} marked={marked} patchProgress={patchProgress} en={en}/>
+          {reading.back}
         </div>
         {detail && <Disclosure label={<><b className={detail.level}>{compact(levels[detail.level],language)}</b>{compact(detail.title,language)}</>}>
           {detailIllustration?.(index)}

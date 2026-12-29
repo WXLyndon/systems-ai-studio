@@ -8,10 +8,10 @@ import {createServer} from 'vite'
 import {expandedNavigation} from './navigation.browser.mjs'
 import { lessons } from '../content/cs231n/lessons.ts'
 import { mainKey, readStudy, updateProgress, writeStudy } from '../frontend/progress.ts'
-import { attention, budget, crossAttention, headShape, positionPair, scalingComparison } from '../frontend/l8/model.ts'
+import { attention, attentionRows, wordOrder, budget, crossAttention, headShape, positionPair, scalingComparison } from '../frontend/l8/model.ts'
 import { batch, pipeline, replay, ring, stateMB, tokenMeans } from '../frontend/l11/model.ts'
 import { sections as distributed } from '../content/cs231n/l11/sections.ts'
-import { captionMetrics, embeddingGradient, memory, unroll } from '../frontend/l7/model.ts'
+import { backwardSteps, captionMetrics, embeddingGradient, memory, unroll } from '../frontend/l7/model.ts'
 
 for (const lesson of lessons.filter(l=>l.id>=7 && mainKey(l.id))) {
   const key=mainKey(lesson.id)
@@ -21,10 +21,23 @@ for (const lesson of lessons.filter(l=>l.id>=7 && mainKey(l.id))) {
     const pair=([a,b])=>{assert.match(a,/[A-Za-z]/);assert.match(b,/\p{Script=Han}/u)}
     for (const section of sections) {
       for (const text of [section.heading,section.intro,section.tip]) pair(text)
-      for (const {text,math} of section.blocks) {
+      if(section.detail) pair(section.detail.title)
+      if(section.optional) pair(section.optional.title)
+      for (const {text,math} of [...section.blocks,...section.detail?.blocks??[]]) {
         pair(text)
         if (math) katex.renderToString(math,{strict:'error',trust:false,throwOnError:true})
       }
+    }
+    if(lesson.id===7 || lesson.id===8) {
+      const {path}=await import('../content/cs231n/'+key+'/path.ts')
+      for(const p of [path.goal,path.recall,path.next,...path.flow]) pair(p)
+      assert.ok(path.checks.length>=3 && path.checks.length<=5)
+      for(const c of path.checks) {
+        pair(c.question);pair(c.answer)
+        assert.ok(sections[c.section-1] && !sections[c.section-1].optional)
+      }
+      for(const s of path.summary){pair(s.term);pair(s.text)}
+      assert.ok(sections.find(s=>s.codeCells).optional)
     }
     assert.deepEqual(sections.filter(s=>s.codeCells).map(s=>s.blocks.length),[5])
     for(const q of questions) {
@@ -99,6 +112,42 @@ test('expanded lessons size the concept, quiz and review grids from their own it
     assert.equal(Number(grid.match(/--nav-columns:(\d+)/)?.[1]),wide,name)
     assert.equal(Number(grid.match(/--compact-columns:(\d+)/)?.[1]),compact,name)
   }
+})
+
+test('every occurrence of a shared weight contributes to the final loss',()=>{
+  const x=[.2,-.1,.3], initial=.5, w=.8, eps=1e-6
+  const loss=weights=>{
+    const last=x.reduce((h,v,t)=>Math.tanh(weights[t]*h+v),initial)
+    return (last-1)**2/2
+  }
+  const contributions=backwardSteps(w,initial,x,1)
+  assert.equal(contributions.length,3)
+  for(const t of x.keys()) {
+    const change=d=>loss(x.map((_,i)=>i===t?w+d:w))
+    assert.ok(Math.abs(contributions[t]-(change(eps)-change(-eps))/(2*eps))<1e-9)
+  }
+  const all=d=>loss(x.map(()=>w+d))
+  assert.ok(Math.abs(contributions.reduce((a,b)=>a+b)-(all(eps)-all(-eps))/(2*eps))<1e-9)
+})
+
+test('two-row hand check, counterfactual values, independent padding and word order',()=>{
+  const p=Math.exp(Math.SQRT1_2)/(1+Math.exp(Math.SQRT1_2))
+  const rows=attentionRows(8)
+  for(const i of [0,1]) {
+    assert.ok(Math.abs(rows[i].weights[i]-p)<1e-12)
+    assert.ok(Math.abs(rows[i].output[0]-(i?8*p+2*(1-p):2*p+8*(1-p)))<1e-12)
+    assert.deepEqual(attentionRows(2)[i].weights,rows[i].weights)
+    assert.ok(Math.abs(attentionRows(2)[i].output[0]-2)<1e-12)
+  }
+  const padded=attention(true,true,0,true)
+  assert.deepEqual(padded[0].weights,[0,0,0])
+  assert.deepEqual(padded[0].output,[0,0])
+  assert.deepEqual(padded[1].weights,[0,1,0])
+  assert.deepEqual(padded[1].output,[0,8])
+  const full=attention(false,true,5,true)
+  assert.ok(full.every(row=>row.weights[0]===0 && row.weights[2]>0))
+  const gap=pos=>Math.abs(wordOrder(true,pos).dog[0]-wordOrder(false,pos).dog[0])
+  assert.ok(gap(false)<1e-12 && gap(true)>1)
 })
 
 test('state sensitivity agrees with central differences and the LSTM output gate only controls exposure',()=>{

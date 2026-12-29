@@ -95,6 +95,39 @@ export function SectionMark({index,marked,patchProgress,en}:{
   </button>
 }
 
+// Share focus and return targets between the full chapter and guided outlines.
+export function useCellReading(sections:ChapterSection[],index:number,language:Language,patchProgress:LessonView['patchProgress']) {
+  const en=language==='en'
+  const codeIndex=sections.findIndex(s=>s.codeCells)
+  const cell=sections[codeIndex]?.blocks.findIndex(b=>b.reading===index+1)??-1
+  type Target='heading'|number
+  const pending=useRef<Target|undefined>(undefined)
+  function select(section:number,target:Target) {
+    pending.current=target
+    patchProgress({section})
+  }
+  function focus(target:Target) {
+    return (el:HTMLElement|null)=>{
+      if(!el || pending.current!==target) return
+      pending.current=undefined
+      el.focus({preventScroll:true})
+      el.scrollIntoView({block:target==='heading'?'start':'center'})
+    }
+  }
+  function link(i:number) {
+    const reading=sections[index].blocks[i].reading
+    return reading!==undefined && <button className="cell-reading" onClick={()=>select(reading-1,'heading')} ref={focus(i)}>
+      {en?`Cell ${i+1} · Read section ${twoDigits(reading)}`:`第 ${i+1} 格 · 先读第 ${twoDigits(reading)} 节`} · {compact(sections[reading-1].label,language)}
+      <ArrowRight size={14}/>
+    </button>
+  }
+  const back=cell>=0 && <button className="cell-reading" onClick={()=>select(codeIndex,cell)}>
+    <ArrowLeft size={14}/>
+    {en?`See section ${twoDigits(codeIndex+1)}, cell ${cell+1}`:`查看第 ${twoDigits(codeIndex+1)} 节第 ${cell+1} 格`}
+  </button>
+  return {link,back,heading:cell>=0?focus('heading'):undefined}
+}
+
 export function Guide({language, patchProgress, progress, position, capture, sections, illustration, afterBlock, extra}: LessonView & {
   sections: ChapterSection[]
   illustration?: (index:number) => React.ReactNode
@@ -106,23 +139,10 @@ export function Guide({language, patchProgress, progress, position, capture, sec
   const marked=position?.sections??[]
   const en = language==='en'
   const nav = useRef<HTMLElement>(null)
-  const codeIndex=sections.findIndex(s=>s.codeCells)
-  const cell=sections[codeIndex]?.blocks.findIndex(b=>b.reading===idx+1)??-1
-  // Focus only after an explicit jump between a code cell and its theory.
-  type Target='heading'|number
-  const pendingFocus=useRef<Target|undefined>(undefined)
-  function select(i:number,target?:Target) {
-    pendingFocus.current=target
+  const reading=useCellReading(sections,idx,language,patchProgress)
+  function select(i:number) {
     patchProgress({section:i})
-    if(target===undefined) nav.current?.scrollIntoView({block:'start'})
-  }
-  function focusOnMount(target:Target) {
-    return (el:HTMLElement|null)=>{
-      if(!el || pendingFocus.current!==target) return
-      pendingFocus.current=undefined
-      el.focus({preventScroll:true})
-      el.scrollIntoView({block:target==='heading'?'start':'center'})
-    }
+    nav.current?.scrollIntoView({block:'start'})
   }
   function excerpt() {
     capture(sectionExcerpt(section,language))
@@ -138,25 +158,19 @@ export function Guide({language, patchProgress, progress, position, capture, sec
         <span className="eyebrow">SECTION {twoDigits(idx+1)} / {twoDigits(sections.length)}</span>
         <button className="excerpt" onClick={excerpt}><NotebookPen size={15}/>{en?'Save summary':'摘录本节要点'}</button>
       </div>
-      <Title text={section.heading} language={language} ref={cell>=0?focusOnMount('heading'):undefined}/>
+      <Title text={section.heading} language={language} ref={reading.heading}/>
       <Parallel text={section.intro} language={language}/>
       {illustration?.(idx)}
-      {section.blocks.map(({text,math,reading},i)=><div className="l4-block" key={i}>
+      {section.blocks.map(({text,math},i)=><div className="l4-block" key={i}>
         {math && <Formula expression={math}/>}
         <Parallel text={text} language={language}/>
-        {reading!==undefined && <button className="cell-reading" onClick={()=>select(reading-1,'heading')} ref={focusOnMount(i)}>
-          {en?`Cell ${i+1} · Read section ${twoDigits(reading)}`:`第 ${i+1} 格 · 先读第 ${twoDigits(reading)} 节`} · {compact(sections[reading-1].label,language)}
-          <ArrowRight size={14}/>
-        </button>}
+        {reading.link(i)}
         {afterBlock?.(idx,i)}
       </div>)}
       <div className="takeaway"><h3><Lightbulb size={16}/>{en?'Check your understanding':'停下来想一想'}</h3>
         <Parallel text={section.tip} language={language}/>
         <SectionMark index={idx} marked={marked} patchProgress={patchProgress} en={en}/>
-        {cell>=0 && <button className="cell-reading" onClick={()=>select(codeIndex,cell)}>
-          <ArrowLeft size={14}/>
-          {en?`See section ${twoDigits(codeIndex+1)}, cell ${cell+1}`:`查看第 ${twoDigits(codeIndex+1)} 节第 ${cell+1} 格`}
-        </button>}
+        {reading.back}
       </div>
       {extra?.(idx)}
     </section>

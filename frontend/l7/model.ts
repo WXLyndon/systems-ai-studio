@@ -31,3 +31,16 @@ export function captionMetrics(margin:number,current:boolean) {
   const mean=hit+4*penalty/5
   return {mean,ppl:Math.exp(mean),sentenceMean:(Math.exp(first)+Math.exp(second))/2}
 }
+
+// h₀ is fixed. Only the last output incurs a squared error.
+export function backwardSteps(w:number,initial:number,inputs:number[],target:number) {
+  const states=[initial,...unroll(w,initial,inputs).map(s=>s.h)]
+  let gradient=states[inputs.length]-target
+  const contributions:number[]=[]
+  for(let t=inputs.length;t>0;t--) {
+    const local=gradient*(1-states[t]**2)
+    contributions.unshift(local*states[t-1])
+    gradient=w*local
+  }
+  return contributions
+}

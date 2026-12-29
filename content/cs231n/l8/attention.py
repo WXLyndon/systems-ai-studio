@@ -14,6 +14,14 @@ def attend(q, k, v, allowed):
     weights /= weights.sum(axis=1, keepdims=True)
     return weights, weights @ v
 
+# Check the hand calculation with scalar values. / 用标量值核对课末手算。
+pair = np.eye(2)
+shares, mixed = attend(pair, pair, np.array([[2.], [8.]]), np.ones((2, 2), dtype=bool))
+p = 1 / (1 + np.exp(-1 / np.sqrt(2)))
+np.testing.assert_allclose(shares, [[p, 1-p], [1-p, p]])
+np.testing.assert_allclose(mixed, [[2*p + 8*(1-p)], [2*(1-p) + 8*p]])
+print("two rows", shares, mixed)
+
 full = np.ones((3, 3), dtype=bool)
 causal = np.tril(full)
 a, out = attend(q, k, v, causal)
@@ -21,6 +29,15 @@ print(a, out)
 np.testing.assert_allclose(a.sum(axis=1), 1)
 np.testing.assert_allclose(out[0], v[0])
 assert (a[~causal] == 0).all()
+# Left padding, then causality. Skip the padded query to avoid an empty row.
+# 左侧补位后再限制未来。跳过没有可见键的填充查询。
+keep = np.array([False, True, True])
+allowed = causal[keep] & keep[None, :]
+padded, valid_out = attend(q[keep], k, v, allowed)
+np.testing.assert_array_equal(padded[0], [0, 1, 0])
+np.testing.assert_allclose(valid_out[0], v[1])
+np.testing.assert_allclose(padded[:, 0], 0)
+# This implementation rejects empty rows. / 本函数对空行报错，网页演示则显式返回零。
 invalid = causal.copy()
 invalid[1] = False
 with np.testing.assert_raises(ValueError):

@@ -1,7 +1,8 @@
 import { useState, type ComponentType } from 'react'
 import { BookOpen, Code2, RotateCcw } from 'lucide-react'
 import type { Pair } from '../content/cs231n/lessons'
-import type { ChapterSection } from '../content/cs231n/chapter'
+import { LectureGuide } from './LectureGuide'
+import type { GuidedSection, LecturePath } from '../content/cs231n/chapter'
 import type { LessonView } from './Reader'
 import { CodeCell, CodeDownloads, Guide, makeNotebook, navigationColumns, Title } from './Chapter'
 import { Review, Test } from './ChapterPractice'
@@ -13,10 +14,10 @@ export type Experiment = {
   name:Pair
   section:number
   prompt:Pair
-  Figure:ComponentType<{en:boolean}>
+  Figure:ComponentType<{en:boolean;inline?:boolean}>
 }
 
-export function chapterNotebook(sections:ChapterSection[],file:string,script:string,python:string) {
+export function chapterNotebook(sections:GuidedSection[],file:string,script:string,python:string) {
   const marked=sections.filter(s=>s.codeCells)
   if (marked.length!==1) throw new Error(file+' requires one code section')
   const codeSection=sections.indexOf(marked[0])
@@ -28,6 +29,7 @@ export function chapterNotebook(sections:ChapterSection[],file:string,script:str
 
 type Chapter = ReturnType<typeof chapterNotebook> & {
   labs:Experiment[]
+  path?:LecturePath
   assignment:Pair
   link:[string,string]
   next:Pair
@@ -57,7 +59,7 @@ export function Bars({labels,values,unit='',max=Math.max(...values,1e-12),format
   </div>)}</div>
 }
 
-function ExperimentBoard({lab,language}:{lab:Experiment;language:LessonView['language']}) {
+function ExperimentBoard({lab,language,inline=false}:{lab:Experiment;language:LessonView['language'];inline?:boolean}) {
   const [version,reset]=useState(0)
   const {Figure,prompt,name}=lab
   const en=language==='en'
@@ -65,17 +67,21 @@ function ExperimentBoard({lab,language}:{lab:Experiment;language:LessonView['lan
     <div className="row"><strong>{compact(name,language)}</strong>
       <button className="secondary" onClick={()=>reset(v=>v+1)}><RotateCcw size={14}/>{en?'Reset':'重置'}</button></div>
     <Parallel language={language} text={prompt}/>
-    <Figure key={version} en={en}/>
+    <Figure key={version} en={en} inline={inline}/>
   </section>
 }
 
-function Labs({labs,language}:{labs:Experiment[];language:LessonView['language']}) {
+function Labs({labs,language,sections}:{labs:Experiment[];language:LessonView['language'];sections:GuidedSection[]}) {
   const [mode,setMode]=useState(0)
   const lab=labs[mode]
   useStudyItem('lab',mode,lab.name,lab.prompt)
   return <>
-    <div className="lab-modes" style={navigationColumns(labs.length,6,3)}>{labs.map(({name},i)=>
-      <button key={i} aria-pressed={mode===i} onClick={()=>setMode(i)}>{compact(name,language)}</button>)}</div>
+    <div className="lab-modes" style={navigationColumns(labs.length,6,3)}>{labs.map(({name,section},i)=>{
+      const badge=sections[section-1]?.optional?(language==='en'?'Optional':'选学'):undefined
+      return <button key={i} aria-pressed={mode===i} aria-description={badge} onClick={()=>setMode(i)}>
+        {compact(name,language)}{badge && <small className="lab-extra" aria-hidden="true">{badge}</small>}
+      </button>
+    })}</div>
     <ExperimentBoard key={mode} lab={lab} language={language}/>
   </>
 }
@@ -104,15 +110,21 @@ function Assignment({chapter,language}:{chapter:Chapter;language:LessonView['lan
 
 export function StudyChapter({chapter,...props}:LessonView & {chapter:Chapter}) {
   const {tab,language}=props
-  const {sections,labs,book,codeSection}=chapter
+  const {sections,labs,book,codeSection,path}=chapter
   const en=language==='en'
-  return <div className="l4 study-chapter">
-    {tab==='concepts' && <Guide {...props} sections={sections} illustration={i=>{
+  const visuals={
+    illustration:(i:number)=>{
       const lab=labs.find(l=>l.section===i+1)
-      return lab && <ExperimentBoard lab={lab} language={language}/>
-    }} afterBlock={(i,j)=>i===codeSection && <CodeCell book={book} id={j} en={en}/>}
-      extra={i=>i===codeSection && <CodeDownloads book={book} en={en}/>}/>}
-    {tab==='visualizer' && <Labs labs={labs} language={language}/>}
+      return lab && <ExperimentBoard lab={lab} language={language} inline/>
+    },
+    afterBlock:(i:number,j:number)=>i===codeSection && <CodeCell book={book} id={j} en={en}/>,
+    extra:(i:number)=>i===codeSection && <CodeDownloads book={book} en={en}/>,
+  }
+  return <div className="l4 study-chapter">
+    {tab==='concepts' && (path
+      ? <LectureGuide view={props} path={path} sections={sections} {...visuals}/>
+      : <Guide {...props} sections={sections} {...visuals}/>)}
+    {tab==='visualizer' && <Labs labs={labs} language={language} sections={sections}/>}
     {tab==='assignment' && <Assignment chapter={chapter} language={language}/>}
     {tab==='quiz' && <Test {...props}/>}
     {tab==='review' && <Review {...props}/>}
