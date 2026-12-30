@@ -26,6 +26,12 @@
 .lecture-path .l4-section .formula { margin:12px 0 0; padding:16px }
 .lecture-path .takeaway .row { margin-bottom:10px }
 .lecture-path .takeaway h3 { margin:0 }
+.path-compare { background:var(--card); padding:0 16px; border-radius:10px }
+.path-compare>div { display:grid; grid-template-columns:9em minmax(0,1fr); gap:12px; padding:12px 0; align-items:baseline }
+.path-compare>div+div { border-top:1px solid var(--border) }
+.path-compare dt,.path-reflection b { font-size:13px; color:var(--mint); font-weight:600 }
+.path-compare dd { margin:0 }
+.path-compare .pair p { font-size:14px; line-height:1.6 }
 .lecture-path .section-pages button,.path-recap .reader-actions button { white-space:normal; min-height:36px; height:auto; padding-block:7px }
 .lecture-path .score-grid.simple-scores { grid-template-columns: minmax(0,1.35fr) minmax(0,1fr) }
 .simple-scores>span:last-of-type { text-align:center }
@@ -36,7 +42,7 @@
 .path-fold b { flex-shrink:0; font-size:13px }
 .path-fold .l4-block:last-child { margin-bottom:20px }
 .path-recap .path-fold { margin:0; border-top:none }
-.path-recap .pair.stack span:lang(zh-CN) { border-left:2px solid #536479; padding-left:14px }
+.path-fold .pair.stack span:lang(zh-CN) { border-left:2px solid #536479; padding-left:14px }
 .path-recap .path-fold b { color:var(--mint); font:13px var(--mono) }
 .path-recap .guide { margin-bottom:12px }
 .path-feedback { padding:12px 16px; margin-bottom:16px; background:var(--card); border-radius:8px }
@@ -45,6 +51,7 @@
 .path-feedback>div+div { margin-top:15px }
 .path-recap .path-summary { margin-bottom:18px }
 @container (max-width:650px) {
+  .path-compare>div { grid-template-columns:minmax(0,1fr); gap:4px }
   .path-top .l4-index { grid-template-columns:repeat(2,minmax(0,1fr)) }
   .path-option span { width:100% }
   .path-goal { padding:12px 14px }

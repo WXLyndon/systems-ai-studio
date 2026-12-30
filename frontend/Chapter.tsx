@@ -1,7 +1,7 @@
 import { useRef, useState, type CSSProperties, type Ref } from 'react'
 import { ArrowLeft, ArrowRight, Check, Code2, Copy, Download, Lightbulb, NotebookPen } from 'lucide-react'
 import type { Pair } from '../content/cs231n/lessons'
-import type { ChapterSection } from '../content/cs231n/chapter'
+import type { ChapterSection, GuidedSection } from '../content/cs231n/chapter'
 import type { LessonView } from './Reader'
 import type { Language } from './journal'
 import { compact, Formula, Parallel } from './lessonUI'
@@ -74,8 +74,10 @@ export function Title({text,language,ref}: {text:Pair;language:Language;ref?:Ref
 
 const twoDigits = (n:number) => String(n).padStart(2,'0')
 
-export function sectionExcerpt(section:ChapterSection,language:Language) {
-  return [section.heading,section.intro,section.tip].map(pair=>
+export function sectionExcerpt(section:GuidedSection,language:Language) {
+  // A standalone takeaway can be saved without the introductory prompt.
+  const pairs=section.reflection?[section.label,section.tip]:[section.heading,section.intro,section.tip]
+  return pairs.map(pair=>
     language==='en'||language==='zh'?compact(pair,language):pair.join('\n')).join('\n\n')
 }
 

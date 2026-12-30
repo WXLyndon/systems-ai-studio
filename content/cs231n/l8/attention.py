@@ -6,6 +6,13 @@ k = q.copy()
 v = np.array([[2., 0.], [0., 8.], [4., 4.]])
 
 def attend(q, k, v, allowed):
+    # True lets a query read a key. For the lesson's 0/−∞ mask M, use M == 0.
+    # True 表示可读。正文的 0/−∞ 加法掩码 M 要先转换为 M == 0。
+    allowed = np.asarray(allowed)
+    if allowed.dtype != np.bool_:
+        raise TypeError("Use a boolean mask (True = visible) / 请传入布尔掩码，True 表示可读")
+    if allowed.shape != (len(q), len(k)):
+        raise ValueError("Expected mask shape (queries, keys) / 每个查询一行，每个键一列")
     scores = q @ k.T / np.sqrt(q.shape[-1])
     if not allowed.any(axis=-1).all():
         raise ValueError("Empty attention row")
@@ -22,6 +29,12 @@ np.testing.assert_allclose(shares, [[p, 1-p], [1-p, p]])
 np.testing.assert_allclose(mixed, [[2*p + 8*(1-p)], [2*(1-p) + 8*p]])
 print("two rows", shares, mixed)
 
+# Same dot products, four features. / 点积仍为 1 和 0，头宽改为 4，分数变成 0.5 和 0。
+wide = np.eye(2, 4)
+wide_weights, _ = attend(wide, wide, pair, np.ones((2, 2), dtype=bool))
+p4 = 1 / (1 + np.exp(-0.5))
+np.testing.assert_allclose(wide_weights, [[p4, 1-p4], [1-p4, p4]])
+
 full = np.ones((3, 3), dtype=bool)
 causal = np.tril(full)
 a, out = attend(q, k, v, causal)
@@ -34,9 +47,12 @@ assert (a[~causal] == 0).all()
 keep = np.array([False, True, True])
 allowed = causal[keep] & keep[None, :]
 padded, valid_out = attend(q[keep], k, v, allowed)
-np.testing.assert_array_equal(padded[0], [0, 1, 0])
-np.testing.assert_allclose(valid_out[0], v[1])
-np.testing.assert_allclose(padded[:, 0], 0)
+# Last query has dot products 1 and 2 on the two valid keys.
+# 末行与两个有效键的点积分别为 1 和 2，缩放后分差还是 1/√2。
+np.testing.assert_array_equal(allowed, [[False, True, False], [False, True, True]])
+expected = np.array([[0., 1., 0.], [0., 1-p, p]])
+np.testing.assert_allclose(padded, expected)
+np.testing.assert_allclose(valid_out, expected @ v)
 # This implementation rejects empty rows. / 本函数对空行报错，网页演示则显式返回零。
 invalid = causal.copy()
 invalid[1] = False

@@ -16,6 +16,8 @@ export type Card = { front: Pair; back: Pair }
 type Extension = { level:'deeper'|'advanced'; title:Pair }
 
 export interface GuidedSection extends ChapterSection {
+  comparison?: {label:Pair; text:Pair}[]
+  reflection?: {question:Pair; answer:Pair}
   // A whole section can be optional without changing its saved index.
   optional?: Extension
   detail?: Extension & { blocks:ChapterSection['blocks'] }

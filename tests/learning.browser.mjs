@@ -314,9 +314,12 @@ export async function checkOptimizationPath(page,url) {
   await button('回到主线复述').click()
   await page.locator('.path-recap').waitFor()
   await page.getByText('已保存到本地',{exact:true}).waitFor()
-  assert.deepEqual(saved()[3],{...old,l3Section:8})
+  assert.deepEqual(saved()[3],{...old,l3Section:9})
   await page.reload()
   await button('返回正文').click()
+  assert.equal(await page.locator('.code-cell').count(),3)
+  await button('本讲目录与选学').click()
+  await page.locator('.l4-index button').filter({hasText:'训练诊断'}).click()
   await fit.waitFor()
 }
 

@@ -11,7 +11,7 @@ import { mainKey, readStudy, updateProgress, writeStudy } from '../frontend/prog
 import { attention, attentionRows, wordOrder, budget, crossAttention, headShape, positionPair, scalingComparison } from '../frontend/l8/model.ts'
 import { batch, pipeline, replay, ring, stateMB, tokenMeans } from '../frontend/l11/model.ts'
 import { sections as distributed } from '../content/cs231n/l11/sections.ts'
-import { backwardSteps, captionMetrics, embeddingGradient, memory, unroll } from '../frontend/l7/model.ts'
+import { backwardSteps, backwardTrace, captionMetrics, embeddingGradient, memory, unroll } from '../frontend/l7/model.ts'
 
 for (const lesson of lessons.filter(l=>l.id>=7 && mainKey(l.id))) {
   const key=mainKey(lesson.id)
@@ -29,6 +29,15 @@ for (const lesson of lessons.filter(l=>l.id>=7 && mainKey(l.id))) {
       }
     }
     if(lesson.id===7 || lesson.id===8) {
+      for(const section of sections.filter(s=>!s.optional)){
+        assert.doesNotMatch(section.tip.join(''),/[?？]/)
+        pair(section.reflection.question)
+        pair(section.reflection.answer)
+        for(const row of section.comparison??[]) {
+          pair(row.label)
+          pair(row.text)
+        }
+      }
       const {path}=await import('../content/cs231n/'+key+'/path.ts')
       for(const p of [path.goal,path.recall,path.next,...path.flow]) pair(p)
       assert.ok(path.checks.length>=3 && path.checks.length<=5)
@@ -121,13 +130,25 @@ test('every occurrence of a shared weight contributes to the final loss',()=>{
     return (last-1)**2/2
   }
   const contributions=backwardSteps(w,initial,x,1)
+  const trace=backwardTrace(w,initial,x,1)
   assert.equal(contributions.length,3)
   for(const t of x.keys()) {
+    const step=trace[t]
+    assert.equal(step.t,t+1)
+    assert.equal(step.previous,t===0?initial:trace[t-1].state)
+    assert.equal(step.state,Math.tanh(w*step.previous+x[t]))
+    const tail=h=>x.slice(t+1).reduce((prev,v)=>Math.tanh(w*prev+v),h)
+    const remainder=h=>(tail(h)-1)**2/2
+    const fd=(remainder(step.state+eps)-remainder(step.state-eps))/(2*eps)
+    assert.ok(Math.abs(step.gradient-fd)<1e-9)
+    assert.ok(Math.abs(fd*step.slope*step.previous-contributions[t])<1e-9)
     const change=d=>loss(x.map((_,i)=>i===t?w+d:w))
     assert.ok(Math.abs(contributions[t]-(change(eps)-change(-eps))/(2*eps))<1e-9)
   }
   const all=d=>loss(x.map(()=>w+d))
   assert.ok(Math.abs(contributions.reduce((a,b)=>a+b)-(all(eps)-all(-eps))/(2*eps))<1e-9)
+  const zero=backwardSteps(0,initial,x,1)
+  assert.ok(zero[0]===0 && zero[1]===0 && zero[2]!==0)
 })
 
 test('two-row hand check, counterfactual values, independent padding and word order',()=>{

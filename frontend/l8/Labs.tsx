@@ -246,12 +246,12 @@ function Cross({en}:{en:boolean}) {
   const [delta,set]=useState(6)
   const rows=crossAttention(!!hide,delta)
   const result=rows.map(({output},i)=>'O'+i+' = ['+output.map(fmt).join(', ')+']')
-  const example=useDynamicExample('Cross attention: red, bike vs frame, wheel, whole bike. Q₀=K₀=[1,0], Q₁=K₁=[0,1], K₂=[1,1], V=[[2,0],[0,8],['+(4+delta)+',4]]. Last key hidden='+!!hide+', Δ V[2,0]='+delta+'; '+JSON.stringify(rows))
+  const example=useDynamicExample('Cross attention: Q₀ after a predicts red, Q₁ after a red predicts bike. Regions: frame, wheel, whole bike. Q₀=K₀=[1,0], Q₁=K₁=[0,1], K₂=[1,1], V=[[2,0],[0,8],['+(4+delta)+',4]]. Last key hidden='+!!hide+', Δ V[2,0]='+delta+'; '+JSON.stringify(rows))
   return <div data-example={example}>
     <Regions/>
     <Switch choices={en?['All regions','Hide region 2']:['全部区域','遮住区域 2']} index={hide} set={setHide}/>
     <Slider label="Δ V[2,0]" min={-4} max={8} value={delta} set={set}/>
-    <p className="guide">Q₀ = red · Q₁ = bike · Δ V[2,0] → V₂<br/>Q₀ = K₀ = [1, 0] · Q₁ = K₁ = [0, 1] · K₂ = [1, 1]<br/>V = [[2, 0], [0, 8], [{4+delta}, 4]]</p>
+    <p className="guide">a → Q₀ → red · a red → Q₁ → bike<br/>Q₀ = K₀ = [1, 0] · Q₁ = K₁ = [0, 1] · K₂ = [1, 1]<br/>V = [[2, 0], [0, 8], [{4+delta}, 4]]</p>
     {rows.map(({weights},i)=><div className="study-cells" key={i}>{weights.map((w,j)=>
       <div key={j} style={{backgroundColor:'rgba(72,211,177,'+(0.04+0.35*w)+')'}}><small>{['red','bike'][i]} → {(en?['frame','wheel','both']:['车架','车轮','整车'])[j]}</small>{fmt(w)}</div>)}</div>)}
     <output>{result.join(' · ')}<br/>Δ O[:,0] = [{rows.map(r=>fmt(delta*r.weights[2])).join(', ')}]</output>
@@ -286,8 +286,8 @@ export const labs:Experiment[]=[
     prompt:['Two regions supply 2 and 8. Give 2 a larger share. Which way should the result move?',
       '两块区域分别提供 2 和 8。把更多权重给 2，结果会往哪个方向走？']},
   {section:2,Figure:Cross,name:['Cross-attention','交叉注意力'],
-    prompt:['The red and bike queries read the frame, wheel and whole bike (regions 0–2). Count the rows and columns first. Change the last region’s value, then hide its key. Section 03 explains the weights.',
-      '让 red 和 bike 查询车架、车轮和整车（区域 0–2）。先数行和列，再改整车的值，最后遮住它的键。权重怎么算留到第 03 节。']},
+    prompt:['Use the state after “a” to predict red and the state after “a red” to predict bike. Each reads the frame, wheel and whole bike (regions 0–2). Change the last value, then hide its key. Section 03 explains the weights.',
+      '读完 a 后预测 red，读完 a red 后预测 bike。两次都能查看车架、车轮和整车（区域 0–2）。改整车的值，再遮住它的键。权重怎么算留到第 03 节。']},
   {section:3,Figure:Steps,name:['Row by row','逐行计算'],
     prompt:['Pick a query. Follow the highlighted row from scores through Softmax to output. Change V₁ and check whether the weights change.',
       '选一个查询，沿高亮行从打分走到权重和输出。最后调 V₁，再回看权重变了吗？']},

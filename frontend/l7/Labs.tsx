@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useDynamicExample } from '../StudyItem'
 import { Bars, Slider, Switch, type Experiment } from '../StudyChapter'
-import { backwardSteps, captionMetrics, embeddingGradient, memory, unroll } from './model'
+import { backwardTrace, captionMetrics, embeddingGradient, memory, unroll } from './model'
 
 const fmt=(x:number)=>Number(x.toPrecision(4))
 function Trace({values,label}:{values:number[];label:string}) {
@@ -61,16 +61,32 @@ function Targets({en}:{en:boolean}) {
 
 function Backward({en}:{en:boolean}) {
   const [steps,setSteps]=useState(1)
-  const terms=backwardSteps(.8,.5,[.2,-.1,.3],1).reverse()
-  const sum=terms.slice(0,steps).reduce((a,b)=>a+b)
-  const result=steps===1?String(fmt(sum)):terms.slice(0,steps).map(v=>'('+fmt(v)+')').join(' + ')+' ≈ '+fmt(sum)
-  const example=useDynamicExample('h=tanh(0.8 h_prev + x), h₀=0.5, x=[0.2,-0.1,0.3], L=(h₃−1)²/2. Backward contributions from t=3 to t='+(4-steps)+': '+result)
+  const trace=backwardTrace(.8,.5,[.2,-.1,.3],1).reverse()
+  const terms=trace.slice(0,steps).map(s=>s.contribution)
+  const sum=terms.reduce((a,b)=>a+b)
+  const result=steps===1?String(fmt(sum)):terms.map(v=>'('+fmt(v)+')').join(' + ')+' ≈ '+fmt(sum)
+  const {t,previous,state,gradient,slope,contribution}=trace[steps-1]
+  const sub='₀₁₂₃'
+  const h='h'+sub[t], prev='h'+sub[t-1]
+  const incoming=t===3?'h₃ − 1':'∂L/∂h'+sub[t+1]+' × (1 − h'+sub[t+1]+'²) × w'
+  const product=fmt(gradient)+' × '+fmt(slope)+' × '+fmt(previous)+' ≈ '+fmt(contribution)
+  const example=useDynamicExample('h=tanh(0.8 h_prev + x), h₀=0.5, x=[0.2,-0.1,0.3], L=(h₃−1)²/2. Backward contributions from t=3 to t='+t+': '+result+
+    '\n∂L/∂'+h+' = '+incoming+'. Contribution to w at t='+t+': '+product)
   return <div data-example={example}>
     <p className="guide">h₀ = 0.5 · w = 0.8 · x = [0.2, −0.1, 0.3] · L = (h₃ − 1)² / 2</p>
     <Switch choices={['3','3 → 2','3 → 2 → 1']} index={steps-1} set={i=>setSteps(i+1)}/>
-    <div className="study-cells">{terms.map((v,i)=><div key={i}>
-      <small>t{3-i} · {['runs','dog','a'][i]}</small>{i<steps?fmt(v):'…'}
+    <div className="backward-path">{trace.map((s,i)=><div key={s.t} aria-current={s.t===t?'step':undefined}>
+      <small>{['runs','dog','a'][i]} · h{sub[s.t]}</small>
+      {i<steps?fmt(s.contribution):'…'}
     </div>)}</div>
+    <div className="backward-step" aria-live="polite">
+      <strong>{en?'Contribution to w at step '+t:'第 '+t+' 步对 w 的贡献'}</strong>
+      <p>{en?'Incoming gradient':'传来的梯度'} · {incoming} ≈ {fmt(gradient)}</p>
+      <p>{en?'Local tanh slope':'局部斜率'} · 1 − {h}² ≈ 1 − {fmt(state)}² ≈ {fmt(slope)}</p>
+      <p>{en?'Previous state':'上一步状态'} · {prev} ≈ {fmt(previous)}</p>
+      <code>{product}</code>
+      {t>1 && <p>{en?'To reach ':'往前传到 '}{prev}{en?', replace the last factor with w = 0.8.':' 时，最后一项换成 w = 0.8。'}</p>}
+    </div>
     <output>{steps===3?'∂L/∂w':(en?'Partial sum':'部分和')} = {result}</output>
   </div>
 }

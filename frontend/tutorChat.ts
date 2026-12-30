@@ -1,5 +1,5 @@
 import type { Lesson } from '../content/cs231n/lessons'
-import type { ChapterSection, Question } from '../content/cs231n/chapter'
+import type { GuidedSection, Question } from '../content/cs231n/chapter'
 import type { Entry, Tab } from './journal'
 import type { ChapterProgress } from './progress'
 
@@ -72,7 +72,7 @@ export function withoutPrivate(enabled:Record<Source,boolean>) {
   return {...enabled,notes:false,code:false,quiz:false}
 }
 
-export function references(lesson:Lesson, entry:Entry, section:ChapterSection|undefined, questions:Question[],
+export function references(lesson:Lesson, entry:Entry, section:GuidedSection|undefined, questions:Question[],
                            answers:ChapterProgress['answers'], selection:string, code:string, turns:Turn[], activeText?:string, tab?:Tab,
                            provider:string|null=legacyProvider, shareHistory=false, historySize:HistorySize=6) {
   const video = tab==='lecture'
@@ -97,7 +97,9 @@ export function references(lesson:Lesson, entry:Entry, section:ChapterSection|un
     lecture: [`CS231n L${lesson.id} · ${lesson.title.join(' / ')}`, ...lesson.lead, ...(video?[]:lesson.task)].join('\n'),
     concept: video ? [...lesson.topic, 'Watch for / 带着问题看视频', ...lesson.quiz.ask].join('\n')
       : activeText ?? (section ? [...section.heading, ...section.intro,
-      ...section.blocks.flatMap(b=>[b.math,...b.text]).filter(Boolean),...section.tip].join('\n')
+      ...(section.comparison??[]).flatMap(row=>[...row.label,...row.text]),
+      ...section.blocks.flatMap(b=>[b.math,...b.text]).filter(Boolean),...section.tip,
+      ...(section.reflection?.question??[])].join('\n')
       : [...lesson.topic, lesson.formula, ...lesson.example].join('\n')),
     selection, historyIds, history:recent.join('\n\n'), historyClipped:recent.length<candidates.length,
     notes:entry.note??'', code, quiz,

@@ -160,12 +160,53 @@ export async function checkStudyRestore(page,url) {
   assert.equal(await page.locator('#notes').inputValue(),'legacy')
 }
 
+export async function checkRecapBookmark(page,url) {
+  for(const [id,section] of [[7,2],[8,3]]) {
+    const entry={['l'+id+'Section']:section,note:'keep'}
+    const initial={lesson:id,language:'zh',tab:'concepts',entries:{[id]:entry},
+      learningPath:{lessons:{[id]:{sections:[section]}}}}
+    const {button,tab,state,save}=await session(page,url,initial)
+    const current=page.locator('.path-tools strong')
+    const title=await current.innerText()
+    assert.match(title,new RegExp('核心必学 0'+(section+1)))
+    for(const from of ['sidebar','outline','experiment']) {
+      if(from==='sidebar') await page.locator('.task-name').filter({hasText:'能独立复述'}).press('Enter')
+      else {
+        if(from==='outline') await button('本讲目录与选学').click()
+        else await tab('交互实验')
+        await button('理解检查与复述').press('Enter')
+      }
+      await page.locator('.path-recap').waitFor()
+      await save()
+      assert.deepEqual(state().entries[id],entry)
+      assert.equal(state().learningPath.lessons[id].recap,true)
+      if(from==='sidebar') await page.reload()
+      await button('返回正文').press('Enter')
+      await button('本节已读 · 撤销').waitFor()
+      assert.equal(await current.innerText(),title)
+      assert.equal(await page.locator('#notes').inputValue(),'keep')
+      await save()
+      assert.equal(state().learningPath.lessons[id].recap,false)
+    }
+    const takeaway=await page.locator('.takeaway .pair').innerText()
+    await page.locator('.path-reflection button').click()
+    const answer=await page.locator('.path-reflection .path-feedback').innerText()
+    await button('摘录本节要点').click()
+    await save()
+    const note=state().entries[id].note
+    assert.ok(note.startsWith('keep\n\n> ') && note.includes(takeaway))
+    assert.ok(!note.includes(answer))
+    assert.doesNotMatch(note,/[?？]/)
+    await page.unroute('**/api/**')
+  }
+}
+
 export async function checkCoreRecallShortcuts(page,url) {
   const {button,tab,state,save}=await session(page,url,{lesson:1,language:'zh',tab:'concepts',entries:{}})
   const task=name=>page.locator('.checklist .task-name').filter({hasText:name})
   const recap=page.locator('.path-recap')
   const check=page.getByRole('checkbox',{name:'能独立复述',exact:true})
-  for(const [id,section] of [[1,3],[2,6],[3,8],[4,4]]){
+  for(const id of [1,2,3,4]){
     if(id===1) await button('本讲目录与选学').click()
     if(id===2){
       await page.locator('.catalog .workshop-link').filter({hasText:'基础补遗'}).click()
@@ -180,12 +221,14 @@ export async function checkCoreRecallShortcuts(page,url) {
     assert.equal(await check.getAttribute('aria-checked'),'false')
     assert.equal(state().tab,'concepts')
     assert.equal(state().lesson,id)
-    assert.equal(state().entries[id]['l'+id+'Section'],section)
+    // An unseen lesson stays at its first section even after a direct recap.
+    assert.equal(state().entries[id]?.['l'+id+'Section'],undefined)
     assert.equal(state().learningPath.lessons[id].recap,true)
     assert.equal(state().learningPath.returnTo,undefined)
     if(id===2) assert.equal(state().entries[id].foundationsOpen,false)
     await task('阅读核心概念').press('Enter')
     await page.locator('.l4-section').waitFor()
+    assert.match(await page.locator('.path-tools strong').innerText(),/核心必学 01/)
     await page.locator('.path-top:focus').waitFor()
     await tab('交互实验')
     await button('理解检查与复述').press('Enter')

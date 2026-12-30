@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { Bot, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Languages, Maximize, Minimize, NotebookPen, PanelLeft, Video } from 'lucide-react'
 import { groups, lessons } from '../content/cs231n/lessons'
 import { JournalRecovery, loadJournal, useJournal, type Language, type Snapshot, type Tab } from './journal'
-import { activeKey, activeWorkshop, mainKey, updateProgress, workshopFor, writeStudy } from './progress'
+import { activeKey, activeWorkshop, updateProgress, workshopFor, writeStudy } from './progress'
 import { remember, returnLesson, visit } from './learningPath'
 import { Reader, tabs, type LessonView } from './Reader'
 import { chapterFor } from './chapters'
@@ -246,15 +246,8 @@ function App({start}: {start: Snapshot}) {
   const following=lessons[index+1]
   const guided=chapterFor(id)?.guided
   function openReading(recap:boolean) {
-    const key=mainKey(id)
-    if(!guided || !key) return
-    const next=remember(visit(study,id,{tab:'concepts'}),{recap})
-    if(recap) {
-      // Use the lecture cursor even when the current tab is a workshop.
-      const section=guided.core[guided.core.length-1]-1
-      const record=updateProgress(next.entries[id]??{},key,{section})
-      save({...next,entries:{...next.entries,[id]:record}})
-    } else save(next)
+    if(!guided) return
+    save(remember(visit(study,id,{tab:'concepts'}),{recap}))
     setDrawer(undefined)
     scroll.current?.scrollTo(0,0)
     requestAnimationFrame(()=>{

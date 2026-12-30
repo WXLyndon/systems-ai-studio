@@ -39,6 +39,13 @@ export function Disclosure({label,children,kind=''}:{label:ReactNode;children:Re
   </div>
 }
 
+function QuestionText({text,language}:{text:Pair;language:Language}) {
+  return <span className={'pair '+language}>
+    {language!=='zh' && <span lang="en">{text[0]}</span>}
+    {language!=='en' && <span lang="zh-CN">{text[1]}</span>}
+  </span>
+}
+
 function Feedback({children}:{children:ReactNode}) {
   const id=useDynamicExample(undefined)
   return <div className="path-feedback" data-example={id}>{children}</div>
@@ -72,10 +79,7 @@ function Recap({path,view,jump,application}:{path:LecturePath;view:LessonView;ju
       '先口述，再点题目核对思路。这里可以反复练习，不改章节自测成绩。'}</p>
     {path.checks.map(({question,answer,section},i)=>
       <Disclosure key={i} label={<><b>{number(i+1)}</b>
-        <span className={'pair '+language}>
-          {language!=='zh' && <span lang="en">{question[0]}</span>}
-          {!en && <span lang="zh-CN">{question[1]}</span>}
-        </span></>}>
+        <QuestionText text={question} language={language}/></>}>
         <Feedback>
           <Parallel text={answer} language={language}/>
           <button className="excerpt" onClick={()=>jump(section-1)}>
@@ -113,13 +117,13 @@ export function LectureGuide({view,sections,path,illustration,detailIllustration
   const index=progress.section??0
   const section=sections[index]
   const reading=useCellReading(sections,index,language,patchProgress)
-  const {optional,detail}=section
+  const {optional,detail,comparison,reflection}=section
   // Keep the original section indices for bookmarks even when a core path skips extras.
   const core=sections.flatMap((s,i)=>s.optional?[]:[i])
   const position=core.indexOf(index)
   const lastCore=core[core.length-1]
   const next=optional?sections.findIndex((s,i)=>i>index && s.optional):core[position+1]
-  const recap=!!view.position?.recap && index===lastCore
+  const recap=!!view.position?.recap
   const marked=view.position?.sections??[]
   const [menu,setMenu]=useState(false)
   // The checklist can change the reading position without going through jump().
@@ -130,10 +134,10 @@ export function LectureGuide({view,sections,path,illustration,detailIllustration
   function jump(i:number,review=false) {
     moving.current=true
     setMenu(false)
-    if(i!==index || review!==recap) patchProgress({section:i},{recap:review})
+    if(i!==index || review!==recap) patchProgress(i===index?{}:{section:i},{recap:review})
   }
-  // A recap is a view of the last core section, not a new stored section.
-  const finish=()=>jump(lastCore,true)
+  // The recap can be opened from any section. Only explicit jumps move the bookmark.
+  const finish=()=>jump(index,true)
   useLayoutEffect(()=>{
     if(!moving.current) return
     moving.current=false
@@ -161,7 +165,7 @@ export function LectureGuide({view,sections,path,illustration,detailIllustration
           <button aria-current={recap?'step':undefined} onClick={finish}>{recapName}</button>
         </div>
         {sections.map(({label,optional:opt},i)=>opt && <button className="path-option" key={i}
-          aria-current={i===index?'step':undefined} onClick={()=>jump(i)}>
+          aria-current={!recap && i===index?'step':undefined} onClick={()=>jump(i)}>
           <b className={opt.level}>{compact(levels[opt.level],language)}</b>
           <strong>{marked.includes(i)?'✓ ':''}{number(i+1)} · {compact(label,language)}</strong>
           <span>{compact(opt.title,language)}</span>
@@ -182,6 +186,12 @@ export function LectureGuide({view,sections,path,illustration,detailIllustration
       <section key={index} className="l4-section">
         <Title text={section.heading} language={language} ref={reading.heading}/>
         <Parallel text={section.intro} language={language}/>
+        {comparison && <dl className="path-compare">
+          {comparison.map(({label,text})=><div key={label[0]}>
+            <dt>{compact(label,language)}</dt>
+            <dd><Parallel text={text} language={language}/></dd>
+          </div>)}
+        </dl>}
         {illustration?.(index)}
         <Reading blocks={section.blocks} language={language} after={i=><>{reading.link(i)}{afterBlock?.(index,i)}</>}/>
         <div className="takeaway">
@@ -195,6 +205,12 @@ export function LectureGuide({view,sections,path,illustration,detailIllustration
           <SectionMark index={index} marked={marked} patchProgress={patchProgress} en={en}/>
           {reading.back}
         </div>
+        {reflection && <Disclosure kind="path-reflection" label={<>
+          <b>{en?'Try it · Optional':'想一想 · 选做'}</b>
+          <QuestionText text={reflection.question} language={language}/>
+        </>}>
+          <Feedback><Parallel text={reflection.answer} language={language}/></Feedback>
+        </Disclosure>}
         {detail && <Disclosure label={<><b className={detail.level}>{compact(levels[detail.level],language)}</b>{compact(detail.title,language)}</>}>
           {detailIllustration?.(index)}
           <More blocks={detail.blocks} language={language}/>

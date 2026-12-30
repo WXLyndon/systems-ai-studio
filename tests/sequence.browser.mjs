@@ -173,6 +173,20 @@ export async function checkSequencePath(page,url) {
       const count=page.locator('.path-tools strong')
       assert.match(await count.innerText(),new RegExp('核心必学 0'+i+' / 0'+lesson))
       assert.equal(await page.locator('.code-cell,.katex-error,.path-fold [aria-expanded=true],.scaling-demo,.kv-heads').count(),0)
+      const takeaway=page.locator('.takeaway .pair')
+      assert.doesNotMatch(await takeaway.innerText(),/[?？]/)
+      const reflection=page.locator('.path-reflection')
+      assert.equal(await reflection.locator('.path-feedback').count(),0)
+      await reflection.locator('button').press('Enter')
+      await reflection.locator('.path-feedback').waitFor()
+      const formulas=await page.locator('.formula').count()
+      if(formulas) await page.locator('.formula .katex').nth(formulas-1).waitFor()
+      const wide=await page.locator('.formula,.path-compare,.path-reflection,.backward-path>div')
+        .evaluateAll(async nodes=>{
+          await document.fonts.ready
+          return nodes.filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>el.textContent)
+        })
+      assert.deepEqual(wide,[])
       if(lesson===7){
         if(i===1) {
           await slider('w').fill('0')
@@ -186,7 +200,12 @@ export async function checkSequencePath(page,url) {
           assert.match(await out(),/复制/)
         } else if(i===3) {
           assert.match(await out(),/部分和/)
+          const step=page.locator('.backward-step')
+          assert.match(await step.innerText(),/h₃ − 1[\s\S]*≈ -0\.1178/)
+          await button('3 → 2').press('Enter')
+          assert.match(await step.innerText(),/∂L\/∂h₃[\s\S]*≈ -0\.1429/)
           await button('3 → 2 → 1').press('Enter')
+          assert.match(await step.innerText(),/∂L\/∂h₂[\s\S]*≈ -0\.07574/)
           assert.match(await out(),/∂L\/∂w.*≈ -0\.336/)
         } else if(i===5) {
           await slider('f').press('End')

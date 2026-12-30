@@ -6,8 +6,10 @@ w = 0.8
 
 def unroll(weight):
     states = [0.5]
-    for value in x:
-        states.append(np.tanh(weight * states[-1] + value))
+    # Normally one shared w. For the check we can vary a single use of w.
+    # 平时三步共享 w，验算时可以单独扰动其中一步。
+    for wt, value in zip(np.broadcast_to(weight, x.shape), x):
+        states.append(np.tanh(wt * states[-1] + value))
     return np.array(states)
 
 h = unroll(w)
@@ -34,6 +36,12 @@ def final_loss(weight):
 
 loss_fd = (final_loss(w + eps) - final_loss(w - eps)) / (2 * eps)
 np.testing.assert_allclose(loss_terms.sum(), loss_fd, atol=1e-9, rtol=0)
+# One row of the identity changes only one step. A sum alone misses swapped steps.
+# 单位矩阵的每一行只选中一步。只核对总和看不出顺序颠倒。
+for t, step in enumerate(eps * np.eye(len(x))):
+    state_fd = (unroll(w + step)[-1] - unroll(w - step)[-1]) / (2 * eps)
+    term_fd = (final_loss(w + step) - final_loss(w - step)) / (2 * eps)
+    np.testing.assert_allclose([dw[t], loss_terms[t]], [state_fd, term_fd], atol=1e-9, rtol=0)
 print("loss gradient, last to first", loss_terms[::-1], "sum", loss_terms.sum())
 
 # %% Captions · 对齐目标与忽略填充

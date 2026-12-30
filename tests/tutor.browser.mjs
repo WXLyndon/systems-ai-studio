@@ -1021,6 +1021,17 @@ export async function checkTutorStudyMaterials(page,url) {
   await button('照抄输入（错误）').click()
   await checkRequest('aligned=false','aligned=true')
 
+  await openExperiment(8,'concepts',{8:{l8Section:1}})
+  const reflection=page.locator('.path-reflection')
+  await reflection.locator('button').click()
+  const answer=reflection.locator('.path-feedback p').first()
+  const solution=await answer.innerText()
+  await content.filter({hasText:'图像区域 → K、V'}).waitFor()
+  assert.ok(!(await content.innerText()).includes(solution))
+  await selectText(answer)
+  await reflection.locator('button').click()
+  await checkRequest('注意力矩阵乘 V',solution)
+
   await openExperiment(8,'concepts',{8:{l8Section:2}})
   const fold=page.locator('.path-fold button').filter({hasText:'稳定计算'})
   await fold.click()

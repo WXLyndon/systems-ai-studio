@@ -33,14 +33,20 @@ export function captionMetrics(margin:number,current:boolean) {
 }
 
 // h₀ is fixed. Only the last output incurs a squared error.
-export function backwardSteps(w:number,initial:number,inputs:number[],target:number) {
+export function backwardTrace(w:number,initial:number,inputs:number[],target:number) {
   const states=[initial,...unroll(w,initial,inputs).map(s=>s.h)]
   let gradient=states[inputs.length]-target
-  const contributions:number[]=[]
+  const steps=[]
   for(let t=inputs.length;t>0;t--) {
-    const local=gradient*(1-states[t]**2)
-    contributions.unshift(local*states[t-1])
+    const slope=1-states[t]**2
+    const local=gradient*slope
+    const previous=states[t-1]
+    steps.unshift({t,previous,state:states[t],gradient,slope,contribution:local*previous})
     gradient=w*local
   }
-  return contributions
+  return steps
+}
+
+export function backwardSteps(w:number,initial:number,inputs:number[],target:number) {
+  return backwardTrace(w,initial,inputs,target).map(step=>step.contribution)
 }

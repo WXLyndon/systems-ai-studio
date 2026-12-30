@@ -554,10 +554,30 @@ class NotebookChecks(unittest.TestCase):
         self.assertAlmostEqual(scope["dw"].sum(), .67815465)
         self.assertLess(scope["loss_terms"].sum(), 0)
         for old, bad in (("dh = delta * w", "dh = 0"),
+                         ("dw[t] =", "dw[-t - 1] ="),
+                         ("(h[-1] - 1) * dw", "(h[-1] - 1) * dw[::-1]"),
                          ("(h[-1] - 1) * dw", "dw")):
             self.assertEqual(code[1].count(old), 1)
             with self.subTest(bad=bad), self.assertRaises(AssertionError):
                 run([code[0], code[1].replace(old, bad)])
+
+    def test_attention_requires_a_boolean_mask_per_query_and_key(self):
+        scope = run(cells("l8/attention.py")[:1])
+        attend, q, k, v = (scope[name] for name in ("attend", "q", "k", "v"))
+        mask = np.array([[-np.inf, 0., 0.]] * 2)
+        with self.assertRaisesRegex(TypeError, "bool"):
+            attend(q[1:], k, v, mask)
+        with self.assertRaisesRegex(TypeError, "bool"):
+            attend(q[1:], k, v, np.zeros_like(mask, dtype=int))
+        for shape in [(3,), (1, 3), (3, 2), (2, 1), (2, 3, 1)]:
+            with self.subTest(shape=shape), self.assertRaisesRegex(ValueError, "shape"):
+                attend(q[1:], k, v, np.ones(shape, dtype=bool))
+        allowed = mask == 0
+        weights, _ = attend(q[1:], k, v, allowed)
+        np.testing.assert_allclose(weights[0], [0., .5, .5])
+        allowed[1] = False
+        with self.assertRaisesRegex(ValueError, "Empty attention row"):
+            attend(q[1:], k, v, allowed)
 
     def test_attention_rows_catch_scaling_masks_and_mixed_head_axes(self):
         code = cells("l8/attention.py")
@@ -565,9 +585,12 @@ class NotebookChecks(unittest.TestCase):
         np.testing.assert_allclose(scope["mixed"], [[3.98143], [6.01857]], atol=1e-5)
         for i, old, bad in (
             (0, "/ np.sqrt(q.shape[-1])", "/ q.shape[-1]"),
+            (0, "/ np.sqrt(q.shape[-1])", "/ np.sqrt(2)"),
             (0, "scores, -np.inf", "scores, 0."),
             (0, "causal[keep] & keep[None, :]", "causal[keep]"),
             (0, "causal[keep] & keep[None, :]", "full[keep] & keep[None, :]"),
+            (0, "allowed = causal[keep] & keep[None, :]",
+             "allowed = causal[keep] & keep[None, :]\nallowed[1, 2] = False"),
             (2, "x.reshape(B, T, H, d).transpose(0, 2, 1, 3)", "x.reshape(B, H, T, d)"),
         ):
             self.assertEqual(code[i].count(old), 1)
