@@ -77,8 +77,8 @@ function Labs({labs,language,sections}:{labs:Experiment[];language:LessonView['l
   const lab=labs[mode]
   useStudyItem('lab',mode,lab.name,lab.prompt)
   return <>
-    <div className="lab-modes" style={navigationColumns(labs.length,6,3)}>{labs.map(({name,section},i)=>{
-      const badge=sections[section-1]?.optional?(language==='en'?'Optional':'选学'):undefined
+    <div className="lab-modes" style={navigationColumns(labs.length,6,3)}>{labs.map(({name,section,inDetail},i)=>{
+      const badge=sections[section-1]?.optional || inDetail?(language==='en'?'Optional':'选学'):undefined
       return <button key={i} aria-pressed={mode===i} aria-description={badge} onClick={()=>setMode(i)}>
         {compact(name,language)}{badge && <small className="lab-extra" aria-hidden="true">{badge}</small>}
       </button>

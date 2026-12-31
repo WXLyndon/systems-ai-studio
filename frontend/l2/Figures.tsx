@@ -134,7 +134,8 @@ export function Scores({en,lossMode=false,guided=false}:{en:boolean; lossMode?:b
   const [offset,setOffset] = useState(false)
   const scores=base.map(s=>s+(offset?1000:0))
   const {probabilities,gradient,loss,shifted}=distribution(scores,target,temp)
-  const example=useDynamicExample(`p=softmax(s/T), s=[${scores.join(", ")}], T=${temp}, offset=${offset?1000:0}${lossMode?", ℓ=−log p[y], y="+target:""}`)
+  const formula=guided || lossMode?'p=softmax(s)':`p=softmax(s/T), T=${temp}`
+  const example=useDynamicExample(`${formula}, s=[${scores.join(", ")}], offset=${offset?1000:0}${lossMode?", ℓ=−log p[y], y="+target:""}`)
   function reset() {
     setBase(logits[sample])
     setTarget(labels[sample])
@@ -183,7 +184,7 @@ export function Scores({en,lossMode=false,guided=false}:{en:boolean; lossMode?:b
       </div>}
     </div> : !guided && <>
       <label className="l4-slider">{en?'Temperature':'温度'} T
-        <input type="range" min=".25" max="3" step=".05" value={temp} onChange={e=>setTemp(e.target.valueAsNumber)}/>
+        <input type="range" aria-label={en?'Temperature T':'温度 T'} min=".25" max="3" step=".05" value={temp} onChange={e=>setTemp(e.target.valueAsNumber)}/>
         <b>{temp.toFixed(2)}</b>
       </label>
       <div className="row metrics"><span>∑ p = {probabilities.reduce((a,b)=>a+b,0).toFixed(4)}</span>

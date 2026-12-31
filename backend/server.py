@@ -132,6 +132,10 @@ def valid_learning_path(path):
             return False
         if "recap" in position and type(position["recap"]) is not bool:
             return False
+        if "tinyOther" in position:
+            other = position["tinyOther"]
+            if key != "11" or type(other) is not int or other not in range(catalog.CHAPTER_LENGTHS["capstone"]):
+                return False
         if "torchExtended" in position or "torchOther" in position:
             if key != "6" or type(position.get("torchExtended", False)) is not bool:
                 return False

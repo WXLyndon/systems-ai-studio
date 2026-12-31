@@ -211,6 +211,23 @@ export async function checkWorkshopReview(page,url) {
   await dialog.getByText('回答正确').waitFor()
   await dialog.getByText('进度已同步到本地').waitFor()
   assert.deepEqual(state.entries,{6:{torchAnswers:{3:1}}})
+
+  // Display route numbering, but save the original journal indices.
+  for(const [index,track,number] of [[6,'基础',4],[7,'基础',5],[4,'工程选学',5]]){
+    state={lesson:8,tab:'concepts',language:'zh',entries:{11:{capstoneAnswers:{[index]:0}}}}
+    await page.reload()
+    await button('课程目录').click()
+    await button('每日复习').click()
+    await dialog.locator('.daily-overview').getByText(/Tiny Transformer.*基础/).waitFor()
+    await button('开始复习').click()
+    assert.ok((await dialog.locator('.daily-origin').innerText()).endsWith(track+' · 题目 '+number))
+    const q=capstone[index]
+    await dialog.getByText(q.ask[1],{exact:true}).waitFor()
+    const {choices}=quizOptions('capstone',index,q.options)
+    await dialog.locator('.answers button').nth(choices.findIndex(c=>c.index===q.correct)).click()
+    await dialog.getByText('进度已同步到本地').waitFor()
+    assert.deepEqual(state.entries[11],{capstoneAnswers:{[index]:q.correct}})
+  }
 }
 
 export async function checkEmptyReview(page,url) {

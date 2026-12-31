@@ -136,8 +136,8 @@ export const sections: Section[] = [
     blocks:[
       {text:['Sample 1 has label 0. The third hidden unit emits 1.25, so raising this weight by 0.1 adds 0.125 to its correct score. For sample 2 that unit emits zero. Change samples to check.',
           '样本 1 的真实类别是 0。第 3 个隐藏单元输出 1.25，权重加 0.1，正确类别的分数就增加 0.125。样本 2 在这里输出 0。切换样本看看差别。']},
-      {text:['Set the rate to zero. Sample 1 gives its true class probability 0.73106. Raising that score lowers the loss. For Softmax cross-entropy the slope for the true score is probability minus one. Multiply by 1.25 along this path. Sample 2 contributes zero because its hidden unit is off. Average the two contributions to get the weight gradient.',
-          '先把学习率设为 0。样本 1 给真实类别的概率约为 0.73106。提高这个分数能降低损失。对 Softmax 交叉熵，真实类别分数的斜率是概率减 1。沿着这条路径再乘上隐藏单元的输出 1.25。样本 2 的这个单元没打开，贡献为 0。把两份贡献取平均，就得到这个权重的梯度。'],
+      {text:['Set the rate to zero. Sample 1 gives its true class probability 0.73106. Raising that score lowers the loss. Recall L2 sections 07–08. With Softmax cross-entropy, the slope for the true score is its probability minus one. Multiply by 1.25 along this path. Sample 2 contributes zero because its hidden unit is off. Average the two contributions to get the weight gradient.',
+          '先把学习率设为 0。样本 1 给真实类别的概率约为 0.73106。提高这个分数能降低损失。回看 L2 第 07–08 节，Softmax 交叉熵对真实类别分数的斜率是该类概率减 1。沿着这条路径再乘上隐藏单元的输出 1.25。样本 2 的这个单元没打开，贡献为 0。把两份贡献取平均，就得到这个权重的梯度。'],
         math:m`g=\frac{1.25\times(0.73106-1)+0}{2}\approx -0.16809`},
       {math:m`w_{\rm new}=w-\eta\frac{\partial L}{\partial w}`,
         text:['Backpropagation finds a negative slope for the mean loss. SGD subtracts the learning rate times that slope, increasing the weight. At a rate of zero the gradient still exists but the model stands still.',

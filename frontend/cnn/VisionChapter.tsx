@@ -17,7 +17,7 @@ import training from '../../content/cs231n/l6/workshop.py?raw'
 import type { Pair } from '../../content/cs231n/lessons'
 import type { LessonView } from '../Reader'
 import { Parallel, Resource } from '../lessonUI'
-import { CodeCell, CodeDownloads, NotebookButton, makeNotebook, Title } from '../Chapter'
+import { Hint, CodeCell, CodeDownloads, NotebookButton, makeNotebook, Title } from '../Chapter'
 import { Review, Test } from '../ChapterPractice'
 import { path as path5 } from '../../content/cs231n/l5/path'
 import { path as path6 } from '../../content/cs231n/l6/path'
@@ -102,7 +102,7 @@ function Assignment({id,language,capture,workshop}:{id:5|6}&Pick<LessonView,'lan
     {assignmentLinks(en)}
     {tasks[id].map(t=><section key={t.name} className="l4-board">
       <h3>{t.name}</h3><Parallel language={language} text={t.task}/>
-      <details><summary>{en?'Debugging hint':'调试提示'}</summary><Parallel language={language} text={t.hint}/></details>
+      <Hint label={en?'Debugging hint':'调试提示'}><Parallel language={language} text={t.hint}/></Hint>
     </section>)}
   </>
   if(id===5) return assignments

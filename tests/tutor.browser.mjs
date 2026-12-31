@@ -610,7 +610,7 @@ export async function checkTutorContext(page,url) {
   assert.deepEqual(unexpected,[])
 }
 
-export async function checkTutorStudyMaterials(page,url) {
+async function materialSession(page,url) {
   let state={lesson:6,tab:'quiz',language:'stack',entries:{
     6:{answer:0,torchSection:5},11:{capstoneSection:5},
   }}
@@ -651,6 +651,147 @@ export async function checkTutorStudyMaterials(page,url) {
     },endSelector)
     await content.filter({hasText:'[Selection]'}).waitFor()
   }
+  const draft='请解释当前实验结果'
+  async function openExperiment(lesson,tab='visualizer',entries={}) {
+    state={lesson,tab,language:'stack',entries}
+    await page.goto(url)
+    await button('AI 助教').click()
+    await preview.click()
+    if(lesson===3 && tab==='visualizer') await button('训练诊断').click()
+    if(lesson===8 && tab==='visualizer') await button('掩码检验').click()
+    await editor.fill(draft)
+  }
+  async function checkRequest(current,obsolete,selection) {
+    function checkContext(text) {
+      assert.ok(text.includes(current))
+      assert.ok(!text.includes(obsolete))
+      if(selection) assert.ok(text.includes('[Selection]\n'+selection))
+      else assert.doesNotMatch(text,/\[Selection\]/)
+    }
+    await content.filter({hasText:current}).waitFor()
+    checkContext(await content.textContent())
+    assert.equal(await editor.inputValue(),draft)
+    const count=asks.length
+    await button('发送').click()
+    await page.getByText('mock reply',{exact:true}).waitFor()
+    assert.equal(asks.length,count+1)
+    assert.equal(asks.at(-1).question,draft)
+    checkContext(asks.at(-1).context)
+  }
+  return {button,preview,content,prompts,editor,selectText,draft,openExperiment,checkRequest,asks,
+    get state(){return state},get revision(){return revision}}
+}
+
+export async function checkChangingExamples(page,url) {
+  const {button,content,editor,selectText,draft,openExperiment,checkRequest}=await materialSession(page,url)
+  const selected=content.filter({hasText:'[Selection]'})
+  const lab=page.locator('.study-lab').first()
+  async function probe(region,reset) {
+    const output=region.locator('output')
+    await selectText(output)
+    const before=await output.innerText()
+    const slider=region.getByRole('slider').first()
+    if(await slider.count()){
+      const atEnd=await slider.evaluate(el=>el.value===el.max)
+      await slider.press(atEnd?'Home':'End')
+    }else await region.locator('.l4-switch button[aria-pressed=false]').first().click()
+    await selected.waitFor({state:'hidden'})
+    await selectText(output)
+    await reset.click()
+    await selected.waitFor({state:'hidden'})
+    assert.equal(await output.innerText(),before)
+    assert.equal(await editor.inputValue(),draft)
+  }
+  await openExperiment(11)
+  const reset=lab.getByRole('button',{name:'重置'})
+  const modes=page.locator('.lab-modes button')
+  await modes.nth(7).waitFor()
+  assert.equal(await modes.count(),8)
+  for(const mode of await modes.all()){
+    await mode.click()
+    await probe(lab.locator(':scope > [data-example]'),reset)
+  }
+  // Never discard a quote from the static prompt on a change in an adjacent experiment.
+  const title=lab.locator('strong').first()
+  await selectText(title)
+  await lab.getByRole('slider').first().press('Home')
+  await checkRequest('Gradient g='+Math.fround(1e-10),'Gradient g='+Math.fround(1e-8),await title.innerText())
+  await openExperiment(11,'assignment',{11:{capstoneOpen:true,capstoneSection:0}})
+  for(const engineering of [false,true]){
+    if(engineering) await button('工程选学 · 0/3').click()
+    const steps=page.locator('.torch-steps button')
+    await steps.first().waitFor()
+    assert.equal(await steps.count(),engineering?3:5)
+    for(const step of await steps.all()){
+      await step.click()
+      const regions=lab.locator(':scope > [data-example]')
+      await regions.first().waitFor()
+      for(const region of await regions.all()) await probe(region,reset)
+    }
+  }
+  const cost=lab.locator('output').first()
+  await selectText(cost)
+  await lab.getByRole('button',{name:'Top-k'}).click()
+  await selected.waitFor()
+  await lab.getByRole('slider',{name:'批大小'}).press('Home')
+  await checkRequest('B=1 · T=8','B=8 · T=8')
+  await openExperiment(12)
+  const sim=page.locator('.simulation')
+  await probe(sim,sim.getByRole('button',{name:'重置'}))
+  await selectText(sim.locator('output'))
+  await button('模拟表征坍塌').click()
+  await checkRequest('InfoNCE = 1.0986','θ = 45°')
+}
+
+export async function checkCollapsedSelections(page,url) {
+  const {button,content,editor,selectText,draft,openExperiment}=await materialSession(page,url)
+  async function hide(text,control,end) {
+    await selectText(text,end)
+    // Avoid a pointerdown that would discard the live range before the collapse.
+    await control.evaluate(el=>el.click())
+    await content.filter({hasText:'[Selection]'}).waitFor({state:'hidden'})
+    assert.equal(await page.evaluate(()=>getSelection().toString()),'')
+    assert.equal(await editor.inputValue(),draft)
+  }
+  await openExperiment(2,'concepts')
+  const fold=page.locator('.l4-section .path-fold').first()
+  await fold.locator('button').first().click()
+  await hide(fold.locator('button').first(),fold.locator('button').first(),'.l4-section .path-fold .l4-block')
+  await openExperiment(2,'assignment',{2:{foundationsOpen:true}})
+  await button('查看答案').click()
+  await hide(page.locator('.recall .flash-back'),button('收起答案'))
+  for(const lesson of [2,3,4,5,6]){
+    await openExperiment(lesson,'assignment')
+    if(lesson===6){
+      await button('怎样接入本地训练集').click()
+      await hide(page.locator('.cifar .path-fold a'),button('怎样接入本地训练集'))
+      await page.locator('details.l4-board > summary').click()
+    }
+    const hints=page.locator('article details:not(.l4-board) > summary').filter({hasText:'提示'})
+    await hints.first().waitFor()
+    for(const summary of await hints.all()){
+      await summary.click()
+      const text=summary.locator('..').locator('div[data-example] p').last()
+      await text.waitFor()
+      await hide(text,summary)
+    }
+  }
+  await openExperiment(1,'quiz')
+  await page.locator('.answers button').first().click()
+  await Promise.all([
+    page.waitForResponse(r=>r.url().endsWith('/api/journal') && r.request().method()==='PUT' &&
+      Object.keys(r.request().postDataJSON().state.entries[1].l1Answers).length===0),
+    hide(page.locator('.l4-question .answers button').last(),button('重答本题'),'.explanation p'),
+  ])
+  await openExperiment(1,'review',{1:{l1Known:[1,2,3,4]}})
+  await button('查看答案').click()
+  await hide(page.locator('.recall .flash-back'),button('再练一次'))
+  assert.equal(await page.locator('.number-strip [aria-current]').innerText(),'1')
+}
+
+export async function checkTutorStudyMaterials(page,url) {
+  const session=await materialSession(page,url)
+  const {button,preview,content,prompts,editor,selectText,draft,openExperiment,checkRequest,asks}=session
   // Model the ranges visible during one event, including disjoint selections
   // that Chromium cannot hold natively. Restore the API before the next action.
   async function selectRanges(selectors,source) {
@@ -680,7 +821,7 @@ export async function checkTutorStudyMaterials(page,url) {
   assert.doesNotMatch(await content.textContent(),/F′\(x\)|Question 1|A\. 0.7|My answer/)
   await button('快捷提问').click()
   assert.doesNotMatch(await prompts.innerText(),/先分析题意|定位错因|变式挑战/)
-  assert.equal(revision,0)
+  assert.equal(session.revision,0)
   await Promise.all([
     page.waitForResponse(r=>r.url().endsWith('/api/journal') && r.request().method()==='PUT' && r.ok()),
     button('开始新版自测').click(),
@@ -689,10 +830,11 @@ export async function checkTutorStudyMaterials(page,url) {
   await preview.click()
   await content.filter({hasText:'A. 0.7'}).waitFor()
   assert.doesNotMatch(await content.textContent(),/原单题结果已保留|My answer/)
-  assert.deepEqual(state.entries[6].l6Answers,{0:0})
+  assert.deepEqual(session.state.entries[6].l6Answers,{0:0})
 
   for(const [workshop,solution] of [['PyTorch','best_weights = deepcopy'],['Tiny Transformer','params = (2 * V']]) {
     await page.locator('.catalog .workshop-link').filter({hasText:workshop}).click()
+    if(workshop==='Tiny Transformer') await button('工程选学 · 0/3').click()
     await button('参考实现').click()
     if(await preview.getAttribute('aria-expanded')!=='true') await preview.click()
     await editor.fill('Explain the next check')
@@ -765,33 +907,6 @@ export async function checkTutorStudyMaterials(page,url) {
   assert.doesNotMatch(await content.textContent(),/\[Selection\]|latest=5 \(resume\)/)
   assert.equal(await editor.inputValue(),'保留草稿')
 
-  const draft='请解释当前实验结果'
-  async function openExperiment(lesson,tab='visualizer',entries={}) {
-    state={lesson,tab,language:'stack',entries}
-    await page.goto(url)
-    await button('AI 助教').click()
-    await preview.click()
-    if(lesson===3 && tab==='visualizer') await button('训练诊断').click()
-    if(lesson===8 && tab==='visualizer') await button('掩码检验').click()
-    await editor.fill(draft)
-  }
-  async function checkRequest(current,obsolete,selection) {
-    function checkContext(text) {
-      assert.ok(text.includes(current))
-      assert.ok(!text.includes(obsolete))
-      if(selection) assert.ok(text.includes('[Selection]\n'+selection))
-      else assert.doesNotMatch(text,/\[Selection\]/)
-    }
-    await content.filter({hasText:current}).waitFor()
-    checkContext(await content.textContent())
-    assert.equal(await editor.inputValue(),draft)
-    const count=asks.length
-    await button('发送').click()
-    await page.getByText('mock reply',{exact:true}).waitFor()
-    assert.equal(asks.length,count+1)
-    assert.equal(asks.at(-1).question,draft)
-    checkContext(asks.at(-1).context)
-  }
   // The experiment changes inside a single workshop step or bridge topic.
   // A saved quote survives focus moving to the editor, but not a changed reading.
   async function checkReadout(lab,slider,value,marker) {
@@ -874,6 +989,10 @@ export async function checkTutorStudyMaterials(page,url) {
   await page.locator('.task-choice .answers button').nth(1).click()
   assert.doesNotMatch(await content.textContent(),/绝对误差就是 3 分钟|mean loss=0.7160/)
   await selectText(page.locator('.task-choice [role=status]'))
+  await page.locator('.task-choice .answers button').first().click()
+  assert.doesNotMatch(await content.textContent(),/\[Selection\]/)
+  await page.locator('.task-choice .answers button').nth(1).click()
+  await selectText(page.locator('.task-choice .foundation-link'))
   await page.locator('.task-choice .answers button').first().click()
   assert.doesNotMatch(await content.textContent(),/\[Selection\]/)
   const guide=page.locator('.task-guide')
@@ -1410,7 +1529,7 @@ export async function checkTutorPrompts(page,url) {
   assert.doesNotMatch(await content.textContent(),/假负样本|随机特征的线性探测/)
   await choose(3)
   await tab('交互实验')
-  await page.locator('.l3 .lab-modes button').last().click()
+  await page.locator('.l3 .lab-modes button').filter({hasText:'训练诊断'}).click()
   await preview.click()
   await content.filter({hasText:'Run A, step 0'}).waitFor()
   assert.doesNotMatch(await content.textContent(),/保留最佳检查点/)

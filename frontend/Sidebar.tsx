@@ -73,7 +73,7 @@ export function Sidebar({study, select, close, review}: {study: Study;select:(id
             const practice=workshops.find(w=>w.lesson===id)
             return practice && <button key={practice.key} className="outline-item workshop-link"
               aria-current={workshop?.key===practice.key?'page':undefined} onClick={()=>select(id,true)}>
-              <Code2 size={16}/><span>{compact(practice.title,study.language)}{practice.key==='capstone'&&(en?' · Basic':' · 基础')}</span>
+              <Code2 size={16}/><span>{compact(practice.title,study.language)}</span>
               <small>{practice.done} / {practice.size}</small>
             </button>
           })}

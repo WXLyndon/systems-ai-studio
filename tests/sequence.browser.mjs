@@ -120,6 +120,12 @@ export async function checkSequenceLabs(page,url) {
   await page.locator('.catalog .workshop-link').filter({hasText:'Tiny Transformer'}).click()
   const steps=page.locator('.torch-steps button')
   await steps.nth(2).waitFor()
+  // A legacy six-step journal should resume the new basic training task.
+  assert.equal(await steps.count(),5)
+  assert.match(await steps.nth(3).innerText(),/^4 · 训练/)
+  assert.equal(await steps.nth(3).getAttribute('aria-current'),'step')
+  await button('工程选学 · 3/3').click()
+  assert.equal(await steps.nth(1).getAttribute('aria-current'),'step')
   const tiny=await script('l11/tiny.py')
   const exercise=await notebook('练习版 Notebook',starter(tiny))
   const reference=await notebook('参考版 Notebook',tiny)
@@ -132,6 +138,7 @@ export async function checkSequenceLabs(page,url) {
   assert.deepEqual(await shares(),['50%','50%','0%'])
   await narrow()
   await button('基础 · 3/5').click()
+  assert.equal(await steps.nth(3).getAttribute('aria-current'),'step')
   const basic=tiny.split(/^# %% /m).slice(0,4).join('# %% ')+await script('l11/tiny_basic.py')
   const basicExercise=await notebook('练习版 Notebook',starter(basic))
   assert.equal(basicExercise.length,5)
@@ -176,7 +183,9 @@ export async function checkSequenceLabs(page,url) {
   await page.getByText('已保存到本地',{exact:true}).waitFor()
   await page.reload()
   await page.locator('.workshop p.score').filter({hasText:'3/3'}).waitFor()
-  await button('基础 · 3/5').waitFor()
+  assert.equal(await steps.last().getAttribute('aria-current'),'step')
+  await button('基础 · 3/5').click()
+  assert.equal(await steps.nth(1).getAttribute('aria-current'),'step')
   for(const [id,n] of [[7,10],[8,11]]){
     const entry=state.entries[id]
     assert.equal(entry['l'+id+'Section'],n-1)
@@ -219,6 +228,16 @@ export async function checkTinyBasics(page,url) {
   await button('基础 · 4/5').waitFor()
   await page.locator('.workshop-back').click()
   await page.locator('.path-recap').waitFor()
+  await button('综合实践 · Tiny Transformer').click()
+  const active=page.locator('.torch-steps [aria-current=step]')
+  assert.match(await active.innerText(),/^5 · /)
+  await button('工程选学 · 0/3').click()
+  await page.locator('.torch-steps button').nth(2).click()
+  await page.locator('.workshop-back').click()
+  await button('综合实践 · Tiny Transformer').click()
+  assert.match(await active.innerText(),/^5 · /)
+  await button('工程选学 · 0/3').click()
+  assert.match(await active.innerText(),/^6 · /)
 }
 
 export async function checkSequencePath(page,url) {

@@ -46,6 +46,30 @@ test('a targeted supplement changes its own cursor and preserves the source reca
   assert.throws(()=>visit(source,2,{step:0}),RangeError)
 })
 
+test('Tiny defaults to the basic route while retaining both cursors through backup and return',()=>{
+  const journal=study({11:{capstoneSection:5,capstoneKnown:[0,1,2,3,4,5],capstoneAnswers:{5:0},note:'keep'}})
+  const source=remember(visit(journal,8,{tab:'concepts'}),{recap:true})
+  const basic=visit(source,11,{workshop:true})
+  assert.equal(basic.entries[11].chapters.capstone.section,6)
+  assert.equal(basic.learningPath.lessons[11].tinyOther,5)
+  const selected=visit(basic,11,{workshop:true,step:7})
+  const optional=visit(selected,11,{workshop:true,step:4})
+  const restored=readStudy(writeStudy(optional))
+  assert.equal(restored.entries[11].chapters.capstone.section,4)
+  assert.equal(restored.learningPath.lessons[11].tinyOther,7)
+  assert.deepEqual(positionChanges(restored,remember(restored,{tinyOther:6})),
+    [{id:'11',sections:[],forgotten:[],moved:true}])
+  const back=visit(restored,returnLesson(restored))
+  assert.equal(back.lesson,8)
+  assert.equal(back.learningPath.lessons[8].recap,true)
+  const resumed=visit(back,11,{workshop:true})
+  assert.deepEqual(resumed.entries[11],selected.entries[11])
+  assert.equal(resumed.learningPath.lessons[11].tinyOther,4)
+  assert.equal(visit(resumed,11,{workshop:true}),resumed)
+  const stale=visit(remember(restored,{tinyOther:5}),11,{workshop:true})
+  assert.equal(stale.entries[11].chapters.capstone.section,6)
+})
+
 test('a workshop detour survives a backup and returns to the original recap or card',()=>{
   const original=study({2:{l2Section:6,note:'keep',l2Known:[0],l2Answers:{1:2}},6:{torchSection:4}})
   const source=remember(original,{recap:true,sections:[0,3,6]})
@@ -97,6 +121,7 @@ test('core task and workshop totals follow grading rules and exclude optional le
   assert.deepEqual(result.tasks,{done:48,total:48})
   assert.deepEqual(result.steps,{done:5,total:20})
   assert.deepEqual(result.workshops.map(w=>[w.done,w.size]),[[2,8],[1,7],[2,5]])
+  assert.deepEqual(result.workshops[2].title,['Tiny Transformer · Basic','Tiny Transformer 综合实践 · 基础'])
   delete all[11].l11Answers[11]
   assert.equal(overview(study(all)).tasks.done,48)
   delete all[8].l8Answers[10]
@@ -124,7 +149,7 @@ test('empty, metadata-only, opened workshops and optional records do not bring i
 
 test('standalone workshop questions give the necessary assumptions before revealing the answer',()=>{
   for(const [key,number,en,zh,answer] of [
-    ['foundations',2,/prediction − (observation|target)/i,/预测值 − (观测值|目标值)/,'−1'],
+    ['foundations',2,/16.*20.*one minute.*absolute error.*new minus old/i,/16.*20.*1 分钟.*绝对误差.*新值减旧值/,'−1'],
     ['foundations',8,/strictly lower.*tie.*two consecutive/i,/严格低于.*持平.*连续两轮/,'2'],
     ['torch',1,/18 single-channel 8 × 8.*NCHW.*8.*keep/i,/18 张单通道 8 × 8.*NCHW.*8.*保留/,'(2,1,8,8)'],
     ['torch',2,/CrossEntropyLoss.*class indices/i,/CrossEntropyLoss.*类别索引/,'logits + int64 labels'],

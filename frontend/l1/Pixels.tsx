@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { PredictPixel } from './PredictPixel'
 import { RotateCcw } from 'lucide-react'
 import type { Pair } from '../../content/cs231n/lessons'
 import type { LessonView } from '../Reader'
@@ -6,7 +7,7 @@ import { useDynamicExample, useStudyItem } from '../StudyItem'
 import { compact, Parallel } from '../lessonUI'
 import { biasShapes, broadcast, changeChannel, channels, layouts, original } from './model'
 
-const names:Pair[] = [['RGB channels','RGB 通道'],['Flattening order','展平顺序'],['Broadcasting','广播对齐']]
+const names:Pair[] = [['RGB channels','RGB 通道'],['Flattening order','展平顺序'],['Broadcasting','广播对齐'],['Prediction','预测像素类别']]
 const tasks:Pair[] = [
   ['Choose a square. Set R, G and B to 128, then raise just B to 255. Watch the three scaled values. Switch to the second experiment to trace your edited pixel.',
     '任选一格，把 R、G、B 都设成 128，再单独把 B 提到 255。观察三个缩放值，切到第二个实验追踪刚才修改的像素。'],
@@ -14,6 +15,8 @@ const tasks:Pair[] = [
     '选右上角和 R，找到这个值的两个下标，再改变 N。哪些数字跟着变？点击任一序列中的数值，可以反查它来自哪个像素。'],
   ['Use the original pixels from cell 3. With two samples, compare the scores for each bias shape. Predict what breaks with three samples.',
     '用第 3 格的原始像素。先用两个样本，比较三种偏置形状下的分数。换成三个样本前，猜猜哪种会报错。'],
+  ['Predict the class from the two scores. Reveal the label and look for a mistake.',
+    '先比较两个分数，预测像素类别。再揭开真实标签，找出一次误判。'],
 ]
 const coord = (p:number)=>'['+Math.floor(p/2)+','+p%2+']'
 
@@ -74,7 +77,7 @@ export function Pixels({mode,en}:{mode:number;en:boolean}) {
   })
   const address = channels[channel]+coord(pixel)
   const shape = '('+n+', 2, 2, 3) → ('+n+', 3, 2, 2) → ('+n+', 12)'
-  const example=useDynamicExample(mode===2?undefined:[
+  const example=useDynamicExample(mode>=2?undefined:[
     'HWC image = '+JSON.stringify([image.slice(0,2),image.slice(2)]),
     'RGB'+coord(pixel)+' = ['+rgb.join(', ')+']',
     ...(mode===0 ? ['RGB / 255 = ['+scaled.join(', ')+']'] : [
@@ -83,6 +86,7 @@ export function Pixels({mode,en}:{mode:number;en:boolean}) {
         ' · ['+values.map(s=>s.value).join(', ')+']'),
     ]),
   ].join('\n'))
+  if (mode===3) return <PredictPixel en={en}/>
   if (mode===2) return <Broadcast en={en}/>
   function reset() {
     setImage(original)
@@ -147,7 +151,7 @@ export function Lab({language}:LessonView) {
   const [mode,setMode]=useState(0)
   useStudyItem('lab',mode,names[mode],tasks[mode])
   return <>
-    <div className="lab-modes">
+    <div className="lab-modes pixel-labs">
       {names.map((name,i)=><button key={i} aria-pressed={mode===i}
         onClick={()=>setMode(i)}>{compact(name,language)}</button>)}
     </div>

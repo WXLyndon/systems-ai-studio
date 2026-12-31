@@ -91,11 +91,11 @@ export function Classifier({ english, details = false }: { english: boolean; det
       <span>s = [{scores.map(s=>s.toFixed(2)).join(', ')}]</span>
     </div>
     <label className="l4-slider">{english?'Cat weight':'猫的权重'} w₁
-      <input type="range" min="-2" max="-0.4" step="0.05" value={weight} onChange={e=>setWeight(e.target.valueAsNumber)}/>
+      <input type="range" aria-label={english?'Cat weight w₁':'猫的权重 w₁'} min="-2" max="-0.4" step="0.05" value={weight} onChange={e=>setWeight(e.target.valueAsNumber)}/>
       <b>{weight.toFixed(2)}</b>
     </label>
     <label className="l4-slider">{english?'Cat bias':'猫的偏置'} b
-      <input type="range" min="-0.7" max="0.7" step="0.05" value={bias} onChange={e=>setBias(e.target.valueAsNumber)}/>
+      <input type="range" aria-label={english?'Cat bias b':'猫的偏置 b'} min="-0.7" max="0.7" step="0.05" value={bias} onChange={e=>setBias(e.target.valueAsNumber)}/>
       <b>{bias.toFixed(2)}</b>
     </label>
   </div>}

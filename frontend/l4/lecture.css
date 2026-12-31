@@ -66,6 +66,10 @@
 /* Computation trace */
 .lab-modes { grid-template-columns:repeat(3,minmax(0,1fr)); margin-bottom:16px }
 .lab-modes+.l4-board { margin-top:0 }
+.pixel-labs { grid-template-columns:repeat(4,minmax(0,1fr)) }
+@container (max-width:585px) {
+  .pixel-labs { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
 .trace-board { overflow:hidden }
 .trace-board .l4-switch button { font:13px var(--mono); padding:7px 11px }
 .variables { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(14px,4cqw,35px) }

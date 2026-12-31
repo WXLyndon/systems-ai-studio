@@ -4,7 +4,7 @@ import type { Pair } from '../../content/cs231n/lessons'
 import { sections } from '../../content/cs231n/l3/sections'
 import { path } from '../../content/cs231n/l3/path'
 import python from '../../content/cs231n/l3/optimization.py?raw'
-import { CodeCell, CodeDownloads, makeNotebook, navigationColumns, NotebookButton, Title } from '../Chapter'
+import { Hint, CodeCell, CodeDownloads, makeNotebook, navigationColumns, NotebookButton, Title } from '../Chapter'
 import { LectureGuide } from '../LectureGuide'
 import { Review, Test } from '../ChapterPractice'
 import { Parallel, Resource } from '../lessonUI'
@@ -54,14 +54,18 @@ const prompts:Pair[] = [
     '峰值为 0.1、预热四步时，先预测第 1、4、12、20 步的学习率。再把预热改成八步。哪个端点保持不变？'],
   ['Compare both losses from step 0 to 8. Find the earliest validation minimum, then pick the pattern and propose a single change to test your hypothesis.',
     '对照第 0 到 8 步的两条曲线，找到验证损失第一次达到最低值的位置。选择曲线特征，提出一项能检验假设的改动。'],
+  ['Try negative, zero and positive weights. Which way does one step move?',
+    '把权重分别调到负数、零和正数。沿着切线看，每次更新会往哪边走？'],
+  ['Compare the line and the flexible fit. Does a better fit to the circles also help on the squares?',
+    '对比直线和折线。圆点拟合得更好，方块上的预测也会更准吗？'],
 ]
 
 function Lab({language}:LessonView) {
   const en=language==='en'
   const [mode,setMode]=useState(0)
-  const names=[['Penalty','正则化'],['Descent','梯度下降'],['Optimizers','优化器对比'],['Schedule','学习率调度'],['Diagnosis','训练诊断']] as const
+  const names=[['Penalty','正则化'],['Descent','梯度下降'],['Optimizers','优化器对比'],['Schedule','学习率调度'],['Diagnosis','训练诊断'],['Slope','斜率'],['Capacity','模型容量']] as const
   useStudyItem('lab',mode,names[mode],prompts[mode])
-  const Figure=[Penalty,Descent,Valley,Schedule,Diagnosis][mode]
+  const Figure=[Penalty,Descent,Valley,Schedule,Diagnosis,Slope,Capacity][mode]
   return <>
     <div className="lab-modes" style={navigationColumns(names.length,5,2)}>
       {names.map((name,i)=>
@@ -93,18 +97,18 @@ function Practice({language}:LessonView) {
     <section className="l4-board">
       <h3>{tasks[0].name} · {en?'Do now':'现在练习'}</h3>
       <Parallel language={language} text={tasks[0].task}/>
-      <details><summary>{en?'Hint · Different outcomes':'提示 · 怎么区分步长和正则项的影响'}</summary>
+      <Hint label={en?'Hint · Different outcomes':'提示 · 怎么区分步长和正则项的影响'}>
         <Parallel language={language} text={['Check the two initial losses before taking a step. If both runs are stable, keep one rate fixed and vary regularization separately. Compare validation cross-entropy without adding the penalty.',
           '更新前先确认两个初始损失相同。若两组都稳定，选定一个学习率，另做一组只改变正则强度的实验。比较验证交叉熵时不加惩罚项。']}/>
-      </details>
+      </Hint>
     </section>
     <section className="l4-board">
       <h3>{tasks[1].name} · {en?'After L4':'学完 L4 后再做'}</h3>
       <Parallel language={language} text={tasks[1].task}/>
-      <details><summary>{en?'Hint · First mismatch':'提示 · 第一步就对不上'}</summary>
+      <Hint label={en?'Hint · First mismatch':'提示 · 第一步就对不上'}>
         <Parallel language={language} text={['Compare the incoming gradient, buffer initialization, step index, ε placement and decay convention. Match one coordinate by hand before looking at a long loss curve.',
           '核对传入梯度、缓冲量初值、步数从几开始、ε 放在哪里，以及衰减约定。先手算对一个坐标，再观察长程损失曲线。']}/>
-      </details>
+      </Hint>
     </section>
     <div className="resources">
       <Resource href="https://cs231n.github.io/assignments2026/assignment1/"><FileText/>{en?'2026 handout & starter code':'2026 作业说明与代码包'}</Resource>

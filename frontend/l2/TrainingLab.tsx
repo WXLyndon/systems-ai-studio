@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ArrowRight, RotateCcw } from 'lucide-react'
 import { useDynamicExample } from '../StudyItem'
 import { features } from './model'
@@ -11,7 +11,7 @@ const last=(run.length-1)*2
 const fmt=(x:number)=>x.toFixed(4)
 const percent=(p:number)=>(p*100).toFixed(1)+'%'
 
-export function TrainingLab({en}:{en:boolean}) {
+export function TrainingLab({en,children}:{en:boolean;children?:ReactNode}) {
   const [stage,setStage]=useState(0)
   const [photo,select]=useState(1)
   const step=Math.floor(stage/2)
@@ -36,8 +36,8 @@ export function TrainingLab({en}:{en:boolean}) {
       <strong>{t('动手训练 · 两张照片','Train on two photos')}</strong>
       <button className="study-link" onClick={()=>{setStage(0);select(1)}}><RotateCcw size={14}/>{t('重置训练','Reset training')}</button>
     </div>
-    <p>{t('从第 04 节的原始参数开始。每次都用两张图一起训练。先猜猜，更新一次能让飞机胜出吗？',
-      'Start with the original parameters from section 04. Both photos train the model together. Will one update make plane win?')}</p>
+    {children??<p>{t('从第 04 节的原始参数开始。每次都用两张图一起训练。先猜猜，更新一次能让飞机胜出吗？',
+      'Start with the original parameters from section 04. Both photos train the model together. Will one update make plane win?')}</p>}
     <div className="train-history">
       {run.slice(0,step+1).map(({batch:state},i)=>
         <div key={i} aria-current={step===i?'step':undefined}>
@@ -84,10 +84,10 @@ export function TrainingLab({en}:{en:boolean}) {
     </div>
     <div className="row train-actions">
       <button className="secondary" disabled={!stage} onClick={()=>setStage(stage-1)}>{t('退一步','Back')}</button>
-      {stage===last?<strong>{t('已完成三次更新','Three updates complete')}</strong>:
-        <button className="primary" onClick={()=>setStage(stage+1)}>
-          {calculating?t('更新并重新预测','Update & predict'):t('计算梯度','Compute gradients')}<ArrowRight/>
-        </button>}
+      <button className="primary" aria-disabled={stage===last} onClick={()=>{if(stage<last)setStage(stage+1)}}>
+        {stage===last?t('已完成三次更新','Three updates complete'):
+          <>{calculating?t('更新并重新预测','Update & predict'):t('计算梯度','Compute gradients')}<ArrowRight/></>}
+      </button>
     </div>
   </figure>
 }

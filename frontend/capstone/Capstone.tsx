@@ -5,6 +5,7 @@ import source from '../../content/cs231n/l11/tiny.py?raw'
 import basicTail from '../../content/cs231n/l11/tiny_basic.py?raw'
 import { tinyCore, tinyEngineering } from '../../content/cs231n/l11/workshopPractice'
 import { CodeCell, makeNotebook, NotebookButton, Title } from '../Chapter'
+import { tinyDestination } from '../learningPath'
 import { download } from '../Notes'
 import { Parallel, Resource } from '../lessonUI'
 import type { LessonView } from '../Reader'
@@ -56,7 +57,8 @@ export default function Capstone(props:LessonView) {
   const solved=extended?reference:basicReference
   const known=progress.known??[]
   const completed=tinyCore.filter(i=>known.includes(i)).length
-  const switchTo=(order:number[])=>props.patchProgress({section:order.find(i=>!known.includes(i))??order[0]})
+  const switchTo=(order:number[])=>props.patchProgress(
+    {section:tinyDestination(order,progress,props.position)},{tinyOther:index})
   return <div className="tiny study-chapter">
     <Workshop {...props} steps={steps} checks={checks}
       route={{order:route,first:extended?4:1,title:extended?['Engineering · optional','工程选学']:['Basic project','基础实践']}}

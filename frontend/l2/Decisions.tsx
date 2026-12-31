@@ -13,7 +13,8 @@ const topics:Pair[]=[
   ['Precision, recall and thresholds','精确率、召回率与阈值'],
 ]
 export function FoundationsLink({language,workshop,step}:Props & {step:number}) {
-  return <button className="study-link foundation-link" onClick={()=>workshop?.open(step)}>
+  const id=useDynamicExample(undefined)
+  return <button className="study-link foundation-link" data-example={id} onClick={()=>workshop?.open(step)}>
     {language==='en'?'Explore':'选读补遗'} · {compact(topics[step],language)}<ArrowRight size={14}/>
   </button>
 }
@@ -62,7 +63,7 @@ export function Decisions({language,workshop,lossCase}:Props & Pick<LessonView,'
     </button>)}</div>
     {feedback && <Feedback key={choice} text={feedback} language={language} correct={correct}/>}
     <div className="row">
-      {feedback && <FoundationsLink language={language} workshop={workshop} step={task.step}/>}
+      {correct && <FoundationsLink language={language} workshop={workshop} step={task.step}/>}
       <button className="secondary" onClick={()=>{pick(undefined);lossCase?.select((index+1)%cases.length)}}>
         {index+1===cases.length?(en?'Start over':'再来一轮'):(en?'Next case':'换个情境')}
       </button>

@@ -169,7 +169,7 @@ export const lessons: Lesson[] = [
   },
   {
     id: 13, title: ['Generative Models', '生成模型与自回归'], video: 'zbHXQRUNlH0',
-    keywords: ['VAE GAN KL reparameterization generator discriminator autoregressive sampling teacher forcing','变分自编码器 生成对抗网络 重参数化 判别器 模式坍塌 自回归 采样 教师强制'],
+    keywords: ['VAE GAN KL reparameterization generator discriminator autoregressive sampling teacher forcing diffusion L14','变分自编码器 生成对抗网络 重参数化 判别器 模式坍塌 自回归 采样 教师强制 扩散模型'],
     topic: ['Autoregressive prediction', '自回归预测'],
     lead: ['An autoregressive model factors a sequence probability into conditional probabilities. Each prediction uses only the preceding tokens.',
       '自回归模型把序列的联合概率分解为一系列条件概率。每次预测只依赖当前位置之前的词元。'],

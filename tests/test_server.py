@@ -98,6 +98,7 @@ class JournalTests(unittest.TestCase):
         path = {"lessons": {"1": {"tab": "review", "review": 4, "revisit": [0, 4]},
                             "2": {"tab": "concepts", "sections": [0, 9], "quiz": 8, "recap": True},
                             "6": {"torchExtended": False, "torchOther": 6},
+                            "11": {"tinyOther": 7},
                             "12": {"tab": "visualizer"}}, "returnTo": 1}
         new = {**old, "learningPath": path, "tab": "assignment"}
         new["entries"] = {**old["entries"], "2": {**old["entries"]["2"], "foundationsOpen": True,
@@ -108,6 +109,8 @@ class JournalTests(unittest.TestCase):
                         {"lessons": {"9": {}}}, {**path, "returnTo": True}, {**path, "returnTo": 10},
                         {"lessons": {"13": {"sections": [0]}}},
                         {"lessons": {"5": {"torchOther": 2}}},
+                        {"lessons": {"6": {"tinyOther": 3}}},
+                        *({"lessons": {"11": {"tinyOther": value}}} for value in [-1, 8, True, "4"]),
                         *({"lessons": {"6": item}} for item in [
                             {"torchExtended": 1}, {"torchOther": -1}, {"torchOther": True},
                             {"torchOther": 7}, {"torchExtended": True, "torchOther": 4}]),

@@ -3,7 +3,7 @@ import { RotateCcw } from 'lucide-react'
 import { notes, samplingChecks } from '../content/cs231n/electives'
 import type { Lesson, Pair } from '../content/cs231n/lessons'
 import type { Language } from './journal'
-import { ClearSelectionContext, useMaterial } from './StudyItem'
+import { ClearSelectionContext, useDynamicExample, useMaterial } from './StudyItem'
 import { compact, Formula, Parallel } from './lessonUI'
 import { contrast, sequenceScore } from './electiveModel'
 
@@ -64,20 +64,22 @@ function ContrastLab({language}:{language:Language}) {
   const [tau,setTau]=useState(.5)
   const {positive,probability,loss}=contrast(angle,negative,count,tau)
   const reading=`sim = cos(θ) = ${format(positive)}, s− = ${negative}, K = ${count}, τ = ${tau}, P(+) = ${format(probability)}, InfoNCE = ${format(loss)}`
-  useMaterial(`${compact(prompt,language)} θ = ${angle}°. ${reading}`)
+  const example=useDynamicExample(`${compact(prompt,language)} θ = ${angle}°. ${reading}`)
   return <section className="simulation">
     <div className="row"><strong>sim = cos(θ)</strong>
       <Reset en={en} reset={()=>{setAngle(45);setNegative(.5);setCount(2);setTau(.5)}}/></div>
     <Parallel language={language} text={prompt}/>
-    <Range name={en?'Angle in degrees':'夹角（度）'} min={0} max={180} step={5} value={angle} set={setAngle}/>
-    <Range name={en?'Negative similarity':'负样本相似度'} min={-1} max={1} step={.1} value={negative} set={setNegative}/>
-    <Range name={en?'Negatives K':'负样本数 K'} min={1} max={10} step={1} value={count} set={setCount}/>
-    <Range name={en?'Temperature τ':'温度 τ'} min={.1} max={1} step={.1} value={tau} set={setTau}/>
-    <button className="secondary" onClick={()=>{setAngle(0);setNegative(1)}}>{en?'Identical features':'模拟表征坍塌'}</button>
-    <Reading name="sim +" value={positive}/>
-    <Reading name="sim −" value={negative}/>
-    <Reading name="P(+)" value={probability}/>
-    <output>InfoNCE = {format(loss)}</output>
+    <div data-example={example}>
+      <Range name={en?'Angle in degrees':'夹角（度）'} min={0} max={180} step={5} value={angle} set={setAngle}/>
+      <Range name={en?'Negative similarity':'负样本相似度'} min={-1} max={1} step={.1} value={negative} set={setNegative}/>
+      <Range name={en?'Negatives K':'负样本数 K'} min={1} max={10} step={1} value={count} set={setCount}/>
+      <Range name={en?'Temperature τ':'温度 τ'} min={.1} max={1} step={.1} value={tau} set={setTau}/>
+      <button className="secondary" onClick={()=>{setAngle(0);setNegative(1)}}>{en?'Identical features':'模拟表征坍塌'}</button>
+      <Reading name="sim +" value={positive}/>
+      <Reading name="sim −" value={negative}/>
+      <Reading name="P(+)" value={probability}/>
+      <output>InfoNCE = {format(loss)}</output>
+    </div>
   </section>
 }
 

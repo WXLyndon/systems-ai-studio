@@ -3,7 +3,7 @@ import { BookOpen, Code2, FileText } from 'lucide-react'
 import type { Pair } from '../../content/cs231n/lessons'
 import { sections } from '../../content/cs231n/l2/sections'
 import python from '../../content/cs231n/l2/classification.py?raw'
-import { CodeCell, CodeDownloads, makeNotebook, NotebookButton, Title } from '../Chapter'
+import { Hint, CodeCell, CodeDownloads, makeNotebook, NotebookButton, Title } from '../Chapter'
 import { path } from '../../content/cs231n/l2/path'
 import { LectureGuide } from '../LectureGuide'
 import { Review, Test } from '../ChapterPractice'
@@ -54,17 +54,18 @@ const prompts:Pair[] = [
     '从原点出发，保持 k = 1，把 L1 切到 L2。折线路径变成直线。再切回 L1，试试 k = 3。光圈表示参与投票的邻居，底色表示各处多数票的类别。'],
   ['Hold the point fixed. Vary the cat weight to rotate its boundaries, then vary the bias to shift them. The other two scores stay fixed. Their probabilities can still change because the denominator is shared.',
     '先固定白点。调猫的权重让边界旋转，再调偏置让边界平移。其余两个分数没有变化，概率却可能改变，因为分母是共享的。'],
-  ['At [2, 1, 0], try T = 0.5 and T = 2. Which makes the distribution sharper? Shift all logits by 1,000. Compare the shifted column and the probability bars before and after.',
-    '保持 [2, 1, 0]，分别试 T = 0.5 和 T = 2。哪个分布更集中？再将全部分数加 1,000，比较操作前后的平移结果与概率条。'],
+  ['Divide each score by the temperature T before applying Softmax. At [2, 1, 0], try T = 0.5 and T = 2. Which makes the distribution sharper? Shift all logits by 1,000. Compare the shifted column and the probability bars before and after.',
+    '先把每个分数除以温度 T，再算 Softmax。保持 [2, 1, 0]，分别试 T = 0.5 和 T = 2。哪个分布更集中？再将全部分数加 1,000，比较操作前后的平移结果与概率条。'],
   ['Keep the logits fixed. Change the target from cat to dog. The axes show target probability and loss. The marked point moves up the curve by 2 and the negative derivative moves to dog. Raise that score and watch how both the loss and its gradient magnitude fall.',
     '固定分数，把真实类别从猫换成狗。横轴是真实类别的概率，纵轴是损失。标记点沿曲线上移，损失增加 2，负梯度转移到狗所在的位置。提高狗的分数，观察损失与该项梯度的绝对值怎样下降。'],
-  ['Train the same two photos as in section 07. Track the gradient signs and predict when the second label will change.',
+  ['Train the same two photos as in section 07. Track the gradient signs and predict when the model will change its prediction for the second photo.',
     '用第 07 节的两张照片重做训练。这次看梯度的正负，预测第二张图什么时候改判。'],
 ]
 
 function Lab({language}:LessonView) {
   const en=language==='en'
   const [mode,setMode]=useState(0)
+  const prompt=<Parallel language={language} text={prompts[mode]}/>
   const names=[['k-NN','近邻投票'],['Linear','线性边界'],['Softmax','Softmax'],['Loss & grad','损失与梯度'],['Train','逐步训练']] as const
   useStudyItem('lab',mode,names[mode],prompts[mode])
   return <>
@@ -75,7 +76,7 @@ function Lab({language}:LessonView) {
     {mode===0 && <Neighbors en={en}/>}
     {mode===1 && <Classifier english={en} details/>}
     {(mode===2 || mode===3) && <Scores key={mode} en={en} lossMode={mode===3}/>}
-    {mode===4?<TrainingLab en={en}/>:<Parallel language={language} text={prompts[mode]}/>}
+    {mode===4?<TrainingLab en={en}>{prompt}</TrainingLab>:prompt}
     {mode===1 && <Formula expression={String.raw`s_{\rm cat}=w_1 x_1+0.8x_2+b`}/>}
     {mode===2 && <Formula expression={String.raw`p_i=\frac{\exp((s_i-\max s)/T)}{\sum_j\exp((s_j-\max s)/T)}`}/>}
     {mode===3 && <Formula expression={String.raw`\ell=-\log p_y,\quad \nabla_s\ell=p-\operatorname{onehot}(y)`}/>}
@@ -104,23 +105,23 @@ function Practice({language}:LessonView) {
     <section className="l4-board">
       <h3>{tasks[0].name} · {en?'Selected practice':'选做向量化部分'}</h3>
       <Parallel language={language} text={tasks[0].task}/>
-      <details><summary>{en?'Hint · Pairwise distances':'提示 · 如何减少中间数组'}</summary>
+      <Hint label={en?'Hint · Pairwise distances':'提示 · 如何减少中间数组'}>
         <Formula expression={String.raw`\|x-z\|_2^2=\|x\|^2+\|z\|^2-2x^\mathsf{T}z`}/>
         <Parallel language={language} text={['Use two norm vectors and a matrix product to avoid a queries × training × features array. Inspect small negative squared distances for roundoff before taking a square root.',
           '用两个范数向量和一次矩阵乘法，避免构造「查询数 × 训练数 × 特征数」的数组。开方前检查微小负数是否来自舍入误差。']}/>
-      </details>
+      </Hint>
     </section>
     <section className="l4-board">
       <h3>{tasks[1].name} · {en?'Core exercise':'重点练习'}</h3>
       <Parallel language={language} text={tasks[1].task}/>
-      <details><summary>{en?'Hint · Loss is infinite':'提示 · 损失变成无穷大'}</summary>
+      <Hint label={en?'Hint · Loss is infinite':'提示 · 损失变成无穷大'}>
         <Parallel language={language} text={['Subtract a per-row maximum and work in log space. Offset different rows by +1000 and −1000. Both their losses and gradients should stay unchanged.',
           '逐行减最大值，在对数空间计算。给不同行分别加 1000 和减 1000，损失和梯度都应保持不变。']}/>
-      </details>
-      <details><summary>{en?'Hint · Gradients disagree':'提示 · 梯度对不上'}</summary>
+      </Hint>
+      <Hint label={en?'Hint · Gradients disagree':'提示 · 梯度对不上'}>
         <Parallel language={language} text={['Check G before dW. Each row of G sums to zero. If every element differs by a factor of N, inspect the mean. If the mismatch appears only with regularization, differentiate the exact penalty again.',
           '先比较 G 再看 dW。G 每行之和应为零。整体相差 N 倍时检查是否漏除或重复除以 N。若仅开启正则后出现误差，重新对照实际的惩罚项求导。']}/>
-      </details>
+      </Hint>
     </section>
     <div className="resources">
       <Resource href="https://cs231n.github.io/assignments2026/assignment1/"><FileText/>{en?'2026 handout & starter code':'2026 作业说明与代码包'}</Resource>

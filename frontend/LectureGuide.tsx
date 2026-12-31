@@ -31,11 +31,12 @@ export function More({blocks,language}:{blocks:Blocks;language:Language}) {
 export function Disclosure({label,children,kind=''}:{label:ReactNode;children:ReactNode;kind?:string}) {
   const [open,setOpen]=useState(false)
   const id=useId()
+  const content=useDynamicExample(undefined,String(open))
   return <div className={'path-fold '+kind}>
     <button aria-expanded={open} aria-controls={id} onClick={()=>setOpen(!open)}>
       <span>{label}</span><ChevronDown size={16}/>
     </button>
-    <div id={id} hidden={!open}>{open && children}</div>
+    <div id={id} data-example={content} hidden={!open}>{open && children}</div>
   </div>
 }
 

@@ -73,6 +73,38 @@ async function learningSession(page,url,lesson,entries) {
   return {button,tab,choose,slider,modes,narrow,saved:()=>state.entries}
 }
 
+export async function checkInlineLabEntrances(page,url) {
+  const {choose,tab,modes,button,narrow}=await learningSession(page,url,1,{})
+  const search=page.locator('.search input')
+  for(const term of ['扩散','diffusion','L14']){
+    await search.fill(term)
+    await page.locator('.catalog .outline-item').filter({hasText:'生成模型'}).waitFor()
+  }
+  await search.fill('')
+  for(const [id,items] of [
+    [1,[['预测像素类别','.pixel-prediction']]],
+    [2,[['线性边界','.linear-controls'],['Softmax','.scores'],['逐步训练','.train-demo']]],
+    [3,[['斜率','.slope'],['模型容量','.capacity']]],
+    [4,[['异或','.xor-comparison'],['信号传递','.signal-flow']]],
+  ]){
+    if(id!==1) await choose(id)
+    await tab('交互实验')
+    for(const [label,selector] of items){
+      await modes.filter({hasText:label}).click()
+      await page.locator(selector).waitFor()
+      if(id===2) {
+        assert.equal(await page.locator('article input[type=range]:not([aria-label])').count(),0)
+        if(label==='逐步训练') await page.getByText(/预测第二张图什么时候改判/).waitFor()
+      }
+      if(id===1) {
+        await button('核对真实标签').click()
+        await page.locator('.pixel-prediction figcaption').waitFor()
+      }
+      await narrow()
+    }
+  }
+}
+
 export async function checkLecturePath(page,url) {
   const old={note:'keep',l2Answers:{0:1},l2Known:[0]}
   const {button,slider,narrow,saved}=await learningSession(page,url,2,{2:old})
@@ -176,6 +208,10 @@ export async function checkFromPixelsToTraining(page,url) {
     assert.ok((await lab.locator('.train-true').innerText()).includes(prob))
     assert.ok((await lab.locator('.train-feedback').innerText()).includes('预测 · '+guess))
   }
+  const final=button('已完成三次更新')
+  assert.equal(await final.evaluate(el=>el===document.activeElement),true)
+  await final.press('Enter')
+  assert.match(await current.innerText(),/0\.4738/)
   await narrow()
   await button('退一步').click()
   assert.match(await current.innerText(),/0\.5754/)
@@ -187,8 +223,10 @@ export async function checkFromPixelsToTraining(page,url) {
     assert.equal(await task.locator('[role=status]').count(),0)
     await choices.nth((answer+1)%4).click()
     assert.match(await task.locator('[role=status]').innerText(),/再想想/)
+    assert.equal(await task.locator('.foundation-link').count(),0)
     await choices.nth(answer).click()
     assert.match(await task.locator('[role=status]').innerText(),/选对了/)
+    assert.equal(await task.locator('.foundation-link').count(),1)
     if(answer!==3) await button('换个情境').click()
   }
   await narrow()
@@ -221,6 +259,10 @@ export async function checkFoundationsLinks(page,url) {
   assert.equal(await steps.nth(1).getAttribute('aria-current'),'step')
   const lab=page.locator('.foundations .study-lab')
   assert.doesNotMatch(await lab.locator('output').innerText(),/Huber|∂/)
+  assert.match(await page.locator('.workshop .l4-question').innerText(),/绝对误差的变化量/)
+  await page.locator('.workshop .answers button').filter({hasText:'−1'}).click()
+  await button('确认完成本节').click()
+  await button('已验证 · 撤销').click()
   await button('选学 · Huber 对照').click()
   await slider('δ').fill('2')
   assert.match(await lab.locator('output').innerText(),/Huber = 6 · ∂L\/∂r = 2/)

@@ -1,13 +1,22 @@
-import { useRef, useState, type CSSProperties, type Ref } from 'react'
+import { useContext, useId, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
 import { ArrowLeft, ArrowRight, Check, Code2, Copy, Download, Lightbulb, NotebookPen } from 'lucide-react'
 import type { Pair } from '../content/cs231n/lessons'
-import type { ChapterSection, GuidedSection } from '../content/cs231n/chapter'
+import type { GuidedSection } from '../content/cs231n/chapter'
 import type { LessonView } from './Reader'
 import type { Language } from './journal'
 import { compact, Formula, Parallel } from './lessonUI'
-import { useClearSelectionOnUnmount, useMaterial } from './StudyItem'
+import { ClearSelectionContext, useClearSelectionOnUnmount, useMaterial } from './StudyItem'
 import { download } from './Notes'
 import './l4/lecture.css'
+
+export function Hint({label,children}:{label:string;children:ReactNode}) {
+  const id=useId()
+  const clear=useContext(ClearSelectionContext)
+  return <details onToggle={e=>{if(!e.currentTarget.open) clear(id)}}>
+    <summary>{label}</summary>
+    <div data-example={id}>{children}</div>
+  </details>
+}
 
 type Cell = {title:string; source:string; notes:string}
 type Notebook = {file:string; script:string; python:string; cells:Cell[]}
@@ -107,7 +116,7 @@ export function SectionMark({index,marked,patchProgress,en}:{
 }
 
 // Share focus and return targets between the full chapter and guided outlines.
-export function useCellReading(sections:ChapterSection[],index:number,language:Language,patchProgress:LessonView['patchProgress']) {
+export function useCellReading(sections:GuidedSection[],index:number,language:Language,patchProgress:LessonView['patchProgress']) {
   const en=language==='en'
   const codeIndex=sections.findIndex(s=>s.codeCells)
   const cell=sections[codeIndex]?.blocks.findIndex(b=>b.reading===index+1)??-1
@@ -134,13 +143,14 @@ export function useCellReading(sections:ChapterSection[],index:number,language:L
   }
   const back=cell>=0 && <button className="cell-reading" onClick={()=>select(codeIndex,cell)}>
     <ArrowLeft size={14}/>
+    {sections[codeIndex].optional && (en?'Optional · ':'选学 · ')}
     {en?`See section ${twoDigits(codeIndex+1)}, cell ${cell+1}`:`查看第 ${twoDigits(codeIndex+1)} 节第 ${cell+1} 格`}
   </button>
   return {link,back,heading:cell>=0?focus('heading'):undefined}
 }
 
 export function Guide({language, patchProgress, progress, position, capture, sections, illustration, afterBlock, extra}: LessonView & {
-  sections: ChapterSection[]
+  sections: GuidedSection[]
   illustration?: (index:number) => React.ReactNode
   afterBlock?: (section:number, block:number) => React.ReactNode
   extra?: (index:number) => React.ReactNode

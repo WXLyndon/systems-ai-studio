@@ -114,8 +114,8 @@ export function Capacity({en}:{en:boolean}) {
       <span>● {en?'Train':'训练'} MSE {train.toFixed(3)}</span>
       <span>■ {en?'Validation':'验证'} MSE {validation.toFixed(3)}</span>
     </div>
-    <small>{en?'Orange is the prediction. Fit only the circles. Report mean squared error (MSE) on each set.':
-      '橙线是预测。只用圆点拟合，方块留作验证。两组分别计算均方误差（MSE），越小越好。'}</small>
+    <small>{en?'Orange is the prediction. Fit only the circles. For each set, square each prediction error and take the average (MSE). Lower is better.':
+      '橙线是预测。只用圆点拟合，方块留作验证。把每个点的预测误差平方，再按组取平均，就得到均方误差（MSE）。越小越好。'}</small>
     {flexible && <>
       <Slider label={en?'Penalty λ':'惩罚强度 λ'} min={0} max={8} step={.25} value={lambda} change={set}/>
       <small>{en?'Compare λ = 0, 1 and 8. We penalize squared deviations from the dashed line. Each bend keeps 1/(1 + λ) of its original offset.':

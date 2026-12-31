@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { RotateCcw } from 'lucide-react'
-import { useMaterial } from '../StudyItem'
+import { useDynamicExample } from '../StudyItem'
 import { Bars, Slider, Switch } from '../StudyChapter'
 import { budget, chunkWeights, example, fixedScores, sampling, strategies, peakRate, schedule, uniformWeights, vocab, windowSize } from './model'
 
@@ -13,8 +13,8 @@ function Windows({en}:Props) {
   const [cue,choose]=useState(0)
   const {x,y}=example(vocab[cue])
   const result=x.slice(0,index+1)+' → '+y[index]
-  useMaterial('X='+x+', Y='+y+', i='+index+', prefix → target: '+result)
-  return <>
+  const exampleId=useDynamicExample('X='+x+', Y='+y+', i='+index+', prefix → target: '+result)
+  return <div data-example={exampleId}>
     <Slider label={en?'Cue ID':'提示 ID'} value={cue} set={choose} min={0} max={7}/>
     {['X','Y'].map((name,r)=><div className="tiny-tokens" key={name}>
       <b>{name}</b>
@@ -22,7 +22,7 @@ function Windows({en}:Props) {
         aria-label={name+'['+i+'] = '+(r?y:x)[i]} onClick={()=>set(i)}>{(r?y:x)[i]}</button>)}
     </div>)}
     <output>t = {index} · {result}</output>
-  </>
+  </div>
 }
 
 function Mask({en}:Props) {
@@ -31,8 +31,8 @@ function Mask({en}:Props) {
   const [valid,setValid]=useState(windowSize)
   const weights=uniformWeights(index,!!mode,valid)
   const future=weights.slice(index+1).reduce((a,b)=>a+b,0)
-  useMaterial('Equal scores, causal='+!!mode+', valid keys='+valid+', query='+index+', weights='+weights+', future mass='+future)
-  return <>
+  const exampleId=useDynamicExample('Equal scores, causal='+!!mode+', valid keys='+valid+', query='+index+', weights='+weights+', future mass='+future)
+  return <div data-example={exampleId}>
     <Switch choices={en?['Full','Causal']:['双向','因果']} set={choose} index={mode}/>
     <div className="tiny-mask">
       <div className="tiny-matrix" role="img" aria-label={en?'Attention at equal scores':'等分数注意力权重'}>
@@ -48,7 +48,7 @@ function Mask({en}:Props) {
     <Slider label={en?'Query':'查询行'} value={index} set={set} min={0} max={7}/>
     <Slider label={en?'Valid length':'有效长度'} value={valid} set={setValid} min={1} max={8}/>
     <output>A[{index}] = [{weights.map(fmt).join(', ')}]</output>
-  </>
+  </div>
 }
 
 function Residual({en}:Props) {
@@ -56,15 +56,15 @@ function Residual({en}:Props) {
   const [f,setF]=useState(-1)
   const u=3+a
   const result='X = 3 → U = '+u+' → Z = '+(u+f)
-  useMaterial('One feature, fixed branch outputs A='+a+', F='+f+'; '+result)
-  return <>
+  const exampleId=useDynamicExample('One feature, fixed branch outputs A='+a+', F='+f+'; '+result)
+  return <div data-example={exampleId}>
     <Slider label="Attn" min={-4} max={4} value={a} set={setA}/>
     <Slider label="FFN" min={-4} max={4} value={f} set={setF}/>
     <div className="tiny-path">{[3,u,u+f].map((n,i)=><div key={i}>
       <small>{['X','U','Z'][i]}</small><strong>{n}</strong>
     </div>)}</div>
     <output>{result}<br/>{en?'Residual change':'残差变化'} = {a+f}</output>
-  </>
+  </div>
 }
 
 function Rates({en}:Props) {
@@ -72,8 +72,8 @@ function Rates({en}:Props) {
   const point=(s:number)=>[26+(s-1)*360/79,142-schedule(s)/peakRate*120]
   const [x,y]=point(step)
   const result='step = '+step+' / 80 · lr = '+fmt(schedule(step))
-  useMaterial('Warmup 5, cosine to 80. '+result)
-  return <>
+  const exampleId=useDynamicExample('Warmup 5, cosine to 80. '+result)
+  return <div data-example={exampleId}>
     <svg className="study-chart" viewBox="0 0 410 172" role="img" aria-label={en?'Learning rate over 80 steps':'80 步学习率曲线'}>
       <path d="M26 142H386M26 82H386M26 22H386" stroke="#374252" strokeDasharray="3 4"/>
       <polyline points={Array.from({length:80},(_,i)=>point(i+1).join(',')).join(' ')} fill="none" stroke="#59d7b0" strokeWidth="3"/>
@@ -83,7 +83,7 @@ function Rates({en}:Props) {
     </svg>
     <Slider label={en?'Update':'更新步'} min={1} max={80} value={step} set={set}/>
     <output>{result}</output>
-  </>
+  </div>
 }
 
 function Chunks({en}:Props) {
@@ -93,8 +93,8 @@ function Chunks({en}:Props) {
   const rows=chunkWeights(micro,a,b)
   const percent=(v:number)=>Number((100*v).toFixed(1))+'%'
   const result='B = '+rows.map(r=>r.size).join(' + ')+' · N = '+(48+a+b)
-  useMaterial('Right padding. Lengths=[8,8,8,8,8,8,'+a+','+b+']. '+result+'; '+JSON.stringify(rows))
-  return <>
+  const exampleId=useDynamicExample('Right padding. Lengths=[8,8,8,8,8,8,'+a+','+b+']. '+result+'; '+JSON.stringify(rows))
+  return <div data-example={exampleId}>
     <Slider label={en?'Microbatch':'微批大小'} value={micro} min={1} max={8} set={set}/>
     <Slider label={en?'Length 7':'样本 7 长度'} value={a} min={0} max={8} set={setA}/>
     <Slider label={en?'Length 8':'样本 8 长度'} value={b} min={0} max={8} set={setB}/>
@@ -104,7 +104,7 @@ function Chunks({en}:Props) {
         <td>{percent(r.equal)}</td><td>{percent(r.bySample)}</td><td>{percent(r.byToken)}</td></tr>)}</tbody>
     </table>
     <output>{result} · {en?'last token share':'末组词元权重'} = {percent(rows.at(-1)!.byToken)}</output>
-  </>
+  </div>
 }
 
 function Sampling({en}:Props) {
@@ -114,9 +114,9 @@ function Sampling({en}:Props) {
   const [p,setP]=useState(0.8)
   const results=strategies.map(s=>sampling(s,temp,k,p))
   const {probs,candidates}=results[mode]
-  useMaterial('Fixed scores (abcdefgh)='+fixedScores+', seed=231, mode='+strategies[mode]+', T='+temp+', k='+k+', p='+p+
+  const exampleId=useDynamicExample('Fixed scores (abcdefgh)='+fixedScores+', seed=231, mode='+strategies[mode]+', T='+temp+', k='+k+', p='+p+
     '; candidates='+candidates+', probabilities='+probs+'; draws='+results.map((r,i)=>strategies[i]+' '+r.draws))
-  return <>
+  return <div data-example={exampleId}>
     <h3>{en?'Sampling · fixed logits':'采样对照 · 固定分数'}</h3>
     <p className="guide">{en?'Same eight draws for every filter. Select a strategy to inspect its distribution.':'四种策略共用八个随机数。切换策略查看过滤后的概率。'}</p>
     <Switch choices={[...strategies]} index={mode} set={choose}/>
@@ -126,7 +126,7 @@ function Sampling({en}:Props) {
     <Bars labels={fixedScores.map((x,i)=>vocab[i]+' · '+x)} values={probs} max={1}/>
     <output>{en?'Candidates':'候选词'} = {candidates} · seed = 231</output>
     <div className="study-cells">{results.map((r,i)=><div key={i}><small>{strategies[i]}</small>{r.draws}</div>)}</div>
-  </>
+  </div>
 }
 
 function Cost({en}:Props) {
@@ -134,13 +134,13 @@ function Cost({en}:Props) {
   const [b,setB]=useState(8)
   const stats=budget(b,t)
   const result='B='+b+' · T='+t+' · '+stats.flops.toLocaleString('en-US')+' FLOPs'
-  useMaterial(result+', '+JSON.stringify(stats))
-  return <>
+  const exampleId=useDynamicExample(result+', '+JSON.stringify(stats))
+  return <div data-example={exampleId}>
     <Slider label={en?'Batch':'批大小'} value={b} set={setB} min={1} max={8}/>
     <Slider label={en?'Prefix':'前缀长度'} value={t} set={set} min={1} max={8}/>
     <Bars labels={en?['Linear','QKᵀ + AV']:['线性层','QKᵀ + AV']} values={[stats.linear,stats.attention]}/>
     <output>{result}<br/>P = {stats.params} · {stats.bytes/1024} KiB</output>
-  </>
+  </div>
 }
 
 function Pattern({en,generate=false}:Props & {generate?:boolean}) {
@@ -150,13 +150,13 @@ function Pattern({en,generate=false}:Props & {generate?:boolean}) {
   const text=vocab[cue]+example(vocab[cue]).y
   const changed=vocab[cue]+[...'hgfe'].map(m=>m+vocab[cue]).join('')
   const result=generate?text.slice(0,length)+' → '+text[length]:reverse?changed:text
-  useMaterial('Expected pattern, not a trained prediction: '+result)
-  return <>
+  const exampleId=useDynamicExample('Expected pattern, not a trained prediction: '+result)
+  return <div data-example={exampleId}>
     <Slider label={en?'Cue ID':'提示编号'} min={0} max={vocab.length-1} value={cue} set={choose}/>
     {generate?<Slider label={en?'Prefix length':'已读长度'} min={1} max={windowSize} value={length} set={grow}/>:
       <Switch choices={en?['Original','Reverse markers']:['原顺序','标记倒序']} index={reverse} set={set}/>}
     <output>{en?'Expected pattern':'按规则核对'} · {result}</output>
-  </>
+  </div>
 }
 
 const experiments=[Windows,Mask,Residual,Rates,Chunks,Cost,Pattern,(props:Props)=><Pattern {...props} generate/>]

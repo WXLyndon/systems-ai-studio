@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowRight, Check, ChevronLeft, ChevronRight, Layers, RotateCcw, X } from 'lucide-react'
 import { diagnostics, type Diagnostic } from '../content/cs231n/diagnostics'
 import { cards as foundationCards } from '../content/cs231n/l2/workshopPractice'
+import { tinyCore } from '../content/cs231n/l11/workshopPractice'
 import { lessons, type Pair } from '../content/cs231n/lessons'
 import { chapterFor } from './chapters'
 import type { Language, SaveStatus, Study } from './journal'
@@ -90,7 +91,10 @@ function Practice({item,study,save,blocked,finish}:Pick<Props,'study'|'save'> & 
   const {lesson,index,kind,workshop}=item
   const cards=workshop ? foundationCards : chapterFor(lesson)!.cards
   const title=workshop ? workshopFor(lesson)!.title : lessons.find(l=>l.id===lesson)!.title
-  const heading=<div className="daily-origin">L{lesson} · {compact(title,language)} · {kind==='mistake'?(en?'Question':'题目'):(en?'Card':'卡片')} {index+1}</div>
+  const basic=workshop==='capstone'?tinyCore.indexOf(index):-1
+  const track=workshop!=='capstone'?'':basic>=0?(en?'Basic':'基础'):(en?'Optional engineering':'工程选学')
+  const heading=<div className="daily-origin">L{lesson} · {compact(title,language)} · {track && track+' · '}
+    {kind==='mistake'?(en?'Question':'题目'):(en?'Card':'卡片')} {(basic>=0?basic:index)+1}</div>
   function grade(ok:boolean) {
     if(item.kind==='case'||item.kind==='oral') return
     const next=recordReview(study,item,ok)

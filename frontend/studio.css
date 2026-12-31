@@ -243,7 +243,7 @@ h1 { font-size:clamp(27px,4.5cqw,38px); font-weight:670; letter-spacing:-.036em;
   .sampling-checks button { padding-inline:5px }
 }
 .answers { display:grid; gap:12px; margin-top:25px }
-.answers button { border:1px solid var(--border); border-radius:10px; padding:16px 20px; justify-content:flex-start; gap:14px; background:var(--panel); white-space:normal }
+.answers button { border:1px solid var(--border); border-radius:10px; padding:16px 20px; justify-content:flex-start; gap:14px; background:var(--panel); white-space:normal; text-align:left }
 .answers button span { color:var(--muted); font-family:var(--mono) }
 .answers button:disabled { opacity:.74 }
 .answers .correct { color:var(--mint); border-color:var(--mint); background:#142624 }

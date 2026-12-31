@@ -6,7 +6,7 @@ import python from '../../content/cs231n/l4/network.py?raw'
 import { useStudyItem } from '../StudyItem'
 import type { LessonView } from '../Reader'
 import { Parallel, Resource } from '../lessonUI'
-import { CodeCell, CodeDownloads, makeNotebook, NotebookButton, Title } from '../Chapter'
+import { Hint, CodeCell, CodeDownloads, makeNotebook, NotebookButton, Title } from '../Chapter'
 import { LectureGuide } from '../LectureGuide'
 import { Review, Test } from '../ChapterPractice'
 import { Activations, Network, SingleUpdate } from './Figures'
@@ -41,7 +41,7 @@ function Concepts(props: LessonView) {
 function Lab({language}:LessonView) {
   const en=language==='en'
   const [mode,setMode] = useState(0)
-  const names=[['Graph','计算图'],['Activations','激活函数'],['SGD step','更新权重']] as const
+  const names=[['Graph','计算图'],['Activations','激活函数'],['SGD step','更新权重'],['XOR','异或'],['Signal flow','信号传递']] as const
   useStudyItem('lab',mode,names[mode])
   return <>
     <div className="lab-modes">
@@ -55,6 +55,8 @@ function Lab({language}:LessonView) {
         '绿色曲线表示输出，橙色线是切线。比较 x = −2 和 0 处的斜率。ReLU 和 LeakyReLU 在零点没有唯一切线。纵轴比例会变化，比较时看斜率读数。']}/>
     </>}
     {mode===2 && <SingleUpdate language={language}/>}
+    {mode===3 && <Xor en={en}/>}
+    {mode===4 && <SignalFlow en={en}/>}
   </>
 }
 
@@ -79,18 +81,18 @@ function Practice({language}:LessonView) {
     <section className="l4-board">
       <h3>{tasks[0].name}</h3>
       <Parallel language={language} text={tasks[0].task}/>
-      <details><summary>{en?'Hint for a gradient mismatch':'提示 · 梯度不匹配时'}</summary>
+      <Hint label={en?'Hint for a gradient mismatch':'提示 · 梯度不匹配时'}>
         <Parallel language={language} text={['If the discrepancy is a constant factor N, inspect the reduction. If only the first layer fails, check your ReLU mask and the cached activations.',
           '若梯度总是相差 N 倍，先检查平均操作。若只有第一层不对，检查 ReLU 掩码和前向缓存。']}/>
-      </details>
+      </Hint>
     </section>
     <section className="l4-board">
       <h3>{tasks[1].name}</h3>
       <Parallel language={language} text={tasks[1].task}/>
-      <details><summary>{en?'Hint for regularization':'提示 · 正则项的系数'}</summary>
+      <Hint label={en?'Hint for regularization':'提示 · 正则项的系数'}>
         <Parallel language={language} text={['Read the specified loss carefully. A penalty λ‖W‖² gives 2λW, whereas ½λ‖W‖² gives λW. Keep the loss and gradient conventions consistent.',
           '先核对题目给出的损失。λ‖W‖² 的导数是 2λW，½λ‖W‖² 的导数是 λW。损失和梯度必须采用同一约定。']}/>
-      </details>
+      </Hint>
     </section>
     <div className="resources">
       <Resource href="https://cs231n.github.io/assignments2026/assignment1/"><FileText/>{en?'2026 handout & starter code':'2026 作业说明与代码包'}</Resource>

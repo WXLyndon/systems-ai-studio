@@ -19,9 +19,9 @@ export function overview(study:Study) {
     const w=workshopFor(id)
     if(!w) return []
     const known=study.entries[id]?.chapters?.[w.key]?.known??[]
-    return w.key==='capstone'
-      ? [{...w,size:tinyCore.length,done:tinyCore.filter(i=>known.includes(i)).length}]
-      : [{...w,done:known.length}]
+    if(w.key!=='capstone') return [{...w,done:known.length}]
+    const title=[w.title[0]+' · Basic',w.title[1]+' · 基础'] as const
+    return [{...w,title,size:tinyCore.length,done:tinyCore.filter(i=>known.includes(i)).length}]
   })
   return {
     core:{done:records.filter(e=>coreProgress(e).mastered).length,total:records.length},

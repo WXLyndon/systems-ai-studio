@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { topics } from '../../content/cs231n/l11/bridge'
 import python from '../../content/cs231n/l11/bridge.py?raw'
-import { CodeDownloads, makeNotebook, navigationColumns } from '../Chapter'
+import { Hint, CodeDownloads, makeNotebook, navigationColumns } from '../Chapter'
 import { Slider, Switch } from '../StudyChapter'
 import { useClearSelectionOnUnmount, useDynamicExample, useMaterial } from '../StudyItem'
 import { notes } from '../Workshop'
@@ -107,9 +107,9 @@ function Topic({language,index}:{language:Language;index:number}) {
     </div>)}
     <Figure key={version} en={en}/>
     <Parallel text={item.tip} language={language}/>
-    <details><summary>{en?'Check reasoning':'核对思路'}</summary>
+    <Hint label={en?'Check reasoning':'核对思路'}>
       <Parallel text={item.answer} language={language}/>
-    </details>
+    </Hint>
   </section>
 }
 

@@ -3,7 +3,7 @@ import { Check, ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react'
 import type { LessonView } from './Reader'
 import type { Pair } from '../content/cs231n/lessons'
 import { rateCard } from './learningPath'
-import { useStudyItem } from './StudyItem'
+import { useDynamicExample, useStudyItem } from './StudyItem'
 import { Parallel } from './lessonUI'
 import { chapterFor } from './chapters'
 import { mainKey } from './progress'
@@ -40,6 +40,7 @@ export function Test({entry,lesson,progress,position,patchProgress,language}:Les
   useStudyItem(legacy?'notice':'quiz',index,legacy?legacyNotice:q.ask,legacy?[]:lines)
   const score = questions.filter((_,i)=>correct(i)).length
   const answered = answers[index] !== undefined
+  const explanation=useDynamicExample(undefined,String(answered))
   if (legacy) return <div className="l4-board">
     <Parallel language={language} text={legacyNotice}/>
     <button className="secondary reveal" onClick={()=>patchProgress({answers:{0:entry.answer!}})}>{en?'Start new test':'开始新版自测'}</button>
@@ -71,7 +72,7 @@ export function Test({entry,lesson,progress,position,patchProgress,language}:Les
           onClick={()=>patchProgress({answers:{...answers,[index]:i}},{quiz:index})}>
           <span>{label}</span>{text}{answered && i===q.correct && <Check size={16}/>}
         </button>)}</div>
-      {answered && <div className="explanation">
+      {answered && <div className="explanation" data-example={explanation}>
         <h3>{correct(index)?(en?'Correct':'回答正确'):(en?'Revisit this step':'再看这一步')}</h3>
         <Parallel language={language} text={q.why}/>
         <div className="row">
@@ -91,6 +92,7 @@ export function Review({lesson,progress,position,patchProgress,language}:LessonV
   const [index,setIndex] = useState(()=>position?.review??Math.max(0,cards.findIndex((_,i)=>!known.includes(i))))
   const [open,setOpen] = useState(false)
   useStudyItem('card',index,cards[index].front,[],open)
+  const answer=useDynamicExample(undefined,String(open))
   function jump(i:number,updated?:ReturnType<typeof rateCard>) {
     const review=(i+cards.length)%cards.length
     setIndex(review)
@@ -115,7 +117,7 @@ export function Review({lesson,progress,position,patchProgress,language}:LessonV
       </div>
       <Parallel language={language} text={cards[index].front}/>
       {open ? <>
-        <div className="flash-back"><Parallel language={language} text={cards[index].back}/></div>
+        <div className="flash-back" data-example={answer}><Parallel language={language} text={cards[index].back}/></div>
         <div className="recall-actions"><button className="secondary" onClick={()=>grade(false)}>{en?'Revisit':'再练一次'}</button>
           <button className="primary" onClick={()=>grade(true)}><Check/>{en?'Got it':'已掌握'}</button></div>
       </> : <button className="secondary" onClick={()=>setOpen(true)}>{en?'Reveal answer':'查看答案'}</button>}

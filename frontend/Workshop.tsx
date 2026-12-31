@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import type { Card, ChapterSection, Question } from '../content/cs231n/chapter'
 import type { Pair } from '../content/cs231n/lessons'
 import type { LessonView } from './Reader'
-import { useMaterial } from './StudyItem'
+import { useDynamicExample, useMaterial } from './StudyItem'
 import { Parallel, Formula, compact } from './lessonUI'
 import { navigationColumns, Title } from './Chapter'
 import { workshopFor } from './progress'
@@ -19,10 +19,11 @@ function Recall({card,language}: {card:Card; language:LessonView['language']}) {
   const [open,flip]=useState(false)
   const en=language==='en'
   useMaterial(card.front.join('\n'),open?'revealed':'card')
+  const answer=useDynamicExample(undefined,String(open))
   return <section className="l4-board recall">
     <span className="eyebrow">{en?'Recall · explain it first':'复习卡 · 先试着复述'}</span>
     <Parallel text={card.front} language={language}/>
-    {open && <div className="flash-back"><Parallel text={card.back} language={language}/></div>}
+    {open && <div className="flash-back" data-example={answer}><Parallel text={card.back} language={language}/></div>}
     <button className="secondary" aria-expanded={open} onClick={()=>flip(!open)}>
       {open?(en?'Hide answer':'收起答案'):(en?'Reveal answer':'查看答案')}
     </button>

@@ -1,5 +1,6 @@
 import type { Entry, Study, Tab } from './journal'
-import { activeWorkshop, mainKey, updateProgress, workshopFor } from './progress'
+import { activeWorkshop, mainKey, updateProgress, workshopFor, type ChapterProgress } from './progress'
+import { tinyCore, tinyEngineering } from '../content/cs231n/l11/workshopPractice'
 
 // The existing section cursor stays in the chapter. These fields describe the
 // reader, independently of grades, mastered cards and the workshop cursor.
@@ -12,6 +13,7 @@ export type Position = {
   revisit?:number[]
   torchExtended?:boolean
   torchOther?:number
+  tinyOther?:number
 }
 export type LearningPath = {
   lessons:Record<number,Position>
@@ -40,13 +42,26 @@ export function returnLesson(study:Study) {
   return study.learningPath?.returnTo ?? study.lesson
 }
 
+// The active step stays in the chapter. Remember the other route by its original index.
+export function tinyDestination(order:number[],progress:ChapterProgress,position?:Position) {
+  const other=position?.tinyOther
+  if(other!==undefined && order.includes(other)) return other
+  return order.find(i=>!progress.known?.includes(i))??order[0]
+}
+
 export function visit(study:Study,lesson:number,options:{tab?:Tab;workshop?:boolean;step?:number}={}):Study {
   const origin=study.lesson
   const current=activeWorkshop(origin,study.tab,study.entries[origin]??{})
   const target=workshopFor(lesson)
   const opening=options.workshop && target
   const tab=opening?'assignment':options.tab??resumeTab(study,lesson)
-  const {step}=options
+  let {step}=options
+  const tiny=study.entries[lesson]?.chapters?.capstone
+  // The sidebar and L8 link both advertise the basic project, including for old six-step journals.
+  if(opening && opening.key==='capstone' && step===undefined && tiny &&
+      (tiny.section===undefined || tinyEngineering.includes(tiny.section))) {
+    step=tinyDestination(tinyCore,tiny,study.learningPath?.lessons[lesson])
+  }
   if(step!==undefined && (!opening || !Number.isInteger(step) || step<0 || step>=opening.size))
     throw new RangeError('Unknown workshop step')
   if(origin===lesson && tab===study.tab && !!opening===!!current && step===undefined) return study
@@ -65,6 +80,10 @@ export function visit(study:Study,lesson:number,options:{tab?:Tab;workshop?:bool
   if(current && origin!==lesson) setWorkshop(origin,false)
   setWorkshop(lesson,!!opening)
   if(opening && step!==undefined) {
+    if(opening.key==='capstone' && tiny?.section!==undefined &&
+        tinyEngineering.includes(tiny.section)!==tinyEngineering.includes(step)) {
+      next=remember(next,{tinyOther:tiny.section})
+    }
     if(opening.key==='torch') {
       const section=next.entries[lesson]?.chapters?.torch?.section??0
       const extended=!!path.lessons[lesson]?.torchExtended || section>=4
@@ -100,7 +119,8 @@ export function positionChanges(current:Study,incoming:Study) {
     const sections=before.sections?.filter(i=>!after?.sections?.includes(i)).map(i=>i+1)??[]
     const forgotten=before.revisit?.filter(i=>!after?.revisit?.includes(i)).map(i=>i+1)??[]
     const activeTabChanged=Number(id)===current.lesson && incoming.lesson===current.lesson && current.tab!==incoming.tab
-    const moved=!!(before.torchOther!==after?.torchOther || !!before.torchExtended!==!!after?.torchExtended || activeTabChanged || (before.tab && before.tab!==after?.tab) || !!before.recap!==!!after?.recap ||
+    const moved=!!(before.tinyOther!==after?.tinyOther || before.torchOther!==after?.torchOther ||
+      !!before.torchExtended!==!!after?.torchExtended || activeTabChanged || (before.tab && before.tab!==after?.tab) || !!before.recap!==!!after?.recap ||
       (before.quiz!==undefined && before.quiz!==after?.quiz) ||
       (before.review!==undefined && before.review!==after?.review))
     return sections.length || moved || forgotten.length ? [{id,sections,forgotten,moved}]:[]

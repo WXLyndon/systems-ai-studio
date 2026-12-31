@@ -3,8 +3,9 @@ import type { Card, Question } from '../chapter'
 export const checks:Question[]=[
   {ask:['Five independent tosses give two heads. Which p maximizes the likelihood?','五次独立抛掷出现两次正面，哪一个 p 使似然最大？'],
     options:['0.2','0.4','0.6'],correct:1,why:['Set 2/p − 3/(1−p) to zero to get 2/5.','令 2/p − 3/(1−p) 为零，得到 2/5。']},
-  {ask:['Define the residual as r = prediction − observation. For r = −4 and δ = 1, what is the Huber gradient with respect to the prediction?','定义残差 r = 预测值 − 观测值。当 r = −4、δ = 1 时，Huber 损失对预测值的梯度是多少？'],
-    options:['−8','−4','−1'],correct:2,why:['The left tail has constant slope −δ.','左侧线性尾部斜率为 −δ。']},
+  {ask:['A delivery was predicted to take 16 minutes but took 20. If the prediction increases by one minute, what is the change in absolute error (new minus old)?',
+      '预计送达用时 16 分钟，实际用时 20 分钟。把预测值提高 1 分钟，绝对误差的变化量（新值减旧值）是多少？'],
+    options:['−8','−4','−1'],correct:2,why:['The absolute error falls from 4 to 3 minutes. Its change is 3 − 4 = −1.','原来差 4 分钟，现在差 3 分钟。绝对误差的变化量是 3 − 4 = −1。']},
   {ask:['A photo can have any subset of five tags. Which output fits?','一张照片能同时拥有五个标签的任意子集，用哪种输出？'],
     options:['5 × Sigmoid','Softmax(5)','1 × Sigmoid'],correct:0,why:['One binary prediction per tag allows zero, one or many tags.','每个标签单独做二元预测，可以选零个、一个或多个。']},
   {ask:['If p = q = (0.5, 0.5), what are cross-entropy and KL in that order?','若 p = q = (0.5, 0.5)，依次写出交叉熵和 KL。'],

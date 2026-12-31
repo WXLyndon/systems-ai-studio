@@ -107,14 +107,14 @@ export const sections: GuidedSection[] = [
     intro: ['The raw scores (logits) [2, 1, 0] rank cat first. Softmax turns a row of scores into probabilities that sum to one. Predict what happens when you shift every score by 1,000.',
       '第 04 节的第一行原始分数（logits）是 [2, 1, 0]，猫排第一。Softmax 把一行分数变成总和为 1 的概率。先猜一猜，给每个分数都加 1,000，概率会变吗？'],
     blocks: [
-      {math: m`p_j=\frac{e^{s_j/T}}{\sum_k e^{s_k/T}},\quad T>0,\qquad\sum_jp_j=1`,
-        text: ['Exponentiate each score and divide by the sum for its row. At temperature T = 1 the three exponentials are about 7.389, 2.718 and 1. Their sum is 11.107. Dividing gives [0.6652, 0.2447, 0.0900]. Each sample gets its own denominator.',
-          '把每个分数取指数，除以这一行的指数和。温度 T 先取 1，三个指数约为 7.389、2.718 和 1，总和 11.107。归一化后得到 [0.6652, 0.2447, 0.0900]。每个样本都有自己的分母。']},
+      {math: m`p_j=\frac{e^{s_j}}{\sum_k e^{s_k}},\qquad\sum_jp_j=1`,
+        text: ['Exponentiate each score and divide by the sum for its row. The three exponentials are about 7.389, 2.718 and 1. Their sum is 11.107. Dividing gives [0.6652, 0.2447, 0.0900]. Each sample gets its own denominator.',
+          '把每个分数取指数，除以这一行的指数和。三个指数约为 7.389、2.718 和 1，总和 11.107。归一化后得到 [0.6652, 0.2447, 0.0900]。每个样本都有自己的分母。']},
     ],
     detail: {level:'advanced', title:['Compare temperatures and connect to token sampling', '比较温度对概率和词元采样的影响'], blocks: [
         {math: m`\frac{p_a}{p_b}=\exp\!\left(\frac{s_a-s_b}{T}\right)`,
-          text: ['The denominator cancels in the ratio. With a score gap of 1, the ratio is e at T = 1 and e² at T = 0.5. Lowering T sharpens the distribution. Positive temperature preserves the class order, including ties.',
-            '相除时分母消掉了。分差为 1，T = 1 时概率比是 e，T = 0.5 时变成 e²。温度越低，分布越集中。正温度保持类别排序和并列关系。']},
+          text: ['Temperature T is a positive number. Divide each score by T before applying Softmax. The usual formula uses T = 1. In the ratio the denominator cancels. With a score gap of 1, the ratio is e at T = 1 and e² at T = 0.5. Lowering T sharpens the distribution. Positive temperature preserves the class order, including ties.',
+            '温度 T 是一个正数。先把每个分数除以 T，再算 Softmax。取 T = 1 就是上面的公式。两个概率相除时分母消掉了。分差为 1，T = 1 时概率比是 e，T = 0.5 时变成 e²。温度越低，分布越集中。正温度保持类别排序和并列关系。']},
         {text: ['The same operation appears in next-token prediction. Replace the three class scores with one score for each vocabulary item. Changing temperature can change a random sample even when the most likely token stays the same.',
           '预测下一个 token 也会用到这个操作。把三个类别换成词表中的所有 token，每个 token 都有一个分数。即使最可能的 token 没变，调整温度也会改变采样分布。']},
     ]},
@@ -146,8 +146,8 @@ export const sections: GuidedSection[] = [
   {
     label: ['Gradient', '梯度推导'], heading: ['Why does the gradient equal p − y?', '为什么梯度是预测减标签？'],
     optional: {level:'deeper', title:['After the chain rule in L4, derive the gradients', '学完 L4 链式法则后手推梯度']},
-    intro: ['Start with one sample, a hard class index y and T = 1. Differentiate the loss with respect to one score at a time. Then assemble the batch and send the result back through the linear layer.',
-      '先看一个样本，真实类别索引为 y，温度取 1。逐个求损失对分数的偏导，再组成整批梯度，最后穿过线性层。'],
+    intro: ['Start with one sample, a single target class y and the usual Softmax. Differentiate the loss with respect to one score at a time. Then assemble the batch and send the result back through the linear layer.',
+      '先看一个样本，真实类别索引为 y，用第 06 节的普通 Softmax。逐个求损失对分数的偏导，再组成整批梯度，最后穿过线性层。'],
     blocks: [
       {math: m`\ell=-\log\frac{e^{s_y}}{\sum_k e^{s_k}}=-s_y+\log\sum_k e^{s_k}`,
         text: ['Step 1. Expand the logarithm. The first term looks only at the correct score. Differentiating it gives −1 at the correct class and zero elsewhere.',

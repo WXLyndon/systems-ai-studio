@@ -23,8 +23,6 @@ export default function Foundations(props:LessonView) {
     <Disclosure label={en?'Optional · Check in Python':'选学 · 用 Python 验证'}>
       <CodeCell book={book} id={i} en={en}/>
     </Disclosure>
-    {i===1 && <p className="study-hint">{en?'Optional Huber check below. Open the Huber comparison to investigate the tails.':
-      '下方的 Huber 检查题属于选学。展开实验中的 Huber 对照，可以看到两侧的梯度。'}</p>}
   </div>
   return <div className="foundations study-chapter">
     <Workshop {...props} steps={steps} checks={checks} supplement={{when,cards,explain}}

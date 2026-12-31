@@ -131,11 +131,13 @@ function App({start}: {start: Snapshot}) {
     if (!ranges) return
     if (!example) return selection.removeAllRanges()
     const node=[...reader.querySelectorAll<HTMLElement>('[data-example]')].find(el=>el.dataset.example===example)
-    if (!node) return
-    if (ranges.some(range=>liveExamples.current.get(range)?.includes(example) ?? selectsText(range,node))) {
+    // A removed answer can leave the other end of its range in the question.
+    // The recorded overlap still identifies that range after React removes the node.
+    if (ranges.some(range=>liveExamples.current.get(range)?.includes(example) ?? (!!node && selectsText(range,node)))) {
       selection.removeAllRanges()
       return
     }
+    if (!node) return
     // Replacing a text node can move its end offset to zero, expanding a
     // boundary-only selection into the new value. Keep that edge outside.
     for (const range of ranges) {
