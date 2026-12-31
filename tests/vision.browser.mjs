@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {starter} from '../frontend/starter.ts'
+import {checkNotebookSteps} from './notebook.mjs'
 
 // Use a fresh local Playwright page. All writes go to this in-memory pre-expansion record.
 export async function checkVisionWorkshop(page,url) {
@@ -36,14 +37,7 @@ export async function checkVisionWorkshop(page,url) {
     const [file]=await Promise.all([page.waitForEvent('download'),button(label).click()])
     assert.equal(file.suggestedFilename(),name)
     const {cells}=JSON.parse(await readFile(await file.path(),'utf8'))
-    const blocks=source.trim().split(/^# %% /m).slice(1)
-    assert.equal(cells.length,blocks.length*2)
-    return blocks.map((part,i)=>{
-      const [title,...lines]=part.split('\n')
-      assert.ok(cells[2*i].source.includes(title))
-      assert.equal(cells[2*i+1].source,lines.join('\n').trim())
-      return cells[2*i+1].source
-    })
+    return checkNotebookSteps(cells,source)
   }
   await page.setViewportSize({width:1440,height:900})
   await page.goto(url)
@@ -241,6 +235,7 @@ export async function checkFirstTrainingRun(page,url) {
   await button('从条纹改到 RGB 十分类 · 10–15 分钟').click()
   await button('核对修改').click()
   await page.locator('.cifar').filter({hasText:'torch.randn(8,3,32,32)'}).waitFor()
+  await page.locator('.cifar').filter({hasText:'net.train()'}).filter({hasText:'AdaptiveAvgPool2d(4)'}).waitFor()
   const reference=await notebook('下载对照参考版','CIFAR10-Comparison')
   const independent=await notebook('下载独立练习','CIFAR10-Practice')
   assert.match(reference,/fit\("B", flip=True\)/)

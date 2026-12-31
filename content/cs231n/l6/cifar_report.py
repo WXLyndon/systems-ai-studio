@@ -26,6 +26,7 @@ snapshot = checkpoints[winner]
 print("Selected by validation CE", winner, snapshot["epoch"])
 filename = None  # Optional new file, e.g. "cnn.pt" / 填一个未使用的文件名可落盘
 if filename:
+    filename = Path(filename).expanduser()
     with open(filename, "xb") as stream:
         torch.save(snapshot, stream)
     snapshot = torch.load(filename, map_location="cpu", weights_only=True)
@@ -39,7 +40,8 @@ print("Predicted", names[int(prediction.argmax())], "truth", names[val_labels[0]
 # %% Final test · 方案固定后再评估一次
 test_path = None  # Separate test NPZ or the original binary folder / 独立测试 NPZ 或原二进制目录
 if test_path is not None:
-    if path is None or (Path(test_path).is_file() and Path(test_path).resolve() == Path(path).resolve()):
+    test_path = Path(test_path).expanduser()
+    if path is None or (test_path.is_file() and test_path.samefile(Path(path).expanduser())):
         raise ValueError("Train on real images first and keep the test file separate / 请先训练真实数据，测试集须独立")
     test_images, test_labels = load_images(test_path, test=True)
     # Process a bounded number at once so the full split fits on a CPU machine.
@@ -47,5 +49,5 @@ if test_path is not None:
     for i in range(0, len(test_labels), 64):
         x = prepare(test_images[i:i+64], snapshot)
         y = torch.from_numpy(test_labels[i:i+64])
-        totals += np.array(measure(selected, x, y)[:2]) * len(y)
+        totals += np.array(measure_checked(selected, x, y)[:2]) * len(y)
     print("Final test CE / accuracy", totals / len(test_labels))

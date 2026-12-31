@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {starter} from '../frontend/starter.ts'
+import {checkNotebookSteps} from './notebook.mjs'
 
 // Run against a local build with a fresh Playwright page. Keep the old scores in memory.
 export async function checkSequenceLabs(page,url) {
@@ -29,9 +30,14 @@ export async function checkSequenceLabs(page,url) {
   async function notebook(label,source) {
     const [file]=await Promise.all([page.waitForEvent('download'),button(label).click()])
     const book=JSON.parse(await readFile(await file.path(),'utf8'))
-    const cells=source.trim().split(/^# %% /m).slice(1).map(s=>s.split('\n').slice(1).join('\n').trim())
-    assert.deepEqual(book.cells.filter(c=>c.cell_type==='code').map(c=>c.source),cells)
-    return cells
+    if(source.includes('class TinyLM')) {
+      const code=book.cells.filter(c=>c.cell_type==='code')
+      assert.ok(code.some(c=>c.metadata.jupyter?.source_hidden && c.source.includes('def check_block')))
+      if(source.includes('# TODO:')) for(const cell of code) {
+        assert.doesNotMatch(cell.source,/valid_keys\[:, None, None, :\]|u = z \+ block\.attn|u \+ block\.ff/)
+      }
+    }
+    return checkNotebookSteps(book.cells,source)
   }
   async function narrow() {
     await page.setViewportSize({width:320,height:740})
@@ -131,6 +137,28 @@ export async function checkSequenceLabs(page,url) {
   assert.equal(basicExercise.length,5)
   assert.equal(basicExercise.join('').match(/# TODO:/g).length,7)
   await notebook('参考版 Notebook',basic)
+  await steps.nth(2).click()
+  assert.equal((await code.textContent()).trim(),basicExercise[2])
+  assert.doesNotMatch(basicExercise[2],/check_block|Automatic checks/)
+  // The preview is short. Both clipboard paths must still give a runnable step.
+  const fullStep=starter(basic).split(/^# %% /m)[3].split('\n').slice(1).join('\n').trim()
+  const copy=page.locator('.code-cell button')
+  await page.evaluate(()=>{
+    Object.defineProperty(navigator,'clipboard',{
+      configurable:true,value:{writeText:async text=>{window.copiedStep=text}},
+    })
+  })
+  await copy.click()
+  assert.equal(await page.evaluate(()=>window.copiedStep),fullStep)
+  assert.equal((await code.textContent()).trim(),basicExercise[2])
+  await page.evaluate(()=>{navigator.clipboard.writeText=async()=>{throw new Error('denied')}})
+  await copy.click()
+  await page.locator('.code-cell [role=alert]').waitFor()
+  assert.equal((await code.textContent()).trim(),fullStep)
+  await page.evaluate(()=>{delete navigator.clipboard;delete window.copiedStep})
+  await steps.last().click()
+  assert.match(await code.textContent(),/aeaf.+bebf/)
+  assert.doesNotMatch(await code.textContent(),/Automatic checks/)
   await steps.nth(1).click()
   await slider('有效长度').press('Home')
   assert.match(await output.innerText(),/\[1, 0, 0, 0, 0, 0, 0, 0\]/)

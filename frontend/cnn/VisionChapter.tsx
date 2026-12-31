@@ -36,7 +36,7 @@ const workshop = makeNotebook('CS231n-PyTorch-Workshop.ipynb','cs231n_pytorch.py
 const continuation=makeNotebook('CS231n-PyTorch-Resume.ipynb','resume.py',
   training.slice(0,training.indexOf('# %% Restore and compare'))+
   starter(training.slice(training.indexOf('# %% Restore and compare'))),i=>i<4?
-    'Setup only · Run this cell to prepare the later tasks. / 仅准备环境，直接运行即可。':notes(steps[i],true))
+    'Setup only · Run every cell in this step, including the checks. / 仅准备环境，按顺序运行本步所有格，包括自动检查。':notes(steps[i],true))
 const exercise = makeNotebook('CS231n-PyTorch-Exercise.ipynb','pytorch_exercise.py',starter(training),i=>{
   const intro=i===0?'Replace each TODO and its exception before running the cell.\n\n运行每格前替换其中的 TODO 和对应的异常。\n\n':''
   return intro+notes(steps[i],true)
@@ -153,7 +153,7 @@ function FirstCell({index,language}:{index:number;language:LessonView['language'
   const en=language==='en', step=basics[index]
   useStudyItem('assignment',index,step.heading,[...step.intro,...step.tip])
   return <div className="cnn-demo">
-    <Switch choices={en?['Key lines','Try · TODO','Full cell']:['逐行读','自己写 · TODO','完整代码']} index={mode} set={setMode}/>
+    <Switch choices={en?['Key lines','Try · TODO','Full step']:['逐行读','自己写 · TODO','完整代码']} index={mode} set={setMode}/>
     {mode===0?<Trace index={index} language={language}/>:
       <CodeCell key={mode} id={index} en={en} book={mode===1?practice:first} exercise={mode===1}/>}
   </div>
@@ -188,8 +188,8 @@ export function TorchWorkshop(props:LessonView) {
     <Switch choices={en?['First four steps','Optional · All seven']:['基础四步','选学 · 完整七步']} index={Number(full)} set={switchPath}/>
     {!full?<Parallel language={language} text={['Run all four steps on CPU, including folded checks. Then close the example and replace the five TODOs and their exceptions. Verify each output yourself. The sidebar counts all seven checks, including three optional ones.',
       '在 CPU 上顺序跑通四步。折叠的自动检查也要运行，无需手写。关掉示例，自己填练习版的 5 处 TODO，替换对应异常。核对输出再确认，两版共用前四步检查记录，侧栏总数含 3 步选学。']}/>:
-    <Parallel language={language} text={['Already did the basics? Choose Continue and run 1–4 as setup. For the full exercise replace all 10 TODOs and exceptions. Run the seven cells in order. Check the reference separately. Answer each question here and confirm the run yourself. Progress is separate from L6 assignments. No code or results are uploaded to the studio.',
-      '学过基础四步可选「接着练」，前四格直接运行准备环境。完整练习版需替换 10 处 TODO 和对应异常，顺序运行七格。参考版可单独运行对照。每步答对检查题，再手动确认运行结果。专项进度与 L6 作业分开记录，平台不接收运行代码或结果。']}/>}
+    <Parallel language={language} text={['Already did the basics? Choose Continue and run 1–4 as setup. For the full exercise replace all 10 TODOs and exceptions. Run all seven steps in order, including the checks. Check the reference separately. Answer each question here and confirm the run yourself. Progress is separate from L6 assignments. No code or results are uploaded to the studio.',
+      '学过基础四步可选「接着练」，前四步直接运行准备环境。完整练习版需替换 10 处 TODO 和对应异常，顺序运行七步，包括自动检查。参考版可单独运行对照。每步答对检查题，再手动确认运行结果。专项进度与 L6 作业分开记录，平台不接收运行代码或结果。']}/>}
     <div className="code-controls">
       {!full && <NotebookButton book={first} en={en} label={en?'Run first · Notebook':'先跑示例 Notebook'}/>}
       <NotebookButton book={full?exercise:practice} en={en} label={en?'Exercise Notebook':'练习版 Notebook'}/>

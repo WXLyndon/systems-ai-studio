@@ -53,13 +53,13 @@ def chart(metric):
             points = [(54 + 410*i/max(1, len(values)-1), 192 - v/max(ceiling, 1e-9)*156)
                       for i, v in enumerate(values)]
             coords = " ".join(f"{x},{y}" for x, y in points)
-            dash = "none" if offset else "5 4"
+            dash = "5 4" if offset else "none"
             lines.append(f'<polyline fill="none" stroke="{color}" stroke-width="2" stroke-dasharray="{dash}" points="{coords}"/>')
             if offset:
                 x, y = points[best_epoch - 1]
                 lines.append(f'<circle cx="{x}" cy="{y}" r="5" fill="{color}"/>')
     title = "Accuracy · 准确率" if metric else "CE · 交叉熵"
-    show(f'<b>{title}</b> · ┄ train 训练　━ validation 验证　● min validation CE 最佳轮'
+    show(f'<b>{title}</b> · ━ train 训练　┄ validation 验证　● min validation CE 最佳轮'
          '<svg viewBox="0 0 500 225" style="max-width:640px;width:100%;background:white;font:13px sans-serif">'
          '<path d="M54 36 V192 H464" fill="none" stroke="gray"/>'
          f'<text x="4" y="40">{ceiling:.2f}</text><text x="29" y="195">0</text>'

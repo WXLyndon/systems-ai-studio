@@ -3,12 +3,12 @@ import type { ChapterSection } from '../chapter'
 export const steps:ChapterSection[] = [
   {
     label:['Data','数据'], heading:['Build two independent splits','先分数据，再组成批次'],
-    intro:['Train on noisy vertical and horizontal stripes. Run all seven cells in order in one fresh CPU session. Only PyTorch and the Python standard library are required.',
-      '训练一个识别带噪声横条与竖条的分类器。在同一个新的 CPU 会话中顺序运行七格。只用 PyTorch 和 Python 标准库。'],
+    intro:['Train on noisy vertical and horizontal stripes. Run all seven steps in order, including the checks, in one fresh CPU session. Only PyTorch and the Python standard library are required.',
+      '训练一个识别带噪声横条与竖条的分类器。在同一个新的 CPU 会话中顺序运行七步，包括自动检查。只用 PyTorch 和 Python 标准库。'],
     blocks:[{text:['A Dataset supplies an image and a class index. DataLoader stacks these into NCHW inputs and a length-N vector of integer targets. Use seed 1 for the 64 training images and seed 2 for the 18 validation images. Check for identical images across splits and keep the short final batch.',
       'Dataset 每次提供一张图和一个类别编号。DataLoader 把图组成 NCHW，把标签组成长度为 N 的整数向量。用种子 1 生成 64 张训练图，用种子 2 生成 18 张验证图。检查两边是否有完全相同的图像，保留验证集最后的小批次。']}],
-    tip:['Run cell 1. Print one 8 × 8 image and its label. Read the stripe orientation before checking the class. Label 0 is vertical.',
-      '运行第 1 格。打印一张 8 × 8 图和标签，先判断条纹方向，再核对类别。0 表示竖条。'],
+    tip:['Run step 1. Print one 8 × 8 image and its label. Read the stripe orientation before checking the class. Label 0 is vertical.',
+      '运行第 1 步。打印一张 8 × 8 图和标签，先判断条纹方向，再核对类别。0 表示竖条。'],
   },
   {
     label:['Model','模型'], heading:['Predict the output shape and loss input','先推形状，再接损失函数'],
@@ -16,8 +16,8 @@ export const steps:ChapterSection[] = [
       '用 nn.Sequential 串联 3 × 3 卷积（1 → 8 通道，填充 1）、BatchNorm2d、ReLU、自适应平均池化到 1 × 1、展平和线性层。一张图变成两个 logits，标签是 0 或 1。'],
     blocks:[{math:String.raw`8\cdot1\cdot3^2+2\cdot8+(8\cdot2+2)=106`,text:['The convolution has no bias. BN learns a scale and an offset per channel. The final head maps eight features to two scores. CrossEntropyLoss already applies log-softmax internally for class indices.',
       '卷积没有偏置。BN 每通道学习缩放和平移。分类头将八个特征映射为两个分数。对类别索引标签，CrossEntropyLoss 内部已包含 log-softmax。']}],
-    tip:['Run cell 2. Expect logits (8, 2). Change the width to 12 in all three affected layers, predict the new count and update the assertion. Restore width 8 for the remaining steps.',
-      '运行第 2 格，确认 logits 为 (8, 2)。把相关三层的宽度改成 12，重新计算参数量并更新断言。继续前恢复宽度 8。'],
+    tip:['Run step 2. Expect logits (8, 2). Change the width to 12 in all three affected layers, predict the new count and update the assertion. Restore width 8 for the remaining steps.',
+      '运行第 2 步，确认 logits 为 (8, 2)。把相关三层的宽度改成 12，重新计算参数量并更新断言。继续前恢复宽度 8。'],
   },
   {
     label:['Update','更新'], heading:['Overfit one fixed batch','先让一个固定批次过拟合'],
@@ -25,8 +25,8 @@ export const steps:ChapterSection[] = [
       '对同一批八个样本反复更新 40 次，排除数据顺序与增强的影响。这里的目标是让训练损失明显下降。'],
     blocks:[{text:['Clear old gradients, run the model, compute loss, backpropagate, then call step(). Compare a parameter before and after. If gradients exist but weights stay still, inspect optimizer ownership and learning rate. Reinitialize both model and optimizer after this diagnostic.',
       '清空历史梯度，前向计算，求损失，反向传播，再调用 step()。对比更新前后的权重。如果有梯度却没变化，检查优化器是否包含该参数及其学习率。诊断后重新初始化模型和优化器。']}],
-    tip:['Cell 3 seeds old gradients with ones and compares against a clean copy in train mode so BN uses batch statistics. After 40 updates it transposes the stripes and swaps labels to test both arguments. Set the cell 3 learning rate to zero. Gradients still exist, but weights stay fixed and the loss stays flat. Restore 0.03 and rerun from cell 1.',
-      '第 3 格把旧梯度填成 1，与训练模式下的干净副本对照，确保 BN 使用当前批次的统计量。固定批次更新 40 次后，转置图像并交换标签，再检查一次，确认两个实参都生效。仅把第 3 格的学习率设为零。此时仍有梯度，权重却不动，损失持平是预期现象。恢复 0.03，从第 1 格顺序重跑。'],
+    tip:['Step 3 seeds old gradients with ones and compares against a clean copy in train mode so BN uses batch statistics. After 40 updates it transposes the stripes and swaps labels to test both arguments. Set the step 3 learning rate to zero. Gradients still exist, but weights stay fixed and the loss stays flat. Restore 0.03 and rerun from step 1.',
+      '第 3 步把旧梯度填成 1，与训练模式下的干净副本对照，确保 BN 使用当前批次的统计量。固定批次更新 40 次后，转置图像并交换标签，再检查一次，确认两个实参都生效。仅把第 3 步的学习率设为零。此时仍有梯度，权重却不动，损失持平是预期现象。恢复 0.03，从第 1 步顺序重跑。'],
   },
   {
     label:['Validate','验证'], heading:['Weight validation metrics by sample count','按样本数加权验证指标'],
@@ -36,8 +36,8 @@ export const steps:ChapterSection[] = [
       '各批输出的是平均损失。最后的小批应按其实际大小贡献。正确数先累加，再除以总样本数。简单条纹上的验证准确率只用于检查这套流程。']},
       {text:['Count the samples passed to evaluate each time. Two controls change only the last two labels relative to the predictions. Expect 11/13 for batches of 8 and 5, and 16/18 for batches of 8, 8 and 2. Why does averaging the three batch accuracies give 2/3?',
         '每次按传入 evaluate 的实际样本数计算损失和准确率。两组对照都让最后两个标签与预测相反，其余一致。按 8、5 分批时应得到 11/13，按 8、8、2 分批时应得到 16/18。第二组中，直接平均三批的准确率为什么会得到 2/3？']}],
-    tip:['In cell 4, call model.train() before the loop or inside update before the training forward pass. For a separate accuracy check after a step, use model.eval() with torch.no_grad() and restore train mode before the next update. Use each image and label pair once per epoch. BN and Adam should each advance by eight. Verify that num_batches_tracked stays fixed during validation.',
-      '第 4 格可以在批次循环前调用 model.train()，也可以在 update 内、训练前向计算前调用。若更新后单独测准确率，可配合使用 model.eval() 和 torch.no_grad()，下次训练前切回训练模式。每轮每对图像和标签恰好传入一次，BN 计数器和 Adam 步数都应增加 8。确认验证期间 num_batches_tracked 保持不变。'],
+    tip:['In step 4, call model.train() before the loop or inside update before the training forward pass. For a separate accuracy check after a step, use model.eval() with torch.no_grad() and restore train mode before the next update. Use each image and label pair once per epoch. BN and Adam should each advance by eight. Verify that num_batches_tracked stays fixed during validation.',
+      '第 4 步可以在批次循环前调用 model.train()，也可以在 update 内、训练前向计算前调用。若更新后单独测准确率，可配合使用 model.eval() 和 torch.no_grad()，下次训练前切回训练模式。每轮每对图像和标签恰好传入一次，BN 计数器和 Adam 步数都应增加 8。确认验证期间 num_batches_tracked 保持不变。'],
   },
   {
     label:['Restore','恢复'], heading:['Reproduce the next optimizer step','验证能否接着训练'],
@@ -45,8 +45,8 @@ export const steps:ChapterSection[] = [
       '把检查点保存在内存中，恢复到新建的模型和优化器。先核对推理分数，再让两边在相同批次上各训练一步。'],
     blocks:[{text:['The model state contains parameters and BN buffers. Adam also tracks moments and a step counter. For exact replay with shuffling, dropout or a scheduler, also preserve random generator, sampler and scheduler states. This example fixes the next batch and has no stochastic layer.',
       '模型状态含参数和 BN 缓冲区。Adam 还记录矩估计与步数。若使用洗牌、Dropout 或调度器，精确重放还要保存随机数、采样器和调度器状态。此例固定下一批且无随机层。']}],
-    tip:['In cell 5, Adam can reuse tensors from the checkpoint on CPU. Restore from a deep copy and check that only the running optimizer advances. In a scratch copy omit optimizer recovery. Why can matching logits lead to different updates?',
-      '第 5 格在 CPU 上恢复 Adam 时可能复用检查点里的张量。用深拷贝恢复，确认重放只推进运行中的优化器。另存实验副本，略去优化器恢复。为什么预测一致却不能保证更新一致？'],
+    tip:['In step 5, Adam can reuse tensors from the checkpoint on CPU. Restore from a deep copy and check that only the running optimizer advances. In a scratch copy omit optimizer recovery. Why can matching logits lead to different updates?',
+      '第 5 步在 CPU 上恢复 Adam 时可能复用检查点里的张量。用深拷贝恢复，确认重放只推进运行中的优化器。另存实验副本，略去优化器恢复。为什么预测一致却不能保证更新一致？'],
   },
   {
     label:['Selection','模型选择'],heading:['Keep the best model and the latest training state','分开保存最佳模型与最新训练状态'],
@@ -58,13 +58,13 @@ export const steps:ChapterSection[] = [
       {text:['After scheduler.step(), save the latest weights, Adam moments, scheduler and selection counters. Recreate the scheduler before loading optimizer state. Restore the best weights separately for evaluation. If you add metadata such as a dataset name, check that it also survives replay unchanged.',
         '在 scheduler.step() 后保存最新权重、Adam 矩、调度器和选择计数。载入优化器前先创建调度器。单独恢复最佳权重做验证。如果还保存了数据集名称等元数据，重放后也要确认这些信息保持不变。']},
     ],
-    tip:['Cell 6 marks trial weights and BN buffers with the epoch number. For validation accuracies of 70%, 60%, 80%, 80%, 75%, predict the saved epoch and patience counter at each step. Then omit scheduler recovery in a copy and locate the first replay mismatch.',
-      '第 6 格给模拟模型的权重和 BN 缓冲区标上轮次。验证准确率依次为 70%、60%、80%、80%、75% 时，预测各步保存的轮次和未提升计数。另存一份，漏掉调度器恢复，找出重放时最先出现的差异。'],
+    tip:['Step 6 marks trial weights and BN buffers with the epoch number. For validation accuracies of 70%, 60%, 80%, 80%, 75%, predict the saved epoch and patience counter at each step. Then omit scheduler recovery in a copy and locate the first replay mismatch.',
+      '第 6 步给模拟模型的权重和 BN 缓冲区标上轮次。验证准确率依次为 70%、60%、80%、80%、75% 时，预测各步保存的轮次和未提升计数。另存一份，漏掉调度器恢复，找出重放时最先出现的差异。'],
   },
   {
     label:['Debug','排障'],heading:['Find the first broken training invariant','定位训练中第一个异常'],
-    intro:['Cell 7 deliberately prints four Expected diagnostics. If execution stops with an exception or assertion, inspect that line before continuing. Check layout, dtype and device first, then gradients and optimizer ownership.',
-      '第 7 格故意制造故障，会打印四条「预期故障」和对应线索。若遇到异常或断言导致运行中断，先检查停下的那一行。依次排查布局、类型、设备，再看梯度和优化器。'],
+    intro:['Step 7 deliberately prints four Expected diagnostics. If execution stops with an exception or assertion, inspect that line before continuing. Check layout, dtype and device first, then gradients and optimizer ownership.',
+      '第 7 步故意制造故障，会打印四条「预期故障」和对应线索。若遇到异常或断言导致运行中断，先检查停下的那一行。依次排查布局、类型、设备，再看梯度和优化器。'],
     blocks:[
       {text:['Transposing changes strides. A flat view may fail. reshape may copy. Match inputs and class indices to the model device (CPU, MPS or CUDA). Use long indices for this CE. A meta tensor simulates the wrong device without hardware.',
         '转置改变步幅，展平 view 可能失败，reshape 可能复制。输入与类别索引都要和模型在同一设备（CPU、MPS 或 CUDA），本例类别索引用 long。用 meta 张量在 CPU 上模拟设备不一致。']},

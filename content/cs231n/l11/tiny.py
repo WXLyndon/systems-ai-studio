@@ -29,10 +29,14 @@ def batch(markers):
     # END
 
 x, y = batch("efgh")
+print("input, target", decode(x[0]), decode(y[0]))
+
+# Automatic checks · 自动检查
 assert x.shape == y.shape == (B, T)
 assert decode(x[0]) == "aeafagah" and decode(y[0]) == "eafagaha"
 torch.testing.assert_close(x[:, 1:], y[:, :-1])
-print("input, target", decode(x[0]), decode(y[0]))
+for i, cue in enumerate(vocab):
+    assert decode(x[i]) + decode(y[i, -1:]) == cue + "".join(m + cue for m in "efgh")
 
 # %% Causal attention · 多头与掩码
 def split_heads(z):
@@ -72,6 +76,7 @@ class CausalAttention(nn.Module):
         q, k, v = map(split_heads, self.qkv(z).chunk(3, dim=-1))
         return self.out(merge_heads(attention(q, k, v, valid_keys)[0]))
 
+# Automatic checks · 自动检查
 z = torch.randn(2, 5, D)
 q = split_heads(z)
 assert q.shape == (2, H, 5, D // H)
@@ -93,8 +98,12 @@ assert torch.count_nonzero(masked[0, :, :, 3:]) == 0
 assert torch.count_nonzero(masked.triu(1)) == 0
 torch.testing.assert_close(masked.sum(-1), torch.ones_like(masked[..., 0]))
 torch.testing.assert_close(masked[1], weights[1])
-allowed = torch.ones(5, 5, dtype=torch.bool).tril() & valid_keys[:, None, None, :]
-torch.testing.assert_close(masked_out, F.scaled_dot_product_attention(q, k, v, attn_mask=allowed))
+# Compare each row with a shorter, unmasked list of keys.
+for row, length in enumerate((3, 5)):
+    for pos in range(5):
+        end = min(pos + 1, length)
+        expected = F.scaled_dot_product_attention(q[row, :, pos:pos+1], k[row, :, :end], v[row, :, :end])
+        torch.testing.assert_close(masked_out[row, :, pos:pos+1], expected)
 print("heads", q.shape, "future mass", weights.triu(1).sum().item())
 
 # %% Decoder · 前置归一化
@@ -130,12 +139,54 @@ class TinyLM(nn.Module):
         return self.head(self.norm(z))
 
 model = TinyLM()
-block = model.blocks[0]
+
+# Automatic checks · 自动检查
+@torch.no_grad()
+def check_block(block, keys):
+    # Observe the two sums without supplying a second implementation of forward().
+    seen = {}
+    def capture(layer, args, result):
+        seen[layer] = (args[0].clone(), result.clone())
+
+    with block.ln1.register_forward_hook(capture), block.attn.register_forward_hook(capture), \
+         block.ln2.register_forward_hook(capture), block.ff.register_forward_hook(capture):
+        result = block(z, keys)
+    assert len(seen) == 4, "Run both pre-norm branches / 检查两条分支和两次归一化"
+    start, norm1 = seen[block.ln1]
+    middle, norm2 = seen[block.ln2]
+    torch.testing.assert_close(start, z)
+    torch.testing.assert_close(seen[block.attn][0], norm1)
+    torch.testing.assert_close(seen[block.ff][0], norm2)
+    torch.testing.assert_close(middle - start, seen[block.attn][1], msg="Check the first residual / 检查第一条残差")
+    torch.testing.assert_close(result - middle, seen[block.ff][1], msg="Check the second residual / 检查第二条残差")
+    torch.testing.assert_close(seen[block.attn][1], block.attn(norm1, keys), msg="Pass valid_keys / 传入填充掩码")
+
+for keys in (None, valid_keys):
+    check_block(model.blocks[0], keys)
+
+def check_gradients(net, objective):
+    gradients = torch.autograd.grad(objective, tuple(net.parameters()), allow_unused=True)
+    for (name, _), grad in zip(net.named_parameters(), gradients):
+        assert grad is not None and torch.isfinite(grad).all() and grad.abs().max() > 0, (
+            f"{name}: missing, zero or invalid gradient. Check detach(). / 检查梯度是否中断、全零或非有限")
+        # Q, K and V share a single weight matrix. A live V path can hide a detached Q or K.
+        if name.endswith("attn.qkv.weight"):
+            for part, rows in zip("QKV", grad.chunk(3)):
+                assert rows.abs().max() > 0, f"{name}: {part} has zero gradient / 检查 {part} 的梯度是否被切断"
+    return gradients
+
+check_gradients(model, model(x).square().mean())
+
+def check_decoder(decode_fn):
+    # A second model always predicts the successor of each input character.
+    class Successor(nn.Module):
+        def forward(self, ids):
+            assert not torch.is_grad_enabled()
+            return F.one_hot((ids + 1) % V, V).float()
+    assert decode_fn(Successor(), "be", 3) == "befgh", (
+        "Use the supplied model on each longer prefix / 用传入的模型逐次预测并延长前缀")
+
 with torch.no_grad():
-    # Compare all queries. The loss alone cannot detect a missing right-padding mask.
-    for keys in (None, valid_keys):
-        u = z + block.attn(block.ln1(z), keys)
-        torch.testing.assert_close(block(z, keys), u + block.ff(block.ln2(u)))
     logits = model(x)
     assert logits.shape == (B, T, V)
     changed = x.clone()
@@ -188,6 +239,7 @@ def apply_step(net, opt, step):
         group["lr"] = rate(step)
     opt.step()
 
+# Automatic checks · 自动检查
 assert math.isclose(rate(1), 0.002) and rate(5) == PEAK and rate(80) == 0
 assert math.isclose(rate(30), 0.75 * PEAK)
 manual = -logits.log_softmax(-1).gather(-1, y[..., None]).mean()
@@ -200,6 +252,7 @@ probe.step()
 expected = 2 * (1 - rate(1) * 0.01) - rate(1) * 0.5 / (0.5 + 1e-8)
 assert math.isclose(p.item(), expected, abs_tol=1e-12)
 
+# Lesson · 训练与换序对照
 opt = optimizer(model)
 initial = loss(model, x, y).item()
 for step in range(1, N + 1):
@@ -230,6 +283,7 @@ def backward_chunks(net, inputs, targets, micro):
             (loss(net, a, b) * (count / total)).backward()
         # END
 
+# Automatic checks · 自动检查
 branch = TinyLM()
 branch.load_state_dict(early[0])
 branch_opt = optimizer(branch)
@@ -285,6 +339,7 @@ except ValueError as error:
 else:
     raise AssertionError("An empty batch has no token mean")
 
+# Lesson · 从第 5 步恢复
 # One fixed batch, no stochastic layers, saved at the end of update 5.
 # Simulate a restart entirely in memory. No external checkpoint is read.
 branch.zero_grad(set_to_none=True)
@@ -304,6 +359,7 @@ resumed_opt.load_state_dict(copy.deepcopy(saved["adam"]))
 torch.set_rng_state(saved["rng"])
 next_step = saved["step"] + 1
 # END
+# Automatic checks · 自动检查
 assert saved["step"] == WARM and next_step == WARM + 1
 for p in resumed.parameters():
     assert resumed_opt.state[p]["step"].item() == WARM
@@ -323,8 +379,10 @@ print("resume verified at step", next_step)
 # %% Generate and count · 生成与资源核算
 @torch.no_grad()
 def generate(net, prompt, count):
+    if not prompt or count < 0 or len(prompt) + count > T + 1 or len(prompt) > T:
+        raise ValueError("Check prefix and context length / 请检查前缀和上下文长度")
+    net.eval()
     ids = torch.tensor([encode(prompt)])
-    assert 1 <= ids.size(1) and ids.size(1) + count <= T + 1
     for _ in range(count):
         # Task: Append the greedy prediction at the last position. / 取末位最大分数的词元，追加到前缀。
         token = net(ids)[:, -1, :].argmax(dim=-1, keepdim=True)
@@ -341,6 +399,8 @@ assert sample == "aeafagaha"
 params = (2 * V + T) * D + L * (4 * D**2 + 2 * D * F_WIDTH + 4 * D) + 2 * D
 flops = 2 * B * T * (L * (4 * D**2 + 2 * D * F_WIDTH + 2 * T * D) + D * V)
 # END
+# Automatic checks · 自动检查
+check_decoder(generate)
 assert params == sum(p.numel() for p in model.parameters())
 # Count linear weights independently and add the two dense attention products.
 linear = sum(m.weight.numel() for m in model.modules() if isinstance(m, nn.Linear))
@@ -351,6 +411,7 @@ state_bytes = sum(t.numel() * t.element_size() for p in model.parameters()
 assert state_bytes == 16 * params
 print("parameters, training state bytes, dense forward FLOPs", params, state_bytes, flops)
 
+# Lesson · 选做采样对照
 # Optional sampling control: the web lab uses the same logits and draws.
 def distribution(scores, mode, temperature=1., k=3, top_p=0.8):
     if temperature <= 0 or not 1 <= k <= len(scores) or not 0 < top_p <= 1:

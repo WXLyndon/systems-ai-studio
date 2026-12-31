@@ -1,5 +1,4 @@
 # %% Fit · 训练与换序对照
-# Continue from cells 1–3 of tiny.py. / 平台导出时会在前面接上 tiny.py 的前三格。
 torch.manual_seed(231)
 basic = TinyLM()
 opt = torch.optim.AdamW(basic.parameters(), lr=0.005)
@@ -12,7 +11,7 @@ def token_loss(net, inputs, labels):
 
 def train_batch(net, optimizer, inputs, labels):
     net.train()
-    # Task: Clear gradients, set value = token_loss(...), backpropagate and update. / 清梯度，用 token_loss 得到 value，反传并更新一次。
+    # Task: Clear gradients, set value to the loss BEFORE the update, backpropagate and step. / 清梯度，用 token_loss 得到更新前的 value，反传并更新一次。
     optimizer.zero_grad(set_to_none=True)
     value = token_loss(net, inputs, labels)
     value.backward()
@@ -20,23 +19,40 @@ def train_batch(net, optimizer, inputs, labels):
     # END
     return value.item()
 
+# Automatic checks · 自动检查
+def check_training():
+    # Change the model, batch, labels and optimizer independently of the main run.
+    with torch.random.fork_rng(devices=[]):
+        probe = TinyLM()
+    other = torch.optim.SGD(probe.parameters(), lr=0.1)
+    inputs = x[2:5, :5]
+    labels = (y[2:5, :5] + 1) % V
+    expected = -probe(inputs).log_softmax(-1).gather(-1, labels[..., None]).mean()
+    torch.testing.assert_close(token_loss(probe, inputs, labels), expected,
+                               msg="Use the supplied inputs and labels / 使用传入的输入与目标")
+    gradients = check_gradients(probe, expected)
+    initial = [p.detach().clone() for p in probe.parameters()]
+    for p in probe.parameters():
+        p.grad = torch.ones_like(p)
+    calls = []
+    def verify(owner, args, kwargs):
+        calls.append(1)
+        for p, grad in zip(probe.parameters(), gradients):
+            torch.testing.assert_close(p.grad, grad, msg="Clear gradients and backpropagate / 清旧梯度，再反传")
+    with other.register_step_pre_hook(verify):
+        reported = train_batch(probe, other, inputs, labels)
+    assert len(calls) == 1, "Step the supplied optimizer once / 用传入的优化器更新一次"
+    torch.testing.assert_close(reported, expected.item(), msg="Report loss before updating / 返回更新前的损失")
+    for p, old, grad in zip(probe.parameters(), initial, gradients):
+        torch.testing.assert_close(p, old - other.param_groups[0]["lr"] * grad)
+
+check_training()
+
+# Lesson · 训练 80 步
 with torch.no_grad():
     before = token_loss(basic, x, y)
-    expected = -basic(x).log_softmax(-1).gather(-1, y[..., None]).mean()
-    torch.testing.assert_close(before, expected)
-    assert before > 1
-
-# Check one update against a clean step, even if old gradients are present.
-# 先留下旧梯度再对照一次干净的更新，检查是否忘了清零。
-probe = copy.deepcopy(basic)
-probe_opt = torch.optim.AdamW(probe.parameters(), lr=0.005)
-token_loss(probe, x, y).backward()
-probe_opt.step()
-for param in basic.parameters():
-    param.grad = torch.ones_like(param)
 first = train_batch(basic, opt, x, y)
-for actual, expected_param in zip(basic.parameters(), probe.parameters()):
-    torch.testing.assert_close(actual, expected_param)
+torch.testing.assert_close(first, before.item(), msg="Report loss before updating / 返回更新前的损失")
 print("step, loss before update", 1, first)
 for step in range(2, 81):
     current = train_batch(basic, opt, x, y)
@@ -46,8 +62,15 @@ for step in range(2, 81):
 basic.eval()
 with torch.no_grad():
     after = token_loss(basic, x, y)
-    reversed_loss = token_loss(basic, *batch("hgfe"))
+    reverse_x, reverse_y = batch("hgfe")
+    reversed_loss = token_loss(basic, reverse_x, reverse_y)
     print("before, after, reversed", before.item(), after.item(), reversed_loss.item())
+
+# Automatic checks · 自动检查
+with torch.no_grad():
+    for inputs, labels, measured in [(x, y, after), (reverse_x, reverse_y, reversed_loss)]:
+        expected = -basic(inputs).log_softmax(-1).gather(-1, labels[..., None]).mean()
+        torch.testing.assert_close(measured, expected, msg="Check label order / 核对目标的顺序")
     assert after < 0.05 and after < before / 10
     assert reversed_loss > after + 1
 
@@ -66,6 +89,22 @@ def greedy(net, prompt, count):
     return decode(ids[0])
 
 print("greedy", greedy(basic, "a", 8))
+
+# Lesson · 同一个 f，为什么下一字不同？ / Same f, different next token
+# Predict first. Keep f at position 3 but remove its history. / 先猜，再保留 f 的位置、拿走前文。
+with torch.no_grad():
+    prefixes = torch.tensor([encode("aeaf"), encode("bebf")])
+    full = basic(prefixes)[:, -1]
+    last = basic.token(prefixes[:, -1:]) + basic.pos(torch.tensor([3]))
+    for layer in basic.blocks:
+        last = layer(last)
+    isolated = basic.head(basic.norm(last))[:, 0]
+    print("aeaf / bebf →", decode(full.max(-1).indices), " | f alone / 只看 f →", decode(isolated.max(-1).indices))
+
+# Automatic checks · 自动检查
+assert decode(full.max(-1).indices) == "ab"
+torch.testing.assert_close(isolated[0], isolated[1])
+check_decoder(greedy)
 for i, cue in enumerate(vocab):
     target = cue + decode(y[i])
     for length in (1, 2, 5, 8):

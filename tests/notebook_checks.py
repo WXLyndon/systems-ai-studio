@@ -4,6 +4,8 @@ from copy import deepcopy
 import io
 from pathlib import Path
 import unittest
+from unittest.mock import patch
+from xml.etree import ElementTree
 from tempfile import TemporaryDirectory
 
 import numpy as np
@@ -123,6 +125,47 @@ class NotebookChecks(unittest.TestCase):
                 code[index] = code[index].replace(old, new)
                 with self.assertRaisesRegex(AssertionError, reason):
                     run(code)
+
+    def test_stripe_pairing_activations_step_count_and_variable_validation_size(self):
+        for index, old, new, reason in [
+                (0, "train = DataLoader(stripes(64, 1),",
+                 "bad = stripes(64, 1)\nbad.tensors[1].zero_()\ntrain = DataLoader(bad,", "original labels"),
+                (1, "nn.ReLU(),", "", "ReLU"),
+                (1, "nn.Linear(8, 2),", "nn.Linear(8, 2), Probabilities(),", "raw logits"),
+                (2, "    opt.step()", "    opt.step()\n    opt.step()", "once per batch"),
+                (3, "float(total) / n", "float(total) / 18", "Weight batch losses")]:
+            with self.subTest(change=new):
+                code = cells("l6/first_run.py")
+                self.assertEqual(code[index].count(old), 1)
+                code[index] = code[index].replace(old, new)
+                code[1] = ("class Probabilities(nn.Module):\n"
+                           "    def forward(self, x): return torch.nn.functional.softmax(x, dim=1)\n" + code[1])
+                with self.assertRaisesRegex(AssertionError, reason):
+                    run(code[:index+1])
+
+    def test_first_run_explains_nonfinite_loss_before_saving(self):
+        code = cells("l6/first_run.py")
+        code[3] = code[3].replace("return float(total) / n", "return float('nan')")
+        with self.assertRaisesRegex(ValueError, "Non-finite validation"):
+            run(code)
+
+    def test_stripes_accept_custom_class_gradient_cleanup_and_mode_restoration(self):
+        for path, end in [("first_run", "    return float(total) / n"),
+                          ("workshop", "    total = float(total)")]:
+            with self.subTest(path=path):
+                code = cells(f"l6/{path}.py")
+                if path == "workshop":
+                    code[1] = code[1].replace("def classifier():", "def sequential():").replace(
+                        "model = classifier()", "class Custom(nn.Module):\n"
+                        "    def __init__(self):\n        super().__init__()\n        self.net = sequential()\n"
+                        "    def forward(self, x): return self.net(x)\n"
+                        "def classifier(): return Custom()\nmodel = classifier()", 1)
+                    code[2] = code[2].replace("        optimizer.step()",
+                                              "        optimizer.step()\n        optimizer.zero_grad()")
+                self.assertIn(end, code[3])
+                code[3] = code[3].replace("    net.eval()", "    prior = net.training\n    net.eval()", 1)
+                code[3] = code[3].replace(end, "    net.train(prior)\n" + end, 1)
+                run(code)
 
     def test_stripes_accept_nested_layers_and_tensor_metrics(self):
         code = cells("l6/first_run.py")
@@ -260,11 +303,76 @@ class NotebookChecks(unittest.TestCase):
         self.assertGreater(flips, 0)
         self.assertLess(flips, len(scope["train_x"]) * scope["epochs"])
 
+    def test_cifar_transfer_from_stripes_keeps_position_and_restores_train_mode(self):
+        code = cells("l6/cifar.py")[:2]
+        model = cells("l6/first_run.py")[1].split("    # END")[0]
+        model = model.replace("make_model", "network").replace("Conv2d(1, 8", "Conv2d(3, 8")
+        model = model.replace("Linear(8, 2)", "Linear(8, 10)")
+        rest = code[1][code[1].index("    # END"):]
+        with self.assertRaisesRegex(AssertionError, "Switch to train"):
+            run([code[0], model + rest.replace("    net.train()\n", "")])
+        global_pool = run([code[0], model + rest])
+        spatial = model.replace("AdaptiveAvgPool2d(1)", "AdaptiveAvgPool2d(4)").replace(
+            "Linear(8, 10)", "Linear(8 * 4 * 4, 10)")
+        retained = run([code[0], spatial + rest])
+        self.assertGreaterEqual(retained["accuracy"], .9)
+        self.assertGreater(retained["accuracy"], global_pool["accuracy"])
+
+    def test_cifar_partition_resamples_duplicate_pixels_or_explains_shortage(self):
+        scope = run(cells("l6/cifar.py")[:1])
+        images, labels = scope["images"].copy(), scope["labels"]
+        images[0] = images[1]
+        train, val = scope["partition"](labels, 12, 3, pixels=images)
+        self.assertEqual(len({images[i].tobytes() for i in np.r_[train, val]}), 150)
+        with self.assertRaisesRegex(ValueError, "distinct images"):
+            scope["partition"](labels, 12, 4, pixels=images)
+        for sizes in [(0, 4), (12, 0), (4.5, 2)]:
+            with self.assertRaisesRegex(ValueError, "sizes"):
+                scope["partition"](labels, *sizes, pixels=images)
+
+    def test_cifar_small_training_split_still_checks_short_batches(self):
+        code = cells("l6/cifar.py")[:2]
+        code[0] = code[0].replace("(12, 4)", "(3, 2)")
+        self.assertEqual(len(run(code)["tiny_y"]), 30)
+        code[1] = code[1].replace("x.split(64)", "x.split(128)")
+        with self.assertRaisesRegex(AssertionError, "at most 64"):
+            run(code)
+
+    def test_cifar_full_charts_gallery_and_checkpoint_with_scalar_metrics(self):
+        root = Path(__file__).resolve().parents[1] / "content/cs231n/l6"
+        code = cells("l6/cifar.py")
+        code[1] = code[1].replace("    net.eval()", "    prior = net.training\n    net.eval()").replace(
+            "    return loss, accuracy,", "    net.train(prior)\n    return np.float64(loss), torch.tensor(accuracy),")
+        code.insert(1, (root / "cifar_display.py").read_text(encoding="utf-8"))
+        report = (root / "errors.py").read_text(encoding="utf-8").split("# Toy example only.")[0]
+        report += (root / "cifar_report.py").read_text(encoding="utf-8")
+        rendered = []
+        scope = run(code, {"display": lambda fig: rendered.append(fig._repr_html_())})
+        for _, history, probs in scope["runs"].values():
+            self.assertTrue(all(type(v) is float for row in history for v in row))
+            # Guarantee an error for the gallery without touching the reload probe at index 0.
+            probs[1] = np.eye(10)[(scope["val_labels"][1] + 1) % 10]
+        with TemporaryDirectory() as folder, patch.dict("os.environ", {"HOME": folder}):
+            run([report.replace("filename = None", 'filename = "~/winner.pt"')], scope)
+            self.assertTrue((Path(folder) / "winner.pt").is_file())
+        self.assertTrue(callable(scope["measure_checked"]))
+        charts = [ElementTree.fromstring(html[html.index("<svg"):]) for html in rendered if "<svg" in html]
+        self.assertEqual(len(charts), 2)
+        for chart in charts:
+            lines = chart.findall("polyline")
+            self.assertEqual([line.get("stroke-dasharray") for line in lines], ["none", "5 4"] * 2)
+            for line in lines:
+                xy = np.array([point.split(",") for point in line.get("points").split()], dtype=float)
+                self.assertEqual(xy.shape, (scope["epochs"], 2))
+                self.assertTrue(np.isfinite(xy).all())
+        self.assertGreaterEqual(sum("data:image/png;base64," in html for html in rendered), 3)
+
     def test_cifar_rejects_incorrect_evaluation_and_update(self):
         for old, new, reason in [
                 ("    opt.zero_grad(set_to_none=True)", "", "zero_grad"),
                 ("criterion(net(x), y)", "criterion(net(tiny_x), tiny_y)", "current labels"),
                 ("nn.Linear(16 * 4 * 4, 10),", "nn.Linear(16 * 4 * 4, 10), nn.Softmax(1),", "raw logits"),
+                ("nn.Linear(16 * 4 * 4, 10),", "nn.Linear(16 * 4 * 4, 10), nn.ReLU(),", "raw logits"),
                 ("x.split(64)", "x.split(128)", "at most 64"),
                 ("net.eval()", "net.train()", "eval"),
                 ("net.train()", "net.eval()", "train"),
@@ -277,6 +385,13 @@ class NotebookChecks(unittest.TestCase):
                 code[1] = code[1].replace(old, new)
                 with self.assertRaisesRegex(AssertionError, reason):
                     run(code)
+
+    def test_cifar_rejects_invalid_metrics_before_selecting_a_checkpoint(self):
+        scope = run(cells("l6/cifar.py")[:2])
+        for value in [float("nan"), float("inf"), torch.ones(2), True, "0.5"]:
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "finite scalar"):
+                scope["measure"] = lambda *args: (value, 0., None)
+                scope["measure_checked"](scope["probe"], scope["tiny_x"], scope["tiny_y"])
 
     def test_workshop_accepts_tensor_metric_accumulators(self):
         code = cells("l6/workshop.py")
@@ -535,6 +650,25 @@ class NotebookChecks(unittest.TestCase):
                 run(shared + [fit.replace(old, bad)])
         with self.assertRaises(AssertionError):
             run([generate.replace("[:, -1, :]", "[:, 0, :]")], scope)
+
+    def test_tiny_checks_gradient_flow_and_uses_arguments_in_training_and_decoding(self):
+        code = cells("l11/tiny.py")[:3] + cells("l11/tiny_basic.py")
+        for index, old, new, reason in [
+                (1, ".transpose(1, 2)", ".transpose(1, 2).detach()", "gradient"),
+                (1, "scores = q @ k", "scores = q.detach() @ k", "Q has zero gradient"),
+                (2, "return u + self.ff", "return z + self.ff", "second residual"),
+                (2, "self.ln1(z), valid_keys", "self.ln1(z), None", "Pass valid_keys"),
+                (3, "labels.reshape(-1)", "y[:inputs.size(0), :inputs.size(1)].reshape(-1)", "supplied inputs"),
+                (3, "    return value.item()", "    return token_loss(net, inputs, labels).item()", "before updating"),
+                (3, "    net.train()", "    net, optimizer, inputs, labels = basic, opt, x, y\n    net.train()",
+                 "supplied optimizer"),
+                (4, "net(ids)", "basic(ids)", "supplied model")]:
+            with self.subTest(change=new):
+                self.assertIn(old, code[index])
+                mutated = code[:max(3, index + 1)]
+                mutated[index] = mutated[index].replace(old, new, 1)
+                with self.assertRaisesRegex(AssertionError, reason):
+                    run(mutated)
 
     def test_tiny_rejects_mixed_length_errors_and_mutable_resume_state(self):
         code = cells("l11/tiny.py")

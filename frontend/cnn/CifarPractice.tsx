@@ -16,8 +16,8 @@ const npz:Pair=['If you already have training arrays, use a new filename with np
 const guide:Pair[]=[
   ['Use a fresh NumPy + PyTorch CPU notebook. Run all cells, including folded checks. None means simulated data. For real images, set path to the extracted CIFAR-10 binary directory containing data_batch_1.bin through data_batch_5.bin. Leave test_batch.bin untouched until the last cell.',
     '用新的 NumPy、PyTorch CPU 会话，折叠的检查格也要运行。None 仅用模拟图试跑。真实数据把 path 设为解压后含 data_batch_1.bin 到 data_batch_5.bin 的目录。test_batch.bin 留到最后一格。'],
-  ['In the exercise replace the three TODOs and exceptions yourself. Try to memorize 32 fixed images first. If loss stalls, check the labels and parameter updates before trying augmentation.',
-    '练习版请独立替换 3 个 TODO 和对应异常。先尝试记住固定的 32 张图。损失不降时先查标签和权重更新。'],
+  ['Replace the three TODOs and their exceptions. Try to memorize 32 fixed images first. Unlike the stripe loop, update must switch to train() after validation. If the patches look alike, compare 1×1 and 4×4 pooling with the corresponding classifier widths.',
+    '替换 3 个 TODO 和对应异常。先尝试记住固定的 32 张图。条纹练习由外层切换模式，这里要在 update 内调用 train()。同色块位置不同，试着对比 1×1 和 4×4 池化，记得调整分类头输入。'],
   ['Predict the effect of flips. A and B share the split, initial weights, sample order, learning rate and epoch budget. Only B flips training images. Evaluate both splits without augmentation at each epoch end. Optional C changes weight decay relative to A.',
     '先预测翻转的效果。A、B 固定划分、初始权重、批次顺序、学习率和轮数。仅 B 随机水平翻转训练图。每轮末关闭增强再测训练和验证表现。选做 C 从 A 出发只改权重衰减。'],
   ['Use the lowest validation CE in each run. Compare accuracy at that same epoch. If training CE falls while validation CE rises repeatedly, suspect overfitting. A single seed gives preliminary evidence only.',
@@ -97,8 +97,12 @@ export function CifarPractice({language,capture,workshop}:Pick<LessonView,'langu
       <More language={language} blocks={[{text:['Copy the stripe model. For eight RGB images of side 32, which two layers must change? Will global averaging, cross-entropy or the update change? Try first.',
         '复制条纹模型。输入改成 8 张 32 × 32 的彩色图，哪两层必须改？全局平均池化还能用吗？交叉熵和更新步骤需要改吗？先动手试一次。']}]}/>
       <Disclosure label={en?'Check your edits':'核对修改'}>
-        <More language={language} blocks={[{text:['Change the convolution input from 1 to 3 and the linear output from 2 to 10. Pooling still gives eight features. Keep the update and CE, using class IDs 0–9. Try your model in network() in the practice notebook.',
-          '首层输入通道从 1 改成 3，分类头输出从 2 改成 10。全局平均池化后仍有 8 个特征。沿用更新步骤和交叉熵，标签改为 0–9。把模型放进独立练习的 network()。']},
+        <More language={language} blocks={[{text:['Keep the eight filters, BatchNorm and ReLU. Change the convolution input from 1 to 3 channels. Return ten raw scores for cross-entropy with class IDs 0–9.',
+          '保留 8 个卷积核、BatchNorm 和 ReLU。首层输入通道从 1 改成 3，末层输出 10 个原始分数。用 0–9 的类别编号计算交叉熵。']},
+          {text:['Some simulated patches differ mainly in position. With a global average, where could the model store that difference? Try AdaptiveAvgPool2d(4), flatten and Linear(8 * 4 * 4, 10). Rerun with pooling to 1 × 1 and Linear(8, 10). Compare accuracy on the same 32 images.',
+            '模拟图中有些色块主要差在位置。整张特征图取平均后，还能看出位置吗？先用 AdaptiveAvgPool2d(4)，展平后接 Linear(8 * 4 * 4, 10)。再改成 1×1 池化和 Linear(8, 10)，比较同一批 32 张图的准确率。']},
+          {text:['The stripe loop sets train mode for you. Here validation can leave BatchNorm in eval mode. Call net.train() inside update before the forward pass, then use the familiar gradient and optimizer steps.',
+            '条纹练习由训练循环切换模式。这里验证后 BatchNorm 可能仍在推理模式。每次进入 update 先调用 net.train()，再清梯度、前向、反传和更新。']},
           {text:['Check network()(torch.randn(8,3,32,32)).shape → (8,10)','核对 network()(torch.randn(8,3,32,32)).shape → (8,10)']}]}/>
       </Disclosure>
     </Disclosure>

@@ -58,6 +58,26 @@ assert logits.shape == (8, 2)
 print("Logits", logits.shape, "CE", criterion(logits, labels).item())
 assert sum(p.numel() for p in model.parameters()) == 106
 
+# Automatic checks · 自动检查
+@torch.no_grad()
+def check_classifier(net):
+    bn = next((m for m in net.modules() if isinstance(m, nn.BatchNorm2d)), None)
+    head = next((m for m in net.modules() if isinstance(m, nn.Linear)), None)
+    assert bn is not None and head is not None, "Include BatchNorm2d and Linear / 检查归一化层和分类头"
+    seen = {}
+    def capture(layer, args, result):
+        seen[layer] = (args[0].clone(), result.clone())
+    # A negative bias makes clipping the logits visible even with lucky initialization.
+    head.bias.fill_(-10)
+    with bn.register_forward_hook(capture), head.register_forward_hook(capture):
+        result = net(images)
+    assert bn in seen and head in seen, "Run both BN and the classifier / 检查前向路径"
+    pooled = seen[bn][1].clamp_min(0).mean((2, 3))
+    torch.testing.assert_close(seen[head][0], pooled, msg="Check ReLU and global average pooling / 检查激活与池化")
+    torch.testing.assert_close(result, seen[head][1], msg="Return raw logits / 分类头后不要再加激活")
+
+check_classifier(deepcopy(model).eval())
+
 # %% Overfit one fixed batch
 optimizer = torch.optim.Adam(model.parameters(), lr=0.03)
 
@@ -75,9 +95,10 @@ def update(x, y):
         loss.backward()
         optimizer.step()
         # END
-    assert torch.isfinite(loss) and model[0].weight.grad is not None
+    assert torch.isfinite(loss), "Non-finite training loss / 检查训练损失"
     return loss.item()
 
+# Automatic checks · 自动检查
 def check_update(x, y, message):
     # Use batch statistics even if the previous update ended in eval mode.
     clean = deepcopy(model).train()
@@ -85,11 +106,18 @@ def check_update(x, y, message):
     # Deliberate stale gradients to test zero_grad(). / 故意留下旧梯度，检查清零。
     for p in model.parameters():
         p.grad = torch.ones_like(p)
-    loss = update(x, y)
-    for p, grad in zip(model.parameters(), expected):
-        torch.testing.assert_close(p.grad, grad, msg=message)
+    # Inspect gradients at the step. Clearing them immediately afterward is valid.
+    calls = []
+    def verify(owner, args, kwargs):
+        calls.append(1)
+        for p, grad in zip(model.parameters(), expected):
+            torch.testing.assert_close(p.grad, grad, msg=message)
+    with optimizer.register_step_pre_hook(verify):
+        loss = update(x, y)
+    assert len(calls) == 1, "Call step() once per batch / 每批只更新一次"
     return loss
 
+# Lesson · 记住一批图
 model.train()
 curve = [check_update(images, labels, "Check gradient clearing before backward")]
 curve.extend(update(images, labels) for _ in range(39))
@@ -131,6 +159,7 @@ def train_batches(model, train, update):
         update(xb, yb)
     # END
 
+# Automatic checks · 自动检查
 def check_epoch():
     seen = []
     def record_update(x, y):
@@ -138,26 +167,34 @@ def check_epoch():
         return update(x, y)
 
     expected = sorted(sample_pairs(*train.dataset.tensors))
-    tracked_before = model[1].num_batches_tracked.item()
-    steps_before = int(optimizer.state.get(model[0].weight, {}).get("step", 0))
+    bn = next(m for m in model.modules() if isinstance(m, nn.BatchNorm2d))
+    tracked_before = bn.num_batches_tracked.item()
+    steps_before = [int(optimizer.state.get(p, {}).get("step", 0)) for p in model.parameters()]
     train_batches(model, train, record_update)
-    tracked = model[1].num_batches_tracked.clone()
+    tracked = bn.num_batches_tracked.clone()
     assert tracked.item() - tracked_before == len(train), "Expected one training BN pass per batch"
-    assert optimizer.state[model[0].weight]["step"].item() - steps_before == len(train), "Expected one Adam step per batch"
+    for p, previous in zip(model.parameters(), steps_before):
+        assert int(optimizer.state[p].get("step", 0)) - previous == len(train), "Expected one Adam step per batch"
     assert sorted(seen) == expected, "Pass each training sample with its label to update exactly once"
-    return tracked
+    return bn, tracked
 
+def check_eval_mode(module, args):
+    assert not module.training, "Use eval() before validation / 验证前切到推理模式"
+
+# Lesson · 每轮验证
 for epoch in range(1, 7):
-    tracked = check_epoch()
-    val_loss, accuracy = evaluate(model, valid)
-    assert not model.training
-    assert torch.equal(tracked, model[1].num_batches_tracked)
+    bn, tracked = check_epoch()
+    with model.register_forward_pre_hook(check_eval_mode):
+        val_loss, accuracy = evaluate(model, valid)
+    assert torch.equal(tracked, bn.num_batches_tracked)
     print(epoch, round(val_loss, 4), round(accuracy, 3))
 assert accuracy >= 0.9
 
+# Automatic checks · 自动检查
 @torch.no_grad()
 def check_controls():
     # Check the short final batch against one full pass over this tiny dataset.
+    model.eval()
     xv, yv = valid.dataset.tensors
     scores = model(xv)
     torch.testing.assert_close(val_loss, criterion(scores, yv).item(), rtol=1e-5, atol=1e-7,
@@ -350,7 +387,10 @@ expect_error(lambda: checked_forward(torch.empty_like(images, device="meta")), "
 scores = checked_forward(images.to(device))
 assert torch.isfinite(criterion(scores, labels.to(device=device, dtype=torch.long)))
 
-probe = classifier()
+# This bench swaps a layer by index. Keep it independent of how classifier() is packaged.
+# 这个排障实验按下标换层，单独准备一个模型，前面的分类器也可以用自定义模块封装。
+probe = nn.Sequential(nn.Conv2d(1, 8, 1, bias=False), nn.BatchNorm2d(8), nn.ReLU(),
+                      nn.AdaptiveAvgPool2d(1), nn.Flatten(), nn.Linear(8, 2))
 old_opt = torch.optim.AdamW(probe.parameters())
 probe[-1] = nn.Linear(8, 2)
 features = probe[:-1](images)

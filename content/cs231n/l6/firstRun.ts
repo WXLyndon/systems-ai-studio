@@ -5,27 +5,27 @@ export const basics:ChapterSection[]=[
   {
     label:['Batch','批次'],heading:['What does one batch contain?','一次喂给网络什么？'],
     intro:['Read the printed grid of zeros and ones. Two bright columns mean vertical (0), two bright rows mean horizontal (1). Predict the label before checking it.',
-      '看第 1 格打印的 0 和 1。两列亮起来是竖条（0），两行亮起来是横条（1）。先猜标签，再核对。'],
+      '看第 1 步打印的 0 和 1。两列亮起来是竖条（0），两行亮起来是横条（1）。先猜标签，再核对。'],
     blocks:[],tip:['Each image keeps its own label when shuffled. A separate seed creates 18 new images for validation.',
       '打乱顺序时，每张图片和标签一起移动。另用一个种子生成 18 张新图，留作验证。'],
   },{
     label:['Scores','分数'],heading:['How do pixels turn into a decision?','像素怎样变成分类分数？'],
     intro:['Follow one image. The network looks for local patterns, then combines eight clues to score the two directions.',
       '跟着一张图走。网络先找局部图案，再综合八种线索，分别给横竖两个方向打分。'],
-    blocks:[],tip:['Cell 2 checks for 8 × 2 scores and 106 parameters. If you see only 8 numbers, look for an early argmax.',
-      '第 2 格应输出 8 × 2 个分数，模型共 106 个参数。若只剩 8 个数，检查是否过早取了 argmax。'],
+    blocks:[],tip:['Step 2 checks for 8 × 2 scores and 106 parameters. If you see only 8 numbers, look for an early argmax.',
+      '第 2 步应输出 8 × 2 个分数，模型共 106 个参数。若只剩 8 个数，检查是否过早取了 argmax。'],
   },{
     label:['Update','更新'],heading:['Which line changes the weights?','哪一行让模型学了一步？'],
     intro:['Repeat one batch 40 times. This checks whether the model can learn these eight images. What would happen if you skipped step()?',
       '把同一批图练 40 次，检查模型能否学会这 8 张图。猜猜跳过 step() 会怎样。'],
     blocks:[],tip:['Expect the final loss below the first. If weights stay put, check gradients, the parameters passed to Adam and step(). Generalization needs new images.',
-      '第 3 格最后一次损失应低于第一次。权重没动就查梯度、交给 Adam 的参数和 step()。能否举一反三还要用新图检验。'],
+      '第 3 步最后一次损失应低于第一次。权重没动就查梯度、交给 Adam 的参数和 step()。能否举一反三还要用新图检验。'],
   },{
     label:['Validate','验证'],heading:['Which weights would you keep?','训练完该留哪一轮？'],
     intro:['Start fresh and train on all 64 images for six epochs. Rank snapshots by validation cross-entropy (CE). Accuracy can stay flat while correct predictions become more confident.',
       '重新初始化，用全部 64 张图练六轮。按验证交叉熵（CE）最低选模型。即使准确率不变，正确类别的概率提高也能让损失下降。'],
-    blocks:[],tip:['Cell 4 reloads the best weights from memory and checks the loss. To keep a file, run torch.save(best, "stripes.pt") with an unused filename. Full training recovery is optional.',
-      '第 4 格从内存重载最佳权重，核对损失。要留文件，可换一个未使用的文件名执行 torch.save(best, "stripes.pt")。断点续训放在选学。'],
+    blocks:[],tip:['Step 4 reloads the best weights from memory and checks the loss. To keep a file, run torch.save(best, "stripes.pt") with an unused filename. Full training recovery is optional.',
+      '第 4 步从内存重载最佳权重，核对损失。要留文件，可换一个未使用的文件名执行 torch.save(best, "stripes.pt")。断点续训放在选学。'],
   },
 ]
 

@@ -20,14 +20,20 @@ export function makeNotebook(file:string, script:string, python:string, notes:(i
   return {file,script,python,cells}
 }
 
+function codeParts(source:string) {
+  return source.split(/(?=^# (?:Automatic checks|Notebook helpers|Lesson) · )/m).map(part=>({
+    source:part.replace(/\n$/,''),
+    hidden:part.startsWith('# Automatic checks · ') || part.startsWith('# Notebook helpers · '),
+  }))
+}
+
 function notebook({cells,file}:Notebook) {
   const content = cells.flatMap(({title,source,notes},i)=>[
     {cell_type:'markdown',metadata:{},source:`## ${i+1}. ${title}\n\n${notes}`},
-    ...source.split(/(?=^# (?:Automatic checks|Notebook helpers|Lesson) · )/m).map(part=>{
-      const check=part.startsWith('# Automatic checks · ') || part.startsWith('# Notebook helpers · ')
-      return {cell_type:'code',metadata:check?{jupyter:{source_hidden:true}}:{},
-        execution_count:null,outputs:[],source:part.replace(/\n$/,'')}
-    }),
+    ...codeParts(source).map(({source,hidden})=>({
+      cell_type:'code',metadata:hidden?{jupyter:{source_hidden:true}}:{},
+      execution_count:null,outputs:[],source,
+    })),
   ])
   const doc = {nbformat:4,nbformat_minor:4,metadata:{kernelspec:{display_name:'Python 3',language:'python',name:'python3'}},cells:content}
   download(file,JSON.stringify(doc,null,2))
@@ -41,8 +47,10 @@ export function CodeCell({id,en,book,exercise=false}: {id:number; en:boolean; bo
   const [copied,setCopied] = useState<'ok'|'manual'>()
   const {cells} = book
   const {source,title} = cells[id]
+  const preview=exercise?codeParts(source).filter(p=>!p.hidden).map(p=>p.source).join('\n').trim():source
+  const displayed=copied==='manual'?source:preview
   useClearSelectionOnUnmount()
-  useMaterial(`Example ${id+1} · ${title}\n${source}`,exercise?'exercise':'code')
+  useMaterial(`Example ${id+1} · ${title}\n${displayed}`,exercise?'exercise':'code')
   async function copy() {
     try { await navigator.clipboard.writeText(source); setCopied('ok') }
     catch { setCopied('manual') }
@@ -52,7 +60,8 @@ export function CodeCell({id,en,book,exercise=false}: {id:number; en:boolean; bo
       <button onClick={copy}>{copied==='ok'?<Check size={14}/>:<Copy size={14}/>}{copied==='ok'?(en?'Copied':'已复制'):(en?'Copy':'复制')}</button>
     </div>
     {copied==='manual' && <p role="alert">{en?'Select the code below to copy it manually.':'请选中下方代码手动复制。'}</p>}
-    <pre tabIndex={0}><code>{source.split('\n').map((line,i)=><span key={i} className={line.trimStart().startsWith('#')?'comment':''}>{line}{'\n'}</span>)}</code></pre>
+    {displayed!==source && <p className="guide">{en?'Copy and download include the automatic checks. Run them in order.':'复制和下载均包含自动检查，请按顺序运行。'}</p>}
+    <pre tabIndex={0}><code>{displayed.split('\n').map((line,i)=><span key={i} className={line.trimStart().startsWith('#')?'comment':''}>{line}{'\n'}</span>)}</code></pre>
   </div>
 }
 

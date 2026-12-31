@@ -24,8 +24,8 @@ function notes(i:number) {
 
 function exerciseNotes(i:number) {
   if(i!==0) return notes(i)
-  return ['Replace each TODO and its exception, then run the six cells in order on CPU.',
-    '替换每处 TODO 与对应的异常，在 CPU 上依次运行六格。',notes(i)].join('\n\n')
+  return ['Replace each TODO and its exception, then run all six steps on CPU, including the separate checks.',
+    '替换每处 TODO 与对应的异常，在 CPU 上按顺序运行六步，包括单独列出的检查格。',notes(i)].join('\n\n')
 }
 
 const practice=makeNotebook('CS231n-Tiny-Exercise.ipynb','tiny_exercise.py',starter(source),exerciseNotes)
@@ -35,7 +35,7 @@ const basicSource=source.split(/(?=^# %% )/m).slice(0,3).join('')+basicTail
 const basicNotes=(i:number)=>notes(tinyCore[i])
 const basicReference=makeNotebook('CS231n-Tiny-Basic-Reference.ipynb','tiny_basic.py',basicSource,basicNotes)
 const basicPractice=makeNotebook('CS231n-Tiny-Basic-Exercise.ipynb','tiny_basic_exercise.py',starter(basicSource),
-  i=>(i===0?'Run all five cells in order on CPU. Replace each TODO and its exception.\n\n在 CPU 上依次运行五格。替换每个 TODO 和对应异常。\n\n':'')+basicNotes(i))
+  i=>(i===0?'Run all five steps on CPU, including the separate checks. Replace each TODO and its exception.\n\n在 CPU 上按顺序运行五步，包括单独列出的检查格。替换每个 TODO 和对应异常。\n\n':'')+basicNotes(i))
 
 function Activity({index,en,extended}:{index:number;en:boolean;extended:boolean}) {
   const [mode,setMode]=useState(0)
@@ -68,10 +68,10 @@ export default function Capstone(props:LessonView) {
         <button aria-pressed={extended} onClick={()=>!extended&&switchTo(tinyEngineering)}>{en?'Optional engineering':'工程选学'} · {tinyEngineering.filter(i=>known.includes(i)).length}/3</button>
       </div>
       <Parallel language={language} text={extended?
-        ['Use the six-cell notebook in a fresh CPU session. Reuse your first three solutions, then run cells 4–6 for scheduling, accumulation, resume and sampling. These checks are separate from the basic project.',
-         '选学版是原六格 Notebook。在新的 CPU 会话复用基础前三格的解答，再做本版第 4–6 格，练调度、变长累积、恢复、成本与采样。选学记录独立于基础结业。']:
-        ['Start after L8. Open the five-cell exercise in a new CPU session. Replace each TODO and its exception, run the checks and confirm the result here. Finish after training, generation and the prefix test.',
-         '学完 L8 就能开始。把基础练习版放进新的 CPU 会话，按顺序替换五格中的 TODO 和对应异常。运行检查，回到这里答题并确认。能训练、生成并解释前缀检验，就可以结束。']}/>
+        ['Run all cells, including checks, in a fresh CPU session. Reuse your first three solutions, then do steps 4–6 for scheduling, accumulation, resume and sampling. These checks are separate from the basic project.',
+         '选学版沿用原六步。另开 CPU 会话，复用基础前三步的解答，检查格也要运行。第 4–6 步练调度、变长累积、恢复、成本与采样。选学记录独立于基础结业。']:
+        ['Start after L8. Open the five-step exercise in a new CPU session. Replace each TODO and its exception, run the checks and confirm the result here. Finish after training, generation and the prefix test.',
+         '学完 L8 就能开始。把基础练习版放进新的 CPU 会话，替换五步中的 TODO 和对应异常。按顺序运行所有格，包括自动检查，回到这里答题并确认。能训练、生成并解释前缀检验，就可以结束。']}/>
       <div className="code-controls tiny-downloads">
         <NotebookButton book={extended?practice:basicPractice} en={en} label={en?'Exercise Notebook':'练习版 Notebook'}/>
         <NotebookButton book={solved} en={en} label={en?'Reference Notebook':'参考版 Notebook'}/>
