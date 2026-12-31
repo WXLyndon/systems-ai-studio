@@ -1,7 +1,7 @@
 import type { LecturePath } from '../content/cs231n/chapter'
 import { diagnostics, type Diagnostic } from '../content/cs231n/diagnostics'
 import { checks as foundations } from '../content/cs231n/l2/workshopPractice'
-import { checks as torch } from '../content/cs231n/l6/workshopPractice'
+import { checks as torch, torchCore } from '../content/cs231n/l6/workshopPractice'
 import { checks as capstone, tinyCore } from '../content/cs231n/l11/workshopPractice'
 import { groups, lessons } from '../content/cs231n/lessons'
 import { chapterFor } from './chapters'
@@ -11,6 +11,11 @@ import { mainKey, updateProgress, workshopFor, type WorkshopKey } from './progre
 
 export const coreLessons=lessons.filter(l=>groups.some(g=>!('optional' in g && g.optional) && g.ids.includes(l.id)))
 
+const basicSteps={torch:torchCore,capstone:tinyCore}
+export function basicStep(key:WorkshopKey,index:number) {
+  return key==='foundations' ? -1 : basicSteps[key].indexOf(index)
+}
+
 export function overview(study:Study) {
   const records=coreLessons.map(l=>study.entries[l.id]??{})
   const results=coreLessons.map((l,i)=>completed(records[i],l))
@@ -19,17 +24,21 @@ export function overview(study:Study) {
     const w=workshopFor(id)
     if(!w) return []
     const known=study.entries[id]?.chapters?.[w.key]?.known??[]
-    if(w.key!=='capstone') return [{...w,done:known.length}]
-    const title=[w.title[0]+' · Basic',w.title[1]+' · 基础'] as const
-    return [{...w,title,size:tinyCore.length,done:tinyCore.filter(i=>known.includes(i)).length}]
+    const optional=w.key==='foundations'
+    const title=optional ? [w.title[0]+' · As needed',w.title[1]+' · 按需'] as const
+      : [w.title[0]+' · Basic',w.title[1]+' · 基础'] as const
+    const size=w.key==='foundations'?w.size:basicSteps[w.key].length
+    const done=known.filter(i=>optional || basicStep(w.key,i)>=0).length
+    return [{...w,title,size,done}]
   })
+  const projects=workshops.filter(w=>w.key!=='foundations')
   return {
     core:{done:records.filter(e=>coreProgress(e).mastered).length,total:records.length},
     videos:records.filter(e=>e.watched).length,
     coding:records.filter(e=>e.practice).length,
     quizzes:results.filter(row=>row[4]).length,
     tasks:{done:tasks.filter(Boolean).length,total:tasks.length},
-    steps:{done:workshops.reduce((n,w)=>n+w.done,0),total:workshops.reduce((n,w)=>n+w.size,0)},
+    steps:{done:projects.reduce((n,w)=>n+w.done,0),total:projects.reduce((n,w)=>n+w.size,0)},
     workshops,
   }
 }
@@ -133,10 +142,42 @@ export function dailyDeck(study:Study,seed:number):ReviewItem[] {
   const diagnostic=rotate(cases,seed)[0]
   const prompt=rotate(oral,seed).slice(0,1)
   const count=3-prompt.length
+  // Keep the first rotating slot so an old request can never starve other topics.
+  // Reserve one of the remaining slots for a card explicitly marked "Revisit".
+  const pending=fresh.findIndex(x=>study.learningPath?.lessons[x.lesson]?.revisit?.includes(x.index))
+  if(pending>=count) {
+    const [card]=fresh.splice(pending,1)
+    fresh.splice(1,0,card)
+  }
   const items:ReviewItem[]=[...fresh.slice(0,count),...prompt,...missed.slice(0,2),...rotate(recall,seed).slice(0,1),...known.slice(0,2),
     ...missed.slice(2),...fresh.slice(count),...known.slice(2)].slice(0,diagnostic?7:8)
   if(diagnostic) items.push({kind:'case',diagnostic})
   return items
+}
+
+// Links appear after grading the round. Closing it without following a link
+// leaves the reader's position unchanged.
+export type ReviewTarget = {lesson:number} & (
+  {section:number;workshop?:never} | {workshop:WorkshopKey;index:number}
+)
+
+export function reviewTargets(deck:ReviewItem[],results:boolean[]) {
+  const links=new Map<string,ReviewTarget>()
+  deck.forEach((item,i)=>{
+    if(item.kind==='case' || results[i]===undefined) return
+    const {lesson}=item
+    if(item.kind!=='oral' && item.workshop) {
+      // Even a corrected workshop answer still needs hands-on confirmation.
+      if(item.kind==='mistake' || !results[i])
+        links.set(item.workshop+'/'+item.index,{lesson,workshop:item.workshop,index:item.index})
+    } else if(item.kind==='mistake' || !results[i]) {
+      const chapter=chapterFor(lesson)!
+      const section=item.kind==='oral'?item.check.section:item.kind==='mistake'
+        ?chapter.questionSections[item.index]:chapter.guided?.cardSections[item.index]
+      if(section) links.set(lesson+'/'+section,{lesson,section})
+    }
+  })
+  return [...links.values()]
 }
 
 export function recordReview(study:Study,item:Exercise,result:boolean|number):Study {

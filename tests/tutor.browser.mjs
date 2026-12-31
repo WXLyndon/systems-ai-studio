@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {variations} from '../content/cs231n/transfer.ts'
 
 const codex={id:'codex',name:'Codex',available:true,defaultChoice:{provider:'codex',model:null,effort:'high'}}
 const other={id:'other',name:'Example AI',available:true,defaultChoice:null}
@@ -682,6 +683,77 @@ async function materialSession(page,url) {
     get state(){return state},get revision(){return revision}}
 }
 
+export async function checkRecallContext(page,url) {
+  const {openExperiment,button,content,selectText,editor,draft,checkRequest}=await materialSession(page,url)
+  const selected=content.filter({hasText:'[Selection]'})
+  for(const id of [12,13]){
+    await openExperiment(id,'quiz',{[id]:{answer:0}})
+    await selectText(page.locator('.reader .explanation h3'))
+    await button('重新作答').click()
+    await selected.waitFor({state:'hidden'})
+    assert.equal(await editor.inputValue(),draft)
+    await page.locator('.tabs').getByRole('button',{name:'复习',exact:true}).click()
+    await button('展开要点核对').click()
+    await selectText(page.locator('.reader .pair p[lang="zh-CN"]').last())
+    await button('收起提示').click()
+    await selected.waitFor({state:'hidden'})
+    assert.equal(await editor.inputValue(),draft)
+    await page.goto('about:blank')
+  }
+  await openExperiment(3,'concepts')
+  await button('本讲目录与选学').click()
+  await page.locator('.path-top nav .l4-index button').last().click()
+  const task=variations[3]
+  const toggle=page.locator('.path-variation>button')
+  const choices=page.locator('.variation .answers button')
+  const question=content.filter({hasText:task.question[1]})
+  const feedback=page.locator('.variation [role=status]')
+  assert.equal(await question.count(),0)
+  await toggle.click()
+  await question.waitFor()
+  await choices.first().click()
+  await selectText(feedback)
+  await choices.nth(task.correct).click()
+  await selected.waitFor({state:'hidden'})
+  for(const pair of task.feedback) assert.ok(!((await content.textContent()).includes(pair[1])))
+  await selectText(feedback)
+  await toggle.click()
+  await selected.waitFor({state:'hidden'})
+  await question.waitFor({state:'hidden'})
+  await checkRequest('合上笔记，讲给自己听',task.question[1])
+}
+
+export async function checkWorkshopFeedback(page,url) {
+  const {openExperiment,selectText,content,checkRequest}=await materialSession(page,url)
+  for(const [lesson,key,wrong,right] of [[2,'foundations','0.2','0.4'],[6,'torch','(8,1,8,8)','(2,1,8,8)'],[11,'capstone','f','a']]){
+    await openExperiment(lesson,'assignment',{[lesson]:{[key+'Open']:true}})
+    const question=page.locator('.workshop .l4-question')
+    const choices=question.locator('.answers button')
+    await choices.first().waitFor()
+    const answer=async value=>{
+      const index=(await choices.allTextContents()).findIndex(t=>t.slice(1).trim()===value)
+      assert.ok(index>=0, `L${lesson} missing ${value} in ${await choices.allTextContents()}`)
+      await choices.nth(index).click()
+    }
+    const heading=question.locator('.explanation h3')
+    await answer(wrong)
+    assert.equal(await heading.textContent(),'再试一次')
+    await selectText(heading)
+    await answer(right)
+    assert.equal(await heading.textContent(),'回答正确')
+    await content.filter({hasText:'[Selection]'}).waitFor({state:'hidden'})
+    const prompt=question.locator('p[lang=en]').first()
+    await selectText(prompt)
+    await answer(wrong)
+    assert.ok((await content.textContent()).includes('[Selection]\n'+await prompt.textContent()))
+    await selectText(heading)
+    await answer(right)
+    await checkRequest(await prompt.textContent(),'再试一次')
+    // Flush this page's journal before the next mock lesson replaces it.
+    await page.goto('about:blank')
+  }
+}
+
 export async function checkChangingExamples(page,url) {
   const {button,content,editor,selectText,draft,openExperiment,checkRequest}=await materialSession(page,url)
   const selected=content.filter({hasText:'[Selection]'})
@@ -1355,6 +1427,43 @@ export async function checkTutorStudyMaterials(page,url) {
   await checkRequest('Column percentages','np.add.at')
 }
 
+export async function checkVisiblePrompts(page,url) {
+  const {button,openExperiment,prompts,preview,content}=await materialSession(page,url)
+  const derive=prompts.getByText('逐步推导',{exact:false})
+  const quick=button('快捷提问')
+  await openExperiment(2,'assignment',{2:{foundationsOpen:true}})
+  await quick.click()
+  await prompts.getByText(/补遗 · 换例推演/).first().waitFor()
+  assert.equal(await derive.count(),0)
+  const fold=button('深入理解 · 公式与推导')
+  await fold.click()
+  await derive.waitFor()
+  await fold.click()
+  await derive.waitFor({state:'hidden'})
+  await page.locator('.catalog .workshop-link').filter({hasText:'PyTorch'}).click()
+  await page.locator('.torch-trace').waitFor()
+  await quick.click()
+  for(const i of [1,3]){
+    await page.locator('.torch-steps button').nth(i).click()
+    await prompts.getByText(/读懂当前行/).first().waitFor()
+    assert.doesNotMatch(await prompts.innerText(),/逐步推导|只提示下一步|核对参考实现/)
+    await preview.click()
+    const line=await page.locator('.torch-trace [aria-pressed=true] code').innerText()
+    assert.ok((await content.textContent()).includes('Active line · '+line))
+    await quick.click()
+    await button('自己写 · TODO').click()
+    await prompts.getByText(/拆解当前 TODO/).first().waitFor()
+    await button('完整代码').click()
+    await prompts.getByText(/核对参考实现/).first().waitFor()
+    assert.doesNotMatch(await prompts.innerText(),/读懂当前行|拆解当前 TODO/)
+  }
+  await page.locator('.tabs').getByRole('button',{name:'核心概念'}).click()
+  await button('本讲目录与选学').click()
+  await page.locator('.path-top nav .l4-index button').last().click()
+  await prompts.getByText(/听我复述/).first().waitFor()
+  assert.equal(await derive.count(),0)
+}
+
 export async function checkTutorPrompts(page,url) {
   const asks=[],unexpected=[]
   await page.route('**/api/**',route=>{
@@ -1381,13 +1490,14 @@ export async function checkTutorPrompts(page,url) {
   await button('AI 助教').click()
   await editor.fill('保留我的草稿')
   const originalMode=await mode.inputValue()
-  for(const [week,expected] of [[3,'socratic'],[6,'socratic'],[10,'interview']]) {
+  for(const [week,expected] of [[3,'socratic'],[6,'socratic'],[10,'socratic'],[11,'interview']]) {
     await quick.click()
     await page.locator('.quick-prompts summary').click()
-    await prompt('第 '+week+' 周').click()
+    await prompt(week===11?'选学 · L11':'第 '+week+' 周').click()
     assert.equal(await mode.inputValue(),expected)
-    assert.match(await editor.inputValue(),/^保留我的草稿\n.*等我说出假设/)
-    if(week===10) assert.equal(await page.getByLabel('回答语言').inputValue(),'en')
+    assert.match(await editor.inputValue(),week===10?/^保留我的草稿\n.*预测.*等我解释/:/^保留我的草稿\n.*等我说出假设/)
+    if(week===11) assert.equal(await page.getByLabel('回答语言').inputValue(),'en')
+    if(week===10) assert.ok(await page.getByLabel('回答语言').isEnabled())
     await button('撤销插入').click()
     assert.equal(await mode.inputValue(),originalMode)
     assert.equal(await editor.inputValue(),'保留我的草稿')

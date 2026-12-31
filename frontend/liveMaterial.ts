@@ -1,6 +1,6 @@
 // Per studio, never persisted. Multiple code cells and figures can coexist.
 // The preview and the send handler read the same committed snapshot.
-const order = {example:0,code:1,exercise:1,check:2,card:2,revealed:2}
+const order = {example:0,formula:0,code:1,exercise:1,trace:1,check:2,card:2,revealed:2}
 export type MaterialKind = keyof typeof order
 
 export class LiveMaterial {
@@ -9,10 +9,13 @@ export class LiveMaterial {
 
   // Resetting a figure or switching code versions remounts its slot.
   read = () => Array.from(this.slots.values())
+    // Formula text already comes from the section or its open disclosure.
+    .filter(slot=>slot.kind!=='formula')
     .sort((a,b)=>order[a.kind]-order[b.kind]).map(slot=>slot.text).join('\n\n')
 
   has = (kind:MaterialKind) => Array.from(this.slots.values()).some(slot=>slot.kind===kind)
-  hasCode = () => this.has('code') || this.has('exercise')
+  hasCode = () => this.has('code') || this.has('exercise') || this.has('trace')
+  hasFormula = () => this.has('formula')
   cardState = () => this.has('revealed') ? true : this.has('card') ? false : undefined
   bridgeTopic = () => Array.from(this.slots.values()).find(slot=>slot.bridgeTopic!==undefined)?.bridgeTopic
 

@@ -29,6 +29,43 @@ async function session(page,url,initial) {
   return {button,tab,save,state:()=>state,checkWidth}
 }
 
+export async function checkQuizReturn(page,url) {
+  const {button,tab,save,state,checkWidth}=await session(page,url,{
+    lesson:2,tab:'quiz',language:'zh',entries:{2:{l2Section:6,note:'keep'}},
+    learningPath:{lessons:{2:{recap:true}}}
+  })
+  await page.setViewportSize({width:320,height:740})
+  await page.locator('.reader .answers button').filter({hasText:'3,072 × 10'}).click()
+  await checkWidth()
+  await button('回看第 4 节').click()
+  await page.locator('.path-top').waitFor()
+  await checkWidth()
+  // The desktop save indicator is hidden in the narrow header.
+  await page.setViewportSize({width:1440,height:900})
+  await save()
+  assert.equal(state().entries[2].l2Section,3)
+  assert.equal(state().learningPath.lessons[2].recap,false)
+  await tab('自测')
+  await button('重答本题').waitFor()
+  await button('题目 9').click()
+  await page.locator('.reader .answers button').first().click()
+  await button('选学 · 回看第 9 节').click()
+  await page.locator('.path-top').waitFor()
+  await save()
+  assert.equal(state().entries[2].l2Section,8)
+  await tab('自测')
+  await button('核心 · 理解检查与复述').click()
+  await page.locator('.path-recap').waitFor()
+  await save()
+  await page.reload()
+  await page.locator('.path-recap').waitFor()
+  await tab('自测')
+  assert.equal(await button('题目 9').getAttribute('aria-current'),'step')
+  assert.equal(state().entries[2].note,'keep')
+  assert.deepEqual(Object.keys(state().entries[2].l2Answers),['0','8'])
+  assert.equal(state().entries[2].read,undefined)
+}
+
 export async function checkStudyNavigation(page,url) {
   const {button,tab,save,state,checkWidth}=await session(page,url,null)
   await button('我已看完视频，开始巩固').waitFor()

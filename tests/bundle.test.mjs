@@ -12,10 +12,9 @@ test('daily review keeps the three workshop lessons out of the initial productio
   for(const chunk of initial) {
     for(const name of chunk.imports) if(byName.has(name)) initial.add(byName.get(name))
   }
-  for(const id of [2,6,11]) {
-    const path='/content/cs231n/l'+id+'/workshop.ts'
+  for(const path of ['/content/cs231n/l6/firstRun.ts',...[2,6,11].map(id=>'/content/cs231n/l'+id+'/workshop.ts')]) {
     const owners=chunks.filter(c=>c.moduleIds.some(module=>module.endsWith(path)))
-    assert.ok(owners.length,'Missing workshop '+id)
+    assert.ok(owners.length,'Missing '+path)
     for(const chunk of owners) assert.ok(!initial.has(chunk),path+' loaded by '+chunk.fileName)
   }
 })

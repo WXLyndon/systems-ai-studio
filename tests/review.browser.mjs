@@ -42,7 +42,8 @@ export async function checkDailyReview(page,url) {
   await page.setViewportSize({width:1440,height:900})
   await page.goto(url)
   await link.click()
-  assert.deepEqual(await link.locator('b').allTextContents(),['0/8','4/20'])
+  assert.deepEqual(await link.locator('b').allTextContents(),['0/8','3/9'])
+  assert.deepEqual((await dialog.locator('.daily-overview b').allTextContents()).slice(4),['1 / 8','2 / 4','1 / 5'])
   assert.deepEqual((await dialog.locator('.daily-overview b').allTextContents()).slice(0,4),['0 / 8','1 / 8','0 / 8','0 / 8'])
   assert.deepEqual(await dialog.locator('.daily-mix b').allTextContents(),['1','2','2','1','1','1'])
   await dialog.locator('.daily-browse').click()
@@ -121,7 +122,7 @@ export async function checkDailyReview(page,url) {
   await dialog.waitFor({state:'detached'})
   await page.reload()
   await link.waitFor()
-  assert.deepEqual(await link.locator('b').allTextContents(),['0/8','4/20'])
+  assert.deepEqual(await link.locator('b').allTextContents(),['0/8','3/9'])
   await page.getByRole('button',{name:'本讲目录与选学',exact:true}).click()
   await page.locator('.l4-index button:nth-child(3)[aria-current=step]').waitFor()
   conflict=true
@@ -228,6 +229,52 @@ export async function checkWorkshopReview(page,url) {
     await dialog.getByText('进度已同步到本地').waitFor()
     assert.deepEqual(state.entries[11],{capstoneAnswers:{[index]:q.correct}})
   }
+}
+
+export async function checkRoundFollowUp(page,url) {
+  let state={lesson:1,tab:'lecture',language:'zh',entries:{2:{l2Answers:{0:0},note:'keep'},6:{torchAnswers:{3:0}}},
+    learningPath:{lessons:{2:{recap:true},6:{torchExtended:true}}}}
+  let revision=0
+  await page.route('**/api/journal',route=>{
+    if(route.request().method()==='PUT'){
+      state=route.request().postDataJSON().state
+      return route.fulfill({json:{revision:++revision}})
+    }
+    return route.fulfill({headers:{'X-Studio-Instance':'round'},json:{state,revision}})
+  })
+  const dialog=page.getByRole('dialog')
+  const button=name=>page.getByRole('button',{name,exact:true})
+  await page.setViewportSize({width:320,height:740})
+  await page.goto(url)
+  await button('课程目录').click()
+  await button('每日复习').click()
+  await button('开始复习').click()
+  for(let i=0;i<2;i++){
+    const label=await dialog.locator('.daily-origin').innerText()
+    if(label.startsWith('L6')) assert.ok(label.endsWith('基础 · 题目 4'))
+    await dialog.locator('.answers button').filter({hasText:label.startsWith('L6')?'4/3':'3,072 × 10'}).click()
+    await button('继续').click()
+  }
+  await dialog.getByText('进度已同步到本地').waitFor()
+  assert.equal(state.lesson,1)
+  assert.equal(state.entries[6].torchKnown,undefined)
+  assert.equal(await dialog.locator('.daily-return button').count(),2)
+  assert.equal(await dialog.locator('.daily-body').evaluate(el=>el.scrollWidth>el.clientWidth+1),false)
+  await button('只重练薄弱项').click()
+  assert.match(await dialog.locator('.daily-origin').innerText(),/^L2/)
+  assert.equal(await dialog.locator('.daily-feedback').count(),0)
+  await dialog.locator('.answers button').filter({hasText:'10 × 3,072'}).click()
+  await button('继续').click()
+  assert.equal(await button('只重练薄弱项').count(),0)
+  await button('L2 · 第 4 节').click()
+  await page.locator('.path-top').waitFor()
+  await page.setViewportSize({width:1440,height:900})
+  await page.getByText('已保存到本地',{exact:true}).waitFor()
+  assert.deepEqual([state.lesson,state.tab,state.entries[2].l2Section,state.learningPath.lessons[2].recap],[2,'concepts',3,false])
+  assert.deepEqual(state.entries[2].l2Answers,{0:l2[0].correct})
+  assert.equal(state.entries[2].note,'keep')
+  assert.equal(state.entries[6].torchAnswers[3],1)
+  assert.equal(state.entries[2].reviewed,undefined)
 }
 
 export async function checkEmptyReview(page,url) {

@@ -23,8 +23,8 @@ const legacyNotice:Pair=[
   '原单题结果已保留。开始新版自测后，本讲将按整章成绩判定，旧答案会自动计入第 1 题。',
 ]
 
-export function Test({entry,lesson,progress,position,patchProgress,language}:LessonView) {
-  const {questions}=chapterFor(lesson.id)!
+export function Test({entry,lesson,progress,position,patchProgress,language,openReading}:LessonView) {
+  const {questions,questionSections,guided}=chapterFor(lesson.id)!
   const en = language==='en'
   const answers = progress.answers ?? {}
   const correct = (i:number)=>answers[i]===questions[i].correct
@@ -35,12 +35,13 @@ export function Test({entry,lesson,progress,position,patchProgress,language}:Les
     patchProgress({},{quiz:i})
   }
   const q = questions[index]
+  const section=questionSections[index]
   const {choices,lines}=quizOptions(mainKey(lesson.id)!,index,q.options)
   const legacy=entry.answer!==undefined && !progress.answers
   useStudyItem(legacy?'notice':'quiz',index,legacy?legacyNotice:q.ask,legacy?[]:lines)
   const score = questions.filter((_,i)=>correct(i)).length
   const answered = answers[index] !== undefined
-  const explanation=useDynamicExample(undefined,String(answered))
+  const explanation=useDynamicExample(undefined,String(answers[index]))
   if (legacy) return <div className="l4-board">
     <Parallel language={language} text={legacyNotice}/>
     <button className="secondary reveal" onClick={()=>patchProgress({answers:{0:entry.answer!}})}>{en?'Start new test':'开始新版自测'}</button>
@@ -59,12 +60,14 @@ export function Test({entry,lesson,progress,position,patchProgress,language}:Les
   }
   return <>
     <div className="row">
-      <h3>{en?'Chapter quiz':'章节自测'}</h3>
+      <h3>{en?'Optional · Chapter quiz':'选学 · 章节自测'}</h3>
       <span className="score">{score} / {questions.length} {allCorrect?(en?'· Passed':'· 已通过'):(en?'correct':'答对')}</span>
     </div>
     <NumberStrip label={en?'Question':'题目'} total={questions.length} index={index} jump={jump}
       checked={i=>correct(i)?'good':answers[i]===undefined?'':'miss'}/>
-    <p className="guide">{en?'Optional in-depth quiz. Retry individual mistakes for a perfect score.':'深入选学，全部答对后通过，可单独重答错题。成绩不影响核心掌握。'}</p>
+    <p className="guide">{en?'Answer all questions correctly to pass. Core progress is separate.':'全部答对即可通过，成绩不影响核心掌握。'}
+      {openReading && <button className="study-link" onClick={()=>openReading(true)}>
+        {en?'Core · Explain without notes':'核心 · 理解检查与复述'}</button>}</p>
     <div className="l4-question">
       <Parallel text={q.ask} language={language}/>
       <div className="answers">{choices.map(({index:i,label,text})=>
@@ -77,6 +80,9 @@ export function Test({entry,lesson,progress,position,patchProgress,language}:Les
         <Parallel language={language} text={q.why}/>
         <div className="row">
           <button className="secondary" onClick={retry}><RotateCcw/>{en?'Retry':'重答本题'}</button>
+          {openReading && <button className="study-link" onClick={()=>openReading(false,section)}>
+            {!guided?.core.includes(section) && (en?'Optional · ':'选学 · ')}
+            {en?'Revisit section '+section:'回看第 '+section+' 节'}</button>}
           {!allCorrect && questions.some((_,i)=>!correct(i) && i!==index) &&
             <button className="secondary" onClick={advance}>{en?'Next target':'下一道待练题'}<ChevronRight/></button>}
         </div>

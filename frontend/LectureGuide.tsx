@@ -2,11 +2,12 @@ import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, Check, ChevronDown, Lightbulb, List, NotebookPen } from 'lucide-react'
 import type { GuidedSection, LecturePath } from '../content/cs231n/chapter'
 import type { Pair } from '../content/cs231n/lessons'
+import { variations, type Variation } from '../content/cs231n/transfer'
 import type { LessonView } from './Reader'
 import { SectionMark, sectionExcerpt, Title, useCellReading } from './Chapter'
 import { CoreCheck } from './CoreCheck'
 import { compact, Formula, Parallel } from './lessonUI'
-import { useDynamicExample, useStudyItem } from './StudyItem'
+import { useDynamicExample, useMaterial, useStudyItem } from './StudyItem'
 import './lectureGuide.css'
 
 type Language = LessonView['language']
@@ -68,10 +69,31 @@ function Summary({path,language,notes,capture}:{
   </div>
 }
 
+function TryVariation({task,language,jump}:{task:Variation;language:Language;jump:(index:number)=>void}) {
+  const en=language==='en'
+  const [choice,pick]=useState<number>()
+  const feedback=useDynamicExample(undefined,String(choice))
+  useMaterial([...task.question,...task.choices.map((pair,i)=>'ABC'[i]+'. '+compact(pair,language))].join('\n'),'check')
+  return <div className="variation">
+    <Parallel text={task.question} language={language}/>
+    <div className="answers">{task.choices.map((pair,i)=>
+      <button key={i} aria-pressed={choice===i} className={choice!==i?'':i===task.correct?'correct':'wrong'}
+        onClick={()=>pick(i)}><span>{'ABC'[i]}</span>{compact(pair,language)}</button>)}</div>
+    {choice!==undefined && <div role="status" className="path-feedback" data-example={feedback}>
+      <strong>{choice===task.correct?(en?'Correct':'回答正确'):(en?'Try again':'再想想')}</strong>
+      <Parallel text={task.feedback[choice]} language={language}/>
+      <button className="excerpt" onClick={()=>jump(task.section-1)}>
+        <ArrowLeft size={14}/>{en?'Revisit section '+task.section:'回看第 '+number(task.section)+' 节'}
+      </button>
+    </div>}
+  </div>
+}
+
 function Recap({path,view,jump,application}:{path:LecturePath;view:LessonView;jump:(index:number)=>void;application?:ReactNode}) {
   const {language,capture}=view
   const en=language==='en'
   const title:Pair=['Explain it without notes','合上笔记，讲给自己听']
+  const variation=variations[view.lesson.id]
   const notes=path.summary.map(({term,text}):Pair=>[term[0]+' · '+text[0],term[1]+' · '+text[1]])
   useStudyItem('recap',0,title,[...path.checks.flatMap(c=>c.question),...path.recall,...path.next])
   return <section className="l4-section path-recap">
@@ -79,7 +101,7 @@ function Recap({path,view,jump,application}:{path:LecturePath;view:LessonView;ju
     <p className="guide">{en?'Answer aloud, then open each question to compare. This practice does not change your quiz score.':
       '先口述，再点题目核对思路。这里可以反复练习，不改章节自测成绩。'}</p>
     {path.checks.map(({question,answer,section},i)=>
-      <Disclosure key={i} label={<><b>{number(i+1)}</b>
+      <Disclosure kind="path-check" key={i} label={<><b>{number(i+1)}</b>
         <QuestionText text={question} language={language}/></>}>
         <Feedback>
           <Parallel text={answer} language={language}/>
@@ -88,7 +110,11 @@ function Recap({path,view,jump,application}:{path:LecturePath;view:LessonView;ju
           </button>
         </Feedback>
       </Disclosure>)}
-    {application}
+    {application??(variation && <Disclosure kind="path-variation" label={<>
+      <b>{en?'Try one':'换个情境'}</b>{compact(variation.topic,language)}
+    </>}>
+      <TryVariation task={variation} language={language} jump={jump}/>
+    </Disclosure>)}
     <div className="takeaway">
       <h3><Lightbulb size={16}/>{en?'One-minute recall':'一分钟复述'}</h3>
       <Parallel text={path.recall} language={language}/>

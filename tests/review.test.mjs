@@ -7,7 +7,7 @@ const vite=await createServer({configFile:false,envDir:false,server:{middlewareM
   optimizeDeps:{noDiscovery:true}})
 after(()=>vite.close())
 const load=path=>vite.ssrLoadModule('/frontend/'+path+'.ts')
-const {dailyDeck,overview,recordReview,reviewDay,coreLessons,workshopChecks}=await load('review')
+const {dailyDeck,overview,recordReview,reviewDay,reviewTargets,coreLessons,workshopChecks,basicStep}=await load('review')
 const {readStudy,writeStudy,mainKey}=await load('progress')
 const {chapterFor}=await load('chapters')
 const {initial}=await load('journal')
@@ -57,6 +57,7 @@ test('Tiny defaults to the basic route while retaining both cursors through back
   const restored=readStudy(writeStudy(optional))
   assert.equal(restored.entries[11].chapters.capstone.section,4)
   assert.equal(restored.learningPath.lessons[11].tinyOther,7)
+  assert.equal(visit(restored,11,{workshop:true}),restored)
   assert.deepEqual(positionChanges(restored,remember(restored,{tinyOther:6})),
     [{id:'11',sections:[],forgotten:[],moved:true}])
   const back=visit(restored,returnLesson(restored))
@@ -66,7 +67,7 @@ test('Tiny defaults to the basic route while retaining both cursors through back
   assert.deepEqual(resumed.entries[11],selected.entries[11])
   assert.equal(resumed.learningPath.lessons[11].tinyOther,4)
   assert.equal(visit(resumed,11,{workshop:true}),resumed)
-  const stale=visit(remember(restored,{tinyOther:5}),11,{workshop:true})
+  const stale=visit(remember(back,{tinyOther:5},11),11,{workshop:true})
   assert.equal(stale.entries[11].chapters.capstone.section,6)
 })
 
@@ -105,7 +106,8 @@ test('core mastery is independent of video, quiz scores, coding, electives and w
     3:{...main,reviewed:false},4:{...main,lab:false},7:{...main,read:false},12:{...main,watched:true,practice:true}})
   const result=overview(data)
   assert.deepEqual(result.core,{done:1,total:8})
-  assert.deepEqual([result.videos,result.quizzes,result.coding,result.steps.done],[1,1,1,1])
+  assert.deepEqual([result.videos,result.quizzes,result.coding,result.steps.done],[1,1,1,0])
+  assert.equal(result.workshops[0].done,1)
   assert.deepEqual(overview(remember(data,{sections:[0,1,2,3,4,5,6,7,8,9]})).core,result.core)
 })
 
@@ -119,8 +121,8 @@ test('core task and workshop totals follow grading rules and exclude optional le
   all[11].capstoneKnown=[1,2,3]
   const result=overview(study(all))
   assert.deepEqual(result.tasks,{done:48,total:48})
-  assert.deepEqual(result.steps,{done:5,total:20})
-  assert.deepEqual(result.workshops.map(w=>[w.done,w.size]),[[2,8],[1,7],[2,5]])
+  assert.deepEqual(result.steps,{done:2,total:9})
+  assert.deepEqual(result.workshops.map(w=>[w.done,w.size]),[[2,8],[0,4],[2,5]])
   assert.deepEqual(result.workshops[2].title,['Tiny Transformer · Basic','Tiny Transformer 综合实践 · 基础'])
   delete all[11].l11Answers[11]
   assert.equal(overview(study(all)).tasks.done,48)
@@ -128,6 +130,11 @@ test('core task and workshop totals follow grading rules and exclude optional le
   assert.equal(overview(study(all)).tasks.done,47)
   all[11].capstoneKnown=[0,1,2,6,7]
   assert.equal(overview(study(all)).workshops[2].done,5)
+  all[6].torchKnown=[0,1,2,3]
+  assert.deepEqual(overview(study(all)).steps,{done:9,total:9})
+  all[6].torchKnown.push(4,5,6)
+  all[11].capstoneKnown.push(3,4,5)
+  assert.deepEqual(overview(study(all)).steps,{done:9,total:9})
   assert.equal(overview(study({1:{answer:1}})).tasks.done,1)
   assert.equal(overview(study({1:{answer:1,l1Answers:{}}})).tasks.done,0)
 })
@@ -383,14 +390,79 @@ test('card ratings are reversible and preserve lecture, quiz and workshop fields
 test('stage assessments are bilingual standalone drafts using existing guided and interview modes',()=>{
   for(const en of [false,true]){
     const prompts=stagePrompts(en)
-    assert.deepEqual(prompts.map(p=>p.mode),['socratic','socratic','interview'])
-    assert.equal(new Set(prompts.map(p=>p.label)).size,3)
+    assert.deepEqual(prompts.map(p=>p.mode),['socratic','socratic','socratic','interview'])
+    assert.equal(new Set(prompts.map(p=>p.label)).size,4)
+    assert.doesNotMatch(prompts[2].question,/L11|GPU|多副本|面试/)
+    assert.match(prompts[2].question,/Tiny Transformer/)
+    assert.match(prompts[3].label,en?/Optional.*L11/:/选学.*L11/)
     for(const p of prompts){
       assert.equal(p.needs,undefined)
-      assert.match(p.question,en?/Wait for my hypothesis/:/等我说出假设/)
+      if(p===prompts[2]) assert.match(p.question,en?/prediction.*verify.*Wait for my explanation/:/预测.*验证.*等我解释/)
+      else assert.match(p.question,en?/Wait for my hypothesis/:/等我说出假设/)
       assert.equal(/\p{Script=Han}/u.test(p.question+p.label),!en)
     }
   }
+})
+
+test('quick variations cover core readings with a separate response for each misconception',async()=>{
+  const {variations}=await vite.ssrLoadModule('/content/cs231n/transfer.ts')
+  const {basics}=await vite.ssrLoadModule('/content/cs231n/l6/firstRun.ts')
+  assert.deepEqual(workshopChecks.torch.map((_,i)=>basicStep('torch',i)),
+    workshopChecks.torch.map((_,i)=>i<basics.length?i:-1))
+  for(const {id} of [...coreLessons,{id:11}]) {
+    if(id===2) continue // L2 already has the four loss and metric cases.
+    const task=variations[id]
+    assert.ok(chapterFor(id).guided.core.includes(task.section))
+    assert.ok(task.feedback[task.correct])
+    for(const lang of [0,1]){
+      assert.equal(new Set(task.choices.map(p=>p[lang])).size,3)
+      assert.equal(new Set(task.feedback.map(p=>p[lang])).size,3)
+      for(const p of [task.question,task.topic,...task.feedback])
+        assert.equal(/\p{Script=Han}/u.test(p[lang]),lang===1)
+    }
+  }
+})
+
+test('a requested retry gets a slot without excluding the rest of the learned pool',()=>{
+  const entries=Object.fromEntries(coreLessons.map(({id})=>[id,{read:true}]))
+  const s=remember(study(entries),{revisit:[4]},8)
+  const seen=new Set()
+  const start=reviewDay(new Date(2026,11,30))
+  for(let day=start;day<start+120;day++){
+    const deck=dailyDeck(s,day)
+    const ids=deck.filter(i=>i.kind==='new').map(i=>i.lesson+'/'+i.index)
+    assert.ok(ids.slice(0,2).includes('8/4'))
+    assert.equal(new Set(ids).size,ids.length)
+    for(const id of ids) seen.add(id)
+  }
+  const eligible=coreLessons.flatMap(({id})=>{
+    const {cardSections,core}=chapterFor(id).guided
+    return cardSections.flatMap((n,i)=>core.includes(n)?[id+'/'+i]:[])
+  })
+  assert.deepEqual(seen,new Set(eligible))
+})
+
+test('round links deduplicate sections, retain corrected mistakes and keep workshop indices',()=>{
+  const deck=[
+    {lesson:2,kind:'mistake',index:0},{lesson:2,kind:'new',index:3},
+    {lesson:2,kind:'known',index:0},{lesson:11,kind:'mistake',workshop:'capstone',index:6},
+    {lesson:2,kind:'oral',check:{section:7}},{lesson:3,kind:'new',index:1},
+    {kind:'case',diagnostic:diagnostics[0]},
+  ]
+  assert.deepEqual(reviewTargets(deck,[]),[])
+  assert.deepEqual(reviewTargets(deck,[true,false,true,true,false,false,false]),[
+    {lesson:2,section:4},{lesson:11,workshop:'capstone',index:6},{lesson:2,section:7},
+  ])
+})
+
+test('each saved quiz index points to a reading section, even when quiz and reading order differ',async()=>{
+  for(const id of [1,2,3,4,5,6,7,8,11]){
+    const {sections}=await vite.ssrLoadModule('/content/cs231n/l'+id+'/sections.ts')
+    const {questions,questionSections}=chapterFor(id)
+    assert.equal(questionSections.length,questions.length)
+    for(const n of questionSections) assert.ok(sections[n-1]?.heading[1])
+  }
+  assert.deepEqual([1,2,3,4,5,6,7,8,11].map(id=>chapterFor(id).questionSections[0]),[2,4,2,2,4,6,1,3,1])
 })
 
 test('each reading mark enrolls exactly the matching topic and no unrelated card',async()=>{

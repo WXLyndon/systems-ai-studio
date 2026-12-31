@@ -51,6 +51,7 @@ export function Workshop({lesson,progress,language,patchProgress,capture,steps,c
   const next=order[order.indexOf(index)+1]
   const verified=order.filter(i=>known.includes(i)).length
   const done=known.includes(index), correct=answers[index]===q.correct
+  const feedback=useDynamicExample(undefined,String(correct))
   const nav=useRef<HTMLDivElement>(null)
   function jump(i:number) {
     patchProgress({section:i})
@@ -79,7 +80,7 @@ export function Workshop({lesson,progress,language,patchProgress,capture,steps,c
         className={answers[index]===i?correct?'correct':'wrong':''}
         onClick={()=>patchProgress({answers:{...answers,[index]:i}})}><span>{label}</span>{text}</button>)}</div>
       {answers[index]!==undefined && <div className="explanation" role="status">
-        <h3>{correct?(en?'Correct':'回答正确'):(en?'Try again':'再试一次')}</h3>
+        <h3 data-example={feedback}>{correct?(en?'Correct':'回答正确'):(en?'Try again':'再试一次')}</h3>
         <Parallel text={q.why} language={language}/>
       </div>}
     </div>

@@ -247,9 +247,13 @@ function App({start}: {start: Snapshot}) {
 
   const following=lessons[index+1]
   const guided=chapterFor(id)?.guided
-  function openReading(recap:boolean) {
-    if(!guided) return
-    save(remember(visit(study,id,{tab:'concepts'}),{recap}))
+  function openReading(recap:boolean,section?:number,lessonId=id) {
+    if(!chapterFor(lessonId)?.guided) return
+    const next=remember(visit(study,lessonId,{tab:'concepts'}),{recap})
+    const key=activeKey(lessonId,'concepts',next.entries[lessonId]??{})
+    if(section!==undefined && key) {
+      save({...next,entries:{...next.entries,[lessonId]:updateProgress(next.entries[lessonId]??{},key,{section:section-1})}})
+    } else save(next)
     setDrawer(undefined)
     scroll.current?.scrollTo(0,0)
     requestAnimationFrame(()=>{
@@ -376,6 +380,7 @@ function App({start}: {start: Snapshot}) {
       </aside>}
     </div>
     {review && <DailyReview study={study} save={save} status={status} retry={retry}
+      revisit={target=>target.workshop?select(target.lesson,true,target.index):openReading(false,target.section,target.lesson)}
       nextLecture={activeWorkshop(id,tab,entry)?undefined:view.nextLecture} close={()=>setReview(false)}/>}
     {library && <NotebookLibrary study={study} original={start} status={status} generating={generating}
       close={()=>setLibrary(false)} jump={openNote} restore={restore}

@@ -2,6 +2,51 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {lessons} from '../content/cs231n/lessons.ts'
 import {notes} from '../content/cs231n/electives.ts'
+import {variations} from '../content/cs231n/transfer.ts'
+
+export async function checkCoreVariations(page,url) {
+  let state,writes=0
+  await page.route('**/api/journal',route=>{
+    if(route.request().method()==='PUT'){
+      state=route.request().postDataJSON().state
+      return route.fulfill({json:{revision:++writes}})
+    }
+    return route.fulfill({headers:{'X-Studio-Instance':'variations'},json:{state,revision:writes}})
+  })
+  await page.setViewportSize({width:320,height:740})
+  for(const language of ['zh','en','stack','split']) for(const [key,task] of Object.entries(variations)){
+    const lesson=Number(key),lang=language==='en'?0:1
+    state={lesson,language,tab:'concepts',entries:{[key]:{note:'keep',['l'+key+'Section']:2}},learningPath:{lessons:{[key]:{recap:true}}}}
+    await page.goto(url)
+    const fold=page.locator('.path-variation>button')
+    await fold.press('Enter')
+    const practice=page.locator('.variation')
+    const feedback=practice.getByRole('status')
+    assert.equal(await feedback.count(),0)
+    assert.ok((await practice.textContent()).includes(task.question[lang]))
+    for(const index of [(task.correct+1)%3,(task.correct+2)%3,task.correct]){
+      const answer=practice.locator('.answers button').nth(index)
+      await answer.press('Enter')
+      assert.equal(await answer.getAttribute('aria-pressed'),'true')
+      assert.ok((await feedback.textContent()).includes(task.feedback[index][lang]))
+      assert.equal(await practice.locator('.correct').count(),Number(index===task.correct))
+      const wide=await page.locator('main .scroll,.variation,.variation button,.path-variation>button,.path-feedback')
+        .evaluateAll(nodes=>nodes.filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>el.textContent.slice(0,40)))
+      assert.deepEqual(wide,[],language+' L'+lesson+': '+wide)
+    }
+    await fold.click()
+    await fold.click()
+    assert.equal(await feedback.count(),0)
+    assert.equal(writes,0)
+  }
+  await page.locator('.variation .answers button').first().click()
+  await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/journal')&&r.request().method()==='PUT'),
+    page.locator('.variation .excerpt').click()])
+  assert.equal(state.entries[11].l11Section,0)
+  assert.equal(state.learningPath.lessons[11].recap,false)
+  assert.equal(state.entries[11].note,'keep')
+  assert.equal(state.entries[11].l11Answers,undefined)
+}
 
 export async function checkElectiveNotes(page,url) {
   let state,revision=0
@@ -146,7 +191,7 @@ export async function checkLecturePath(page,url) {
   const recap=page.locator('.path-recap')
   assert.equal(await recap.locator('.path-feedback').count(),0)
   await narrow()
-  const questions=recap.locator('.path-fold:not(.path-summary)>button')
+  const questions=recap.locator('.path-check>button')
   assert.equal(await questions.count(),4)
   await questions.last().press('Enter')
   await recap.locator('.path-feedback button').click()
@@ -186,7 +231,7 @@ export async function checkFromPixelsToTraining(page,url) {
   assert.equal(await pixel.locator('figcaption').count(),0)
   await next.click()
   await page.locator('.path-recap').waitFor()
-  assert.equal(await page.locator('.path-recap .path-fold:not(.path-summary)').count(),4)
+  assert.equal(await page.locator('.path-recap .path-check').count(),4)
   await button('本讲目录与选学').click()
   await page.locator('.path-option').click()
   await page.locator('.broadcast').waitFor()
@@ -210,11 +255,16 @@ export async function checkFromPixelsToTraining(page,url) {
   }
   const final=button('已完成三次更新')
   assert.equal(await final.evaluate(el=>el===document.activeElement),true)
+  assert.equal(await final.getAttribute('aria-disabled'),'true')
+  await final.hover()
+  assert.equal(await final.evaluate(el=>getComputedStyle(el).cursor),'default')
+  assert.ok(await final.evaluate(el=>Number(getComputedStyle(el).opacity)<1))
   await final.press('Enter')
   assert.match(await current.innerText(),/0\.4738/)
   await narrow()
   await button('退一步').click()
   assert.match(await current.innerText(),/0\.5754/)
+  assert.equal(await button('更新并重新预测').getAttribute('aria-disabled'),'false')
   await button('重置训练').click()
   assert.equal(await lab.locator('.train-history>div').count(),1)
   await next.click()
@@ -669,7 +719,7 @@ export async function checkCnnPath(page,url) {
     assert.equal(await more.getAttribute('aria-expanded'),'false')
   }
   async function recap() {
-    const checks=page.locator('.path-recap .path-fold:not(.path-summary)>button')
+    const checks=page.locator('.path-recap .path-check>button')
     assert.equal(await checks.count(),5)
     await checks.last().press('Enter')
     await page.locator('.path-feedback button').press('Enter')

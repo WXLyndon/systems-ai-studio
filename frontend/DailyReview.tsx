@@ -2,14 +2,13 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowRight, Check, ChevronLeft, ChevronRight, Layers, RotateCcw, X } from 'lucide-react'
 import { diagnostics, type Diagnostic } from '../content/cs231n/diagnostics'
 import { cards as foundationCards } from '../content/cs231n/l2/workshopPractice'
-import { tinyCore } from '../content/cs231n/l11/workshopPractice'
 import { lessons, type Pair } from '../content/cs231n/lessons'
 import { chapterFor } from './chapters'
 import type { Language, SaveStatus, Study } from './journal'
 import { compact, Parallel } from './lessonUI'
-import { mainKey, workshopFor } from './progress'
+import { mainKey, workshopFor, type WorkshopKey } from './progress'
 import { quizOptions } from './quizOptions'
-import { dailyDeck, overview, recordReview, reviewDay, workshopChecks, type ReviewItem } from './review'
+import { basicStep, dailyDeck, overview, recordReview, reviewDay, reviewTargets, workshopChecks, type ReviewItem, type ReviewTarget } from './review'
 import type { LessonView } from './Reader'
 import './dailyReview.css'
 
@@ -19,6 +18,7 @@ type Props={
   status:SaveStatus
   retry:()=>void
   close:()=>void
+  revisit:(target:ReviewTarget)=>void
   nextLecture?:LessonView['nextLecture']
 }
 
@@ -70,6 +70,16 @@ function Scenario({diagnostic:d,language,finish}:{
   </>
 }
 
+function originTitle(lesson:number,index:number,workshop:WorkshopKey|undefined,language:Language,card=false) {
+  const en=language==='en'
+  const title=workshop ? workshopFor(lesson)!.title : lessons.find(l=>l.id===lesson)!.title
+  const basic=workshop?basicStep(workshop,index):-1
+  const track=!workshop || workshop==='foundations'?'':basic>=0?(en?'Basic':'基础'):
+    workshop==='torch'?(en?'Optional':'选学'):(en?'Optional engineering':'工程选学')
+  return [`L${lesson}`,compact(title,language),track,
+    (card?(en?'Card ':'卡片 '):(en?'Question ':'题目 '))+((basic>=0?basic:index)+1)].filter(Boolean).join(' · ')
+}
+
 function Practice({item,study,save,blocked,finish}:Pick<Props,'study'|'save'> & {
   item:ReviewItem;blocked:boolean;finish:(ok:boolean)=>void
 }) {
@@ -90,11 +100,7 @@ function Practice({item,study,save,blocked,finish}:Pick<Props,'study'|'save'> & 
   </>
   const {lesson,index,kind,workshop}=item
   const cards=workshop ? foundationCards : chapterFor(lesson)!.cards
-  const title=workshop ? workshopFor(lesson)!.title : lessons.find(l=>l.id===lesson)!.title
-  const basic=workshop==='capstone'?tinyCore.indexOf(index):-1
-  const track=workshop!=='capstone'?'':basic>=0?(en?'Basic':'基础'):(en?'Optional engineering':'工程选学')
-  const heading=<div className="daily-origin">L{lesson} · {compact(title,language)} · {track && track+' · '}
-    {kind==='mistake'?(en?'Question':'题目'):(en?'Card':'卡片')} {(basic>=0?basic:index)+1}</div>
+  const heading=<div className="daily-origin">{originTitle(lesson,index,workshop,language,kind!=='mistake')}</div>
   function grade(ok:boolean) {
     if(item.kind==='case'||item.kind==='oral') return
     const next=recordReview(study,item,ok)
@@ -141,7 +147,7 @@ function Practice({item,study,save,blocked,finish}:Pick<Props,'study'|'save'> & 
   </>
 }
 
-export default function DailyReview({study,save,status,retry,close,nextLecture}:Props) {
+export default function DailyReview({study,save,status,retry,close,revisit,nextLecture}:Props) {
   const language=study.language, en=language==='en'
   const t=(zh:string,english:string)=>en?english:zh
   const dialog=useRef<HTMLDialogElement>(null)
@@ -153,6 +159,8 @@ export default function DailyReview({study,save,status,retry,close,nextLecture}:
   const [screen,setScreen]=useState<'home'|'practice'|'cases'>('home')
   const [example,setExample]=useState(0)
   const item=deck[results.length]
+  const missed=deck.filter((_,i)=>results[i]===false)
+  const targets=item?[]:reviewTargets(deck,results)
   const blocked=status==='conflict'||status==='unverified'
   useLayoutEffect(()=>{
     const el=dialog.current!
@@ -208,7 +216,18 @@ export default function DailyReview({study,save,status,retry,close,nextLecture}:
       </> : <>
         <div className="eyebrow">{results.length} / {deck.length}</div>
         <h3>{t('本轮完成','Round complete')}</h3>
-        <p>{t('已掌握或已解决','Known or resolved')} {results.filter(Boolean).length} · {t('仍需练习','To revisit')} {results.filter(r=>!r).length}</p>
+        <p>{t('本轮通过','Passed this round')} {results.filter(Boolean).length} · {t('仍需练习','To revisit')} {missed.length}</p>
+        {!!missed.length && <button className="secondary" disabled={blocked} onClick={()=>{setDeck(missed);setResults([])}}>
+          <RotateCcw/>{t('只重练薄弱项','Retry missed items')}</button>}
+        {!!targets.length && <div className="daily-return">
+          <strong>{t('回看相关小节或核对专项步骤','Revisit a section or verify a workshop step')}</strong>
+          {targets.map(target=>{
+            const label=target.workshop?originTitle(target.lesson,target.index,target.workshop,language):
+              `L${target.lesson} · `+(en?'Section '+target.section:'第 '+target.section+' 节')
+            return <button key={label} className="study-link" disabled={blocked}
+              onClick={()=>{close();revisit(target)}}>{label}<ArrowRight size={14}/></button>
+          })}
+        </div>}
         <Progress study={study}/>
         <div className="daily-actions">
           <button className="secondary" onClick={again}><RotateCcw/>{t('再来一轮','New round')}</button>

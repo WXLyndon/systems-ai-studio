@@ -10,6 +10,7 @@ import { activeKey, activeWorkshop, type WorkshopKey } from './progress'
 import type { ChapterSection } from '../content/cs231n/chapter'
 import * as foundations from '../content/cs231n/l2/workshop'
 import * as torch from '../content/cs231n/l6/workshop'
+import { basics } from '../content/cs231n/l6/firstRun'
 import * as capstone from '../content/cs231n/l11/workshop'
 import { quickPrompts, stagePrompts, type Prompt } from './tutorPrompts'
 import { badge, check, composeContext, conceptOnly, defaults, historySizes, initialChoice, labels, legacyProvider, limits, modes, post, providerName,
@@ -116,7 +117,8 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
   const practice = activeWorkshop(id,view.tab,entry)
   const content = practice && practices[practice.key]
   const index = view.progress.section??0
-  const section = content ? content.steps[index] : key ? sections[`../content/cs231n/${key}/sections.ts`][index] : undefined
+  const basicTorch=practice?.key==='torch' && !view.position.torchExtended && index<basics.length
+  const section = basicTorch ? basics[index] : content ? content.steps[index] : key ? sections[`../content/cs231n/${key}/sections.ts`][index] : undefined
   const questions = content ? content.checks : chapterFor(id)?.questions??[]
   const answers = view.progress.answers??(content?{}:undefined)
   const topic = (view.tab==='lecture' ? lesson.topic : item?.label??section?.label??lesson.topic)[en?0:1]
@@ -139,6 +141,7 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
   const snapshot = useSyncExternalStore(subscribe,material.read)
   const card = useSyncExternalStore(quick ? subscribe : noUpdates,material.cardState)
   const bridgeTopic = useSyncExternalStore(quick ? subscribe : noUpdates,material.bridgeTopic)
+  const math = useSyncExternalStore(quick ? subscribe : noUpdates,material.hasFormula)
   const hasCode = material.hasCode()
   const codeIncluded=(enabled.concept && hasCode) || (enabled.code && !!code.trim())
   const qIndex=item?.kind==='quiz'?item.index:index
@@ -146,11 +149,12 @@ export default function Tutor({instance,view,selected,clear,close,scope,item,dra
   const prompts = quick ? quickPrompts({tab:item?.kind==='notice'?'notice':view.tab,lesson:id,workshop:!!practice,
     foundationStep:practice?.key==='foundations'?index:undefined,
     bridgeTopic:practice?.key==='capstone'?bridgeTopic:undefined,
-    math:section ? section.blocks.some(b=>b.math) : !!lesson.formula,
+    math,recap:item?.kind==='recap',
     code:hasCode || codeIncluded,
     correct:answer===undefined?undefined:answer===(questions[qIndex]?.correct??lesson.quiz.correct),
     revealed:item?.kind==='card'?item.revealed:card,
-    notebook:(practice?.key==='capstone' || practice?.key==='torch') && hasCode ? (material.has('exercise')?'exercise':'reference') : undefined},en) : []
+    notebook:(practice?.key==='capstone' || practice?.key==='torch') && hasCode
+      ? material.has('trace')?'trace':material.has('exercise')?'exercise':'reference' : undefined},en) : []
   const missingMaterial=editor.needs==='code' ? !codeIncluded : editor.needs==='concept' && !enabled.concept
   const {context,parts} = composeContext(sources,included,snapshot)
   const attached=parts.filter(p=>p.included)

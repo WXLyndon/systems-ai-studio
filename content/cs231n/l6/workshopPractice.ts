@@ -1,5 +1,8 @@
 import type { Question } from '../chapter'
 
+// The two PyTorch notebooks share the first four checks.
+export const torchCore=[0,1,2,3]
+
 export const checks:Question[] = [
   {ask:['The validation set has 18 single-channel 8 × 8 images in NCHW format. Use batches of 8 and keep the final partial batch. What is its input shape?',
     '验证集有 18 张单通道 8 × 8 图像，输入按 NCHW 排列。每批 8 张，保留最后不足一批的样本。最后一批输入的形状是什么？'],

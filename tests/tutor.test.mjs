@@ -340,6 +340,15 @@ test('quick prompts follow the public activity and reuse localized teaching mode
   assert.ok(workshop.some(p=>p.question.includes('预测')))
   assert.match(scene('quiz')[0].question,/前置知识/)
   assert.match(scene('review')[0].question,/换一个例子/)
+  const recap=scene('concepts',{recap:true,math:true,lesson:4})
+  assert.equal(recap[0].label,'听我复述')
+  assert.ok(!recap.some(p=>p.mode==='derive'||p.label.includes('推导')))
+  for(const name of ['三句话讲清','生活类比','手算一个例子','联系上一讲','实际怎么用','陌生题检验'])
+    assert.ok(scene('concepts').some(p=>p.label===name))
+  assert.ok(!scene('concepts',{lesson:1}).some(p=>p.label==='联系上一讲'))
+  for(let lesson=2;lesson<=8;lesson++)
+    assert.ok(scene('concepts',{lesson}).find(p=>p.label==='联系上一讲').question.includes('L'+(lesson-1)))
+  assert.match(scene('concepts',{lesson:12},true).find(p=>p.label==='Connect to earlier ideas').question,/L6/)
 })
 
 test('chat controls are page-local, scoped and never remember one-turn grants',()=>{

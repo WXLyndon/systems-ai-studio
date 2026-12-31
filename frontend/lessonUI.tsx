@@ -1,4 +1,5 @@
 import { deferred } from './PanelBoundary'
+import { useMaterial } from './StudyItem'
 import { ExternalLink } from 'lucide-react'
 import type { Pair } from '../content/cs231n/lessons'
 import type { Language } from './journal'
@@ -16,6 +17,7 @@ export function compact(text: Pair, language: Language) {
 
 const MathBlock = deferred(() => import('./MathBlock'))
 export function Formula({expression}: {expression: string}) {
+  useMaterial(expression,'formula')
   return <div className="formula"><MathBlock expression={expression}/></div>
 }
 

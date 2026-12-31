@@ -56,6 +56,8 @@ export function visit(study:Study,lesson:number,options:{tab?:Tab;workshop?:bool
   const opening=options.workshop && target
   const tab=opening?'assignment':options.tab??resumeTab(study,lesson)
   let {step}=options
+  // Re-selecting the active workshop must not apply the default entry route.
+  if(origin===lesson && tab===study.tab && !!opening===!!current && step===undefined) return study
   const tiny=study.entries[lesson]?.chapters?.capstone
   // The sidebar and L8 link both advertise the basic project, including for old six-step journals.
   if(opening && opening.key==='capstone' && step===undefined && tiny &&
@@ -64,8 +66,6 @@ export function visit(study:Study,lesson:number,options:{tab?:Tab;workshop?:bool
   }
   if(step!==undefined && (!opening || !Number.isInteger(step) || step<0 || step>=opening.size))
     throw new RangeError('Unknown workshop step')
-  if(origin===lesson && tab===study.tab && !!opening===!!current && step===undefined) return study
-
   // Visiting several workshops in a row retains the original lecture as home.
   let next=current?study:remember(study,{tab:study.tab})
   const path:LearningPath={...next.learningPath,lessons:next.learningPath?.lessons??{}}

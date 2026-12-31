@@ -28,7 +28,7 @@ export function Sidebar({study, select, close, review}: {study: Study;select:(id
       <button className="daily-link" aria-haspopup="dialog" aria-label={en?'Daily review':'每日复习'} onClick={review}>
         <span><Layers size={16}/>{en?'Daily review':'每日复习'}<small>{en?'10 min':'10 分钟'}</small><ChevronRight size={14}/></span>
         <span>{en?'Core':'核心掌握'} <b>{core.done}/{core.total}</b>
-          {en?'Workshops incl. extras':'专项含选练'} <b>{steps.done}/{steps.total}</b></span>
+          {en?'Basic projects':'专项基础'} <b>{steps.done}/{steps.total}</b></span>
       </button>
       <div className="search-row">
         <label className="search"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)}

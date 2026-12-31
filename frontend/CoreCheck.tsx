@@ -17,8 +17,8 @@ export function CoreCheck({view}:{view:LessonView}) {
   const {done,mastered}=coreProgress(entry)
   return <footer className="core-check">
     <strong>{mastered?(en?'Core mastered':'本讲核心已掌握'):(en?'Core self-check':'本讲核心自评')} · {done}/3</strong>
-    <p>{en?'Count a hands-on example here or in the lab. Tick what you can do.':
-      '按实际情况勾选。在正文里动手验证过，就不用去实验页重做。'}</p>
+    <p>{en?'Can you explain the idea without notes and predict what changes in a new example? Count any experiment you tried in the text.':
+      '合上笔记能讲清原理，换个例子也能预测结果吗？按实际情况勾选，正文里做过的实验也算。'}</p>
     <div className="core-marks">
       {(['read','lab','reviewed'] as const).map((field,i)=>{
         const label=en?['Read the concepts','Tested an example','Can explain from memory'][i]:

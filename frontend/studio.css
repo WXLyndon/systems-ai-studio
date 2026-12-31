@@ -14,6 +14,7 @@ button, input, textarea { color:inherit; font:inherit; margin:0; border:none; ba
 button, a { cursor:pointer; transition: color .16s,background-color .16s,border-color .16s }
 button { display:inline-flex; align-items:center; justify-content:center; gap:7px; white-space:nowrap }
 button:disabled { opacity:.35; cursor:default }
+button[aria-disabled=true] { opacity:.65; cursor:default }
 button:focus-visible, a:focus-visible, .plane:focus-visible { outline:2px solid var(--accent); outline-offset:-2px }
 input, textarea { outline:none }
 input::placeholder,textarea::placeholder { color:var(--dim) }
@@ -28,7 +29,7 @@ a { text-decoration:none; color:inherit }
 .primary svg,.secondary svg,.finished svg { width:16px; height:16px }
 .secondary:hover { background-color:#262c38; border-color:#454e5e; color:white }
 .primary { background:var(--sun); color:#211208; border-color:transparent; font-weight:600 }
-.primary:hover { background:#ff955d }
+.primary:hover:not([aria-disabled=true]) { background:#ff955d }
 .finished { color:var(--mint); background:#132c29; border-color:#27544c }
 .row { display:flex; align-items:center; justify-content:space-between; gap:8px }
 .studio { height:100%; display:flex; flex-direction:column; background:var(--page) }
@@ -248,7 +249,8 @@ h1 { font-size:clamp(27px,4.5cqw,38px); font-weight:670; letter-spacing:-.036em;
 .answers button:disabled { opacity:.74 }
 .answers .correct { color:var(--mint); border-color:var(--mint); background:#142624 }
 .answers button.wrong,.answers button:not(:disabled):hover { border-color:var(--accent); color:var(--accent) }
-.explanation .secondary,.reveal { margin-top:20px }
+.explanation .row { margin-top:16px; flex-wrap:wrap }
+.reveal { margin-top:20px }
 
 @media (min-width:1600px) {
   .outline-item { min-height:48px; font-size:14px }

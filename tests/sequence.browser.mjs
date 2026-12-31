@@ -238,6 +238,12 @@ export async function checkTinyBasics(page,url) {
   assert.match(await active.innerText(),/^5 · /)
   await button('工程选学 · 0/3').click()
   assert.match(await active.innerText(),/^6 · /)
+  for(const trigger of ['.workshop-switch [aria-pressed=true]','.catalog .workshop-link[aria-current=page]']){
+    await page.locator(trigger).click()
+    assert.match(await active.innerText(),/^6 · /)
+  }
+  await button('基础 · 4/5').click()
+  assert.match(await active.innerText(),/^5 · /)
 }
 
 export async function checkSequencePath(page,url) {
@@ -351,7 +357,7 @@ export async function checkSequencePath(page,url) {
         assert.ok((await saved).ok())
       } else await next.press('Enter')
     }
-    const checks=page.locator('.path-recap .path-fold:not(.path-summary)>button')
+    const checks=page.locator('.path-recap .path-check>button')
     assert.equal(await checks.count(),5)
     await checks.nth(1).press('Enter')
     if(lesson===8) assert.match(await page.locator('.path-feedback').innerText(),/3\.98.*6\.02/)

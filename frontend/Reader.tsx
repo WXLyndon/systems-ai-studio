@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { recall } from '../content/cs231n/electives'
-import { useStudyItem } from './StudyItem'
+import { useDynamicExample, useStudyItem } from './StudyItem'
 import { labeledOptions } from './quizOptions'
 import { chapterFor, workshopPages } from './chapters'
 import { workshopFor, activeWorkshop, type ChapterProgress } from './progress'
@@ -28,7 +28,7 @@ export type LessonView = {
   position: Position
   patchProgress: (changes:ChapterProgress,position?:Position) => void
   go: (tab: Tab,changes?:Entry) => void
-  openReading?:(recap:boolean)=>void
+  openReading?:(recap:boolean,section?:number)=>void
   lossCase?:{index:number;select:(index:number)=>void}
   nextLecture?: {id:number;optional:boolean;open:()=>void}
   openTiny?:()=>void
@@ -73,11 +73,12 @@ function Lecture({lesson, language, entry, go}: LessonView) {
   </>
 }
 
-function Quiz({lesson, entry, language, patch}: LessonView) {
+function Quiz({lesson, entry, language, patch,go}: LessonView) {
   const {quiz} = lesson
   const {choices,lines} = labeledOptions(quiz.choices)
   useStudyItem('quiz',0,quiz.ask,lines)
   const done = entry.answer !== undefined
+  const feedback=useDynamicExample(undefined,String(done))
   const correct = entry.answer === quiz.correct
   const en = language === 'en'
   return <>
@@ -89,10 +90,13 @@ function Quiz({lesson, entry, language, patch}: LessonView) {
         onClick={() => patch({answer:i})}><span>{label}</span>{text}
         {done && i===quiz.correct && <Check size={18}/>}</button>)}
     </div>
-    {done && <div className="explanation">
+    {done && <div className="explanation" data-example={feedback}>
       <h3>{correct ? (en?'Correct':'回答正确') : (en?'Try again':'再想一想')}</h3>
       <Parallel text={quiz.why} language={language}/>
-      <button className="secondary" onClick={() => patch({answer:undefined})}><RotateCcw/>{en?'Reset answer':'重新作答'}</button>
+      <div className="row">
+        <button className="secondary" onClick={() => patch({answer:undefined})}><RotateCcw/>{en?'Reset answer':'重新作答'}</button>
+        <button className="study-link" onClick={()=>go('concepts')}>{en?'Revisit concepts':'回看概念'}</button>
+      </div>
     </div>}
   </>
 }
@@ -101,15 +105,16 @@ function Recall({lesson,language}: LessonView) {
   const [open,setOpen] = useState(false)
   const {front,back}=recall[lesson.id]
   useStudyItem('card',0,front,[],open)
+  const hints=useDynamicExample(undefined,String(open))
   const en = language==='en'
   return <>
     <h2>{en?'Recall without notes':'合上笔记，试着复述'}</h2>
     <Parallel language={language} text={front}/>
     <button className="secondary reveal" aria-expanded={open} onClick={()=>setOpen(!open)}><Lightbulb/>{open?(en?'Hide':'收起提示'):(en?'Check your explanation':'展开要点核对')}</button>
-    {open && <>
+    {open && <div data-example={hints}>
       <Formula expression={lesson.formula}/><Parallel text={lesson.example} language={language}/>
       <Parallel text={back} language={language}/>
-    </>}
+    </div>}
   </>
 }
 

@@ -3,16 +3,30 @@ import type { Mode } from './tutorChat'
 import type { Pair } from '../content/cs231n/lessons'
 
 type Scene = {tab:Tab|'notice'; lesson:number; workshop:boolean; math:boolean; code:boolean
-  correct?:boolean; revealed?:boolean; notebook?:'exercise'|'reference'
+  correct?:boolean; revealed?:boolean; recap?:boolean; notebook?:'exercise'|'reference'|'trace'
   foundationStep?:number; bridgeTopic?:number
 }
 export type Prompt = {needs:'concept'|'code'; label:string; question:string; mode:Mode}
 
+// Optional lectures should not assume that the learner took another elective.
+const earlierIdeas:Partial<Record<number,Pair>>={
+  2:['L1 image tensors','L1 的图像张量'],
+  3:['L2 classification loss','L2 的分类损失'],
+  4:['L3 gradient descent','L3 的梯度下降'],
+  5:['L4 fully connected layers','L4 的全连接层'],
+  6:['L5 convolutional feature maps','L5 的卷积特征图'],
+  7:['L6 feature extraction from an image','L6 从单张图提取特征的过程'],
+  8:['L7 recurrent hidden state','L7 的循环隐藏状态'],
+  11:['L3 mini-batch updates','L3 的小批量更新'],
+  12:['L6 transfer learning','L6 的迁移学习'],
+  13:['L8 causal attention','L8 的因果注意力'],
+}
+
 const foundationExercises:Pair[]=[
   ['Give me new coin toss counts and two candidate probabilities. Ask me to rank their likelihoods before taking logs.',
     '给我一组新的硬币抛掷次数和两个候选概率。先让我比较似然，再用对数验证。'],
-  ['Give me three residuals including an outlier. Ask me to predict how it changes the gradients of MSE, MAE and Huber loss.',
-    '给我三个含离群值的残差。让我先预测离群值对 MSE、MAE 和 Huber 损失梯度的影响。'],
+  ['Give me three delivery-time errors. Double the largest and ask how absolute and squared error change.',
+    '给我三个配送时间误差，把最大的误差翻倍，让我预测绝对误差和平方误差各会怎样变。'],
   ['Describe two image labeling tasks. Ask me to choose the output activation, target shape and loss for each.',
     '给我两个图像标注任务。让我分别选输出激活函数、目标形状和损失函数。'],
   ['Give me two small distributions. Ask me to decompose cross-entropy into entropy and KL and predict what changes if I swap them.',
@@ -39,7 +53,7 @@ const bridgeExercises:[string,Pair][]=[
 ]
 
 // State selects a template locally. Never interpolate answers, card backs or pasted text.
-export function quickPrompts({tab,lesson,workshop,math,code,correct,revealed,notebook,foundationStep,bridgeTopic}:Scene, en:boolean):Prompt[] {
+export function quickPrompts({tab,lesson,workshop,math,code,correct,revealed,recap,notebook,foundationStep,bridgeTopic}:Scene, en:boolean):Prompt[] {
   const prompts:Prompt[]=[]
   function add(mode:Mode, label:string, english:string, question:string, translation:string) {
     prompts.push({mode,needs:mode==='debug'?'code':'concept',label:en?english:label,question:en?translation:question})
@@ -56,16 +70,19 @@ export function quickPrompts({tab,lesson,workshop,math,code,correct,revealed,not
     add('socratic','CS336 · '+name,'CS336 · '+name,chinese+' 等我回答后再点评。',english+' Wait for my answer before giving feedback.')
   }
   const project=lesson===6?'PyTorch':'Tiny Transformer'
-  if (notebook==='exercise') add('hint','拆解当前 TODO','Plan this TODO',
+  if (notebook==='trace') add('debug','读懂当前行','Trace this line',
+    '先问我选中的这一行读入什么、改变什么。等我回答后，用一个具体的张量形状或数值核对。',
+    'Ask what the active line reads and what it changes. Wait for my answer, then check one concrete shape or value.')
+  else if (notebook==='exercise') add('hint','拆解当前 TODO','Plan this TODO',
     `只针对当前 ${project} 练习的第一处 TODO，先让我说出预期的张量形状或状态变化，再提示一个最小测试。不要写实现。`,
     `For the first TODO in this ${project} cell, ask about expected shapes or state changes, then suggest one minimal test. Do not implement it.`)
   else if (notebook==='reference') add('debug','核对参考实现','Check the reference',
     `从当前 ${project} 参考实现里选一步，让我解释它的张量形状或状态变化，再给一个能发现错误的边界用例。`,
     `Pick one step in this ${project} reference. Ask me to explain its shapes or state changes, then give a boundary test that could catch a mistake.`)
-  else if (tab==='assignment') add('hint','只提示下一步','One hint',
+  else if (tab==='assignment' && !workshop) add('hint','只提示下一步','One hint',
     '请只提示下一步该检查什么，留给我自己实现。先不要给完整代码或答案。',
     'Give me one hint about what to check next. Let me implement it without showing the solution or complete code.')
-  if (tab==='visualizer' || workshop) add('socratic','先预测再验证','Predict a change',
+  if (tab==='visualizer' || (workshop && lesson!==6)) add('socratic','先预测再验证','Predict a change',
     '从当前实验里选一个参数，只改变它，让我先预测结果。等我回答后再解释原因。',
     'Vary just one parameter in this experiment. Ask me to predict the result and wait for my answer before explaining why.')
   if (tab==='quiz' || workshop) {
@@ -85,16 +102,34 @@ export function quickPrompts({tab,lesson,workshop,math,code,correct,revealed,not
   else if (tab==='review' || revealed===false) add('quiz','换个例子考我','A fresh example',
     '根据这张卡片换一个例子考我，等我回答后再点评，先不要公布答案。',
     'Test me on this card with a different example. Wait for my answer before giving feedback or revealing the solution.')
-  if ((tab==='concepts' || workshop) && math) add('derive','逐步推导','Derive the formula',
-    '从定义出发逐步推导这里的公式，标明每一步的张量形状，并解释为什么可以这样变形。',
-    'Derive this formula from the definitions. Show the tensor shapes at each step and justify each transformation.')
+  if (recap) add('quiz','听我复述','Check my explanation',
+    '从本讲选一个核心问题，先听我用自己的话解释，再改变一个条件让我预测。等我回答后指出最值得回看的一个地方。',
+    'Pick one core question. Hear my explanation, then change one condition and ask for a prediction. After I answer, identify one point to revisit.')
+  if ((tab==='concepts' || workshop) && math && !recap) add('derive','逐步推导','Derive the formula',
+    '先说公式要解决什么问题，再定义符号，一次只推一步。涉及张量时标明张量形状，最后代入一个小数值核对。',
+    'State the goal and define each symbol. Justify one step at a time, show tensor shapes where relevant and check a tiny numerical example.')
   if (code) add('debug','跟踪张量形状','Trace shapes',
     '逐行跟踪这段代码的数据流，标出关键张量的输入和输出形状，并建议一个最小的形状检查。',
     'Trace the data flow line by line, label key input and output tensor shapes, and suggest one minimal shape check.')
   if (tab==='concepts') add('explain','手算一个例子','Work a tiny example',
     '用一个能手算的最小例子解释这个概念，再指出最容易误解的一步。',
     'Explain this concept with a tiny example I can work out by hand. Point out the step most likely to trip me up.')
-  if (lesson===4 && tab==='concepts') add('quiz','独立推导反传','Practice backprop',
+  if (tab==='concepts' && !recap) {
+    add('explain','三句话讲清','Three sentences',
+      '假设我刚看完这讲，用三句话说明要解决的问题、核心做法和怎么判断它有效。先用日常用词。',
+      'I just watched this lecture. In three plain sentences, explain the problem, the main idea and how to tell whether it works.')
+    add('explain','生活类比','Everyday analogy',
+      '用一个生活场景类比这个概念，对应到模型里的输入和结果，再指出类比在哪里不成立。',
+      'Use an everyday analogy. Map it to the inputs and result, then show one place where the analogy breaks down.')
+    const earlier=earlierIdeas[lesson]
+    if(earlier) add('explain',lesson<=8?'联系上一讲':'联系前面所学','Connect to earlier ideas',
+      `从${earlier[1]}出发，用同一个小例子说明这讲多解决了什么问题，再联系当前小节。`,
+      `Start with ${earlier[0]}. Use the same small example to show what this lecture adds and connect it to the current section.`)
+    add('socratic','实际怎么用','When to use it',
+      '给我一个真实任务和两个可选做法，先让我选并说明依据。等我回答后，用一个反例检验我的理由。',
+      'Give me a real task and two approaches. Ask for my choice and reasoning, then test that reasoning with a counterexample after I answer.')
+  }
+  if (lesson===4 && tab==='concepts' && !recap) add('quiz','独立推导反传','Practice backprop',
     '给我一个不同维度的两层网络，让我独立推导反向传播。一次只检查一步，不要提前给答案。',
     'Give me a two-layer network with different dimensions. Let me derive backpropagation and check one step at a time without giving away the answer.')
   else add('quiz','陌生题检验','Try a new problem',
@@ -115,7 +150,10 @@ export function stagePrompts(en:boolean):Omit<Prompt,'needs'>[] {
     {mode:'socratic',label:en?'Week 6 · Training':'第 6 周 · 训练排障',
       question:(en?'Test L3–L6 and PyTorch. Use training and validation traces to probe data handling, model state or optimization.'
         :'考查 L3–L6 和 PyTorch。给出训练与验证曲线的读数，让我排查数据处理、模型状态或优化过程。')+format},
-    {mode:'interview',label:en?'Week 10 · Transformer':'第 10 周 · Transformer',
+    {mode:'socratic',label:en?'Week 10 · Transfer':'第 10 周 · 基础换题',
+      question:en?'Choose between image labels and loss, training vs validation curves, causal attention, or Tiny Transformer next-token prediction. Give new inputs. Ask for my prediction, then how to verify it, one question at a time. Wait for my explanation before giving feedback and one point to revisit.'
+        :'从图片标签与损失、训练和验证曲线、因果注意力、Tiny Transformer 的下一词元预测中选一项。给一组新输入，先问我预测结果，再问怎样验证。一次只问一个问题，等我解释后再点评，并指出一处需要回看的知识点。'},
+    {mode:'interview',label:en?'Optional · L11 systems interview':'选学 · L11 工程面试',
       question:(en?'Interview me in English on L7, L8 and L11. Connect a Transformer masking or token weighting bug to a discrepancy between one GPU and multiple replicas.'
         :'用英文面试考查 L7、L8、L11。把 Transformer 的掩码或词元加权问题与单卡和多副本的训练差异联系起来。')+format},
   ]
