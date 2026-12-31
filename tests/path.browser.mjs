@@ -32,7 +32,7 @@ async function session(page,url,initial) {
 export async function checkStudyNavigation(page,url) {
   const {button,tab,save,state,checkWidth}=await session(page,url,null)
   await button('我已看完视频，开始巩固').waitFor()
-  assert.equal(await page.locator('.progress b').textContent(),'0 / 9')
+  assert.equal(await page.locator('.progress b').textContent(),'0 / 8')
   assert.equal(await page.locator('.catalog [aria-current] .number').textContent(),'01')
   assert.equal(state(),null)
   await page.setViewportSize({width:320,height:740})
@@ -59,7 +59,7 @@ export async function checkStudyNavigation(page,url) {
   await menu.click()
   await page.locator('.l4-index button').nth(2).click()
   await save()
-  assert.equal(await page.locator('.daily-link b').first().innerText(),'1/9')
+  assert.equal(await page.locator('.daily-link b').first().innerText(),'1/8')
   assert.deepEqual(state().entries[1],{watched:true,l1Section:2,read:true,lab:true,reviewed:true})
   assert.deepEqual(state().learningPath.lessons[1].sections,[])
   await tab('交互实验')

@@ -1,29 +1,34 @@
-import type { ChapterSection } from '../chapter'
+import type { GuidedSection } from '../chapter'
 
-export const sections: ChapterSection[] = [
+export const sections: GuidedSection[] = [
   {
-    label:["Batch","全局批次"], heading:["What counts as one optimizer step?","一次更新用了多少样本？"],
-    intro:["Start with the training loop from L6. Each of D data replicas processes b examples in one microbatch. All replicas keep their parameters fixed for A microbatches before stepping together.","回到 L6 的训练循环。D 个数据副本各自处理大小为 b 的微批。每个副本连续做 A 次前向与反向，期间参数保持不变，最后一起更新。"],
-    blocks:[
+    label:["Batch","全局批次"], heading:["Why add GPUs?","为什么需要多张卡？"],
+    intro:["Tiny fits on one CPU. For a larger job, one GPU might take too long or run out of memory. If the model fits, try splitting the examples.","Tiny 用一台 CPU 就能训练。任务变大，一张卡可能算得慢，也可能装不下。若模型装得下，先试把样本分开。"],
+    blocks:[{math:"B=D\\,b\\,A",text:["Two copies of the model each read four different images. They combine gradients before updating. That is one update on eight images. In the lab set replicas D = 2, microbatch b = 4 and rounds A = 1. Double A and predict the total.","两份相同模型各读 4 张不同图片，汇总梯度后一起更新。这次更新共用了 8 张。试把副本 D 设为 2，单次样本数 b 设为 4，累积轮数 A 设为 1。再把 A 翻倍，先猜总数。"]}],
+    tip:["Only replicas reading different samples multiply the batch. Count every round before the update.","只有处理不同样本的数据副本才会扩大批次。还要数清一次更新前累积了几轮。"],
+    detail:{level:"deeper",title:["Batch size and gradient accumulation","批大小与梯度累积"],blocks:[
+      {text:["Start with the training loop from L6. Each of D data replicas processes b examples in one microbatch. All replicas keep their parameters fixed for A microbatches before stepping together.","回到 L6 的训练循环。D 个数据副本各自处理大小为 b 的微批。每个副本连续做 A 次前向与反向，期间参数保持不变，最后一起更新。"]},
       {math:"B_{\\mathrm{global}}=D\\,b\\,A",
         text:["With four replicas, eight examples each and two accumulation rounds, one update consumes 64 examples. Count only replicas reading different data. Splitting a layer over two more GPUs does not double the batch.","4 个副本各读 8 个样本，累积 2 轮，合计 64 个样本。只数处理不同数据的副本。把一层拆给两张卡计算，批大小不会因此翻倍。"]},
       {math:"g=\\frac{1}{D}\\sum_{r=1}^{D}\\sum_{a=1}^{A}\\frac{g_{r,a}}{A}",
         text:["For equal counts and mean losses, clear gradients once and divide each loss by A. With PyTorch DDP, wrap both forward and backward of the first A−1 rounds in no_sync(). The last backward synchronizes. Unscale if needed, clip the global gradient, then step once.","各微批等大且损失取均值时，先清一次梯度，每次损失除以 A。使用 PyTorch DDP 时，前 A−1 轮的前向与反向都放进 no_sync()。最后一次反向负责同步。若有损失缩放，先还原梯度，再裁剪全局梯度并更新一次。"]},
-    ],
-    tip:["Why might BatchNorm still behave differently from processing one large batch? Which examples contributed to each forward pass?","即便梯度能累积，BatchNorm 为何仍可能与大批次训练不同？想想每次前向统计量用了哪些样本。"],
+    ]},
   },
   {
-    label:["Reduce","梯度归约"], heading:["Whose average are we taking?","每个词元的权重相同吗？"],
-    intro:["Back in L7, captions contain padding. A rank is one process in the communication group. Rank 0 sees two valid token gradients [1, 3], rank 1 sees [8]. The local means are 2 and 8.","L7 的描述序列含填充。通信组内的每个进程有一个编号 rank。进程 0 有两个有效词元，梯度为 [1, 3]，进程 1 只有 [8]。局部均值分别是 2 和 8。"],
-    blocks:[
+    label:["Reduce","梯度归约"], heading:["Keep replicas together","怎样让两份模型同步更新？"],
+    intro:["Each copy sees different errors. If one gradient is 2 and the other is 8, updating independently would pull the copies apart.","两份模型看到的错误不同。一个算出的梯度为 2，另一个为 8，各自更新就会渐渐偏离。"],
+    blocks:[{text:["Distributed data parallelism (DDP) normally averages gradients. Both replicas use 5, then run the same optimizer step. With unequal token counts, a mean of means can weight tokens unequally.","分布式数据并行（DDP）通常把梯度取平均。两份模型都用 5，按相同的优化器状态和规则更新。若两边有效词元数不同，直接平均两个均值会让每个词元的分量不一样。"]}],
+    tip:["Start from identical weights and optimizer state. Share the gradient before updating.","从相同权重和优化器状态出发，先同步梯度，再做相同的更新。"],
+    detail:{level:"deeper",title:["Unequal token counts and empty ranks","不同有效词元数与空进程"],blocks:[
+      {text:["Back in L7, captions contain padding. A rank is one process in the communication group. Rank 0 sees two valid token gradients [1, 3], rank 1 sees [8]. The local means are 2 and 8.","L7 的描述序列含填充。通信组内的每个进程有一个编号 rank。进程 0 有两个有效词元，梯度为 [1, 3]，进程 1 只有 [8]。局部均值分别是 2 和 8。"]},
       {math:"\\frac{2+8}{2}=5,\\qquad \\frac{1+3+8}{3}=4",
         text:["AllReduce with SUM gives the same sum to each rank. Default DDP effectively averages across ranks. Averaging local means gives equal weight to each rank. The desired mean here gives equal weight to each valid token.","SUM 型 AllReduce 让每个进程拿到同一个总和。默认 DDP 的效果是跨进程取平均。直接平均局部均值会让每个进程权重相同，而本题要求每个有效词元权重相同。"]},
       {math:"N=\\sum_r n_r,\\quad L_r=\\frac{D}{N}\\sum_{i=1}^{n_r}\\ell_{ri}",
         text:["Reduce the valid counts first. Backpropagate this scaled local sum so DDP’s division by D leaves the global mean. Count the entire accumulation window. A rank with no valid tokens still participates with a differentiable zero. If N is zero, all ranks skip the update together.","先汇总整个累积窗口的有效词元数 N。各进程对按图中比例缩放的局部损失和做反传，DDP 再除以 D，恰得到全局均值。局部没有有效词元时仍以可求导的零参加同步。N 为零时所有进程一起跳过更新。"]},
-    ],
-    tip:["If rank 1 alone skips a collective, what will rank 0 be waiting for?","如果只有进程 1 跳过一次集合通信，进程 0 会在等什么？"],
+    ]},
   },
   {
+    optional:{level:"advanced",title:["Throughput and MFU","吞吐和 MFU"]},
     label:["MFU","利用率"], heading:["Follow the slowest rank","用最慢进程的时间算吞吐"],
     intro:["Time a warmed-up interval of complete updates, including input stalls, synchronization and optimizer work. Wait for device work before stopping the timer. Use elapsed time on the critical path.","预热后测量连续多次完整更新，把等数据、同步和优化器耗时都算进去。停止计时前等设备执行完毕，按决定整步结束时间的关键路径计算。"],
     blocks:[
@@ -35,6 +40,7 @@ export const sections: ChapterSection[] = [
     tip:["Can a busy GPU report high device activity while spending much of its time on recomputation?","大量重算时，设备忙碌率很高，模型算力利用率一定很高吗？"],
   },
   {
+    optional:{level:"advanced",title:["Ring AllReduce","环形同步成本"]},
     label:["Ring","环形通信"], heading:["Estimate the visible cost of synchronization","估算同步拖慢一步的时间"],
     intro:["Split a gradient buffer of S bytes into D equal chunks. In a ring, reduce-scatter leaves each rank holding one summed chunk. All-gather circulates the reduced chunks so every replica can update all its weights.","把 S 字节的梯度缓冲区均分为 D 块。环形 reduce-scatter 结束时，每个进程拿到一块已求和的梯度。all-gather 再传遍这些块，让每个副本都能更新完整权重。"],
     blocks:[
@@ -50,30 +56,40 @@ export const sections: ChapterSection[] = [
     tip:["At fixed bandwidth, what dominates when the buffer shrinks and D grows?","带宽固定，梯度很小而进程数增加，哪项开销开始主导？"],
   },
   {
-    label:["Memory","显存账单"], heading:["Count bytes before tuning the batch","调批大小前先算显存"],
-    intro:["Specify an implementation. Assume BF16 weights and gradients, a separate FP32 master copy, and two FP32 Adam moments. Automatic mixed precision alone does not imply this layout.","先约定实现。这里用 BF16 权重与梯度，另存 FP32 主权重和两个 FP32 Adam 状态。只知道使用了自动混合精度，还无法推出这种存储布局。"],
-    blocks:[
+    label:["Memory","显存账单"], heading:["What fills GPU memory?","显存都用在哪里？"],
+    intro:["A model may fit for prediction but fail during training. Imagine keeping a second set of numbers for gradients, plus notes on previous updates.","同一个模型，能做预测却可能无法训练。除了权重，反传需要梯度，优化器还得记住过去的更新信息。"],
+    blocks:[{text:["For one million FP32 weights, each copy costs 4 MB. Weights, gradients and two Adam moment buffers take about 16 MB together. Intermediate activations also take space and usually grow with the batch.","100 万个 FP32 数占 4 MB。权重、梯度和 Adam 的两份统计量共约 16 MB。还要留出激活和临时空间，批次越大，激活通常越多。"]}],
+    tip:["Reducing the batch can shrink activations. It cannot shrink a fixed model’s weights.","减小批次可以减少激活，却不会缩小模型本身的权重。"],
+    detail:{level:"deeper",title:["A mixed-precision memory budget","混合精度下的显存账单"],blocks:[
+      {text:["Specify an implementation. Assume BF16 weights and gradients, a separate FP32 master copy, and two FP32 Adam moments. Automatic mixed precision alone does not imply this layout.","先约定实现。这里用 BF16 权重与梯度，另存 FP32 主权重和两个 FP32 Adam 状态。只知道使用了自动混合精度，还无法推出这种存储布局。"]},
       {math:"M_{\\mathrm{state}}=P(2+2+4+4+4)=16P\\ \\mathrm{bytes}",
         text:["One million parameters take 16 MB, about 15.26 MiB. Keeping weights, gradients and moments all in FP32 with no master copy happens to give the same total. List tensors before comparing precision policies.","100 万个参数合计 16 MB，约 15.26 MiB。若权重、梯度和两份矩估计全用 FP32 且无额外主副本，合计恰好也一样。比较精度策略前先列出张量。"]},
       {math:"M_{\\mathrm{peak}}\\gtrsim M_{\\mathrm{resident}}+M_{\\mathrm{live\\ activations}}",
         text:["This rough budget assumes resident state coexists with saved activations. Also allow for temporary gathers, workspaces and allocator overhead. Cutting the microbatch usually shrinks activations while leaving the parameter count unchanged.","粗估时假设常驻状态与保存的激活同时存在。还需为临时聚合、工作区和分配器开销留余量。缩小微批通常能减少激活，参数数量保持不变。"]},
-    ],
-    tip:["If the model state already exceeds one GPU, which term can gradient accumulation actually shrink?","若仅模型状态就放不下，梯度累积配合减小微批能缩小哪一项？"],
+    ]},
   },
   {
-    label:["Shards","并行切分"], heading:["Split examples, states or matrix products?","切数据、切状态，还是切矩阵？"],
-    intro:["Plain data parallelism replicates the model. ZeRO progressively shards optimizer state, then gradients, then weights. Fully sharded training gathers parameters for the active layer group and can reduce-scatter gradients back to their owners.","普通数据并行复制完整模型。ZeRO 逐级切分优化器状态、梯度、权重。全分片训练按需聚合当前层组的参数，再用 reduce-scatter 把归约后的梯度分给对应进程。"],
-    blocks:[
+    label:["Shards","并行切分"], heading:["What should we split?","怎样分工？"],
+    intro:["Consider a large image classifier. The best split depends on what no longer fits or what takes too long.","想象要训练一个大图像分类器。先找出哪里放不下、哪里耗时，再选分工方式。"],
+    comparison:[
+      {label:["Data","数据并行"],text:["Different images → same full model on each device","不同图片 → 各卡各跑一份完整模型"]},
+      {label:["Tensor","张量并行"],text:["One wide layer → split the matrix across devices","一层太宽 → 各卡分别计算一部分矩阵"]},
+      {label:["Pipeline","流水线并行"],text:["Earlier layers → send activations → later layers","前几层 → 传递激活 → 后几层"]},
+    ],
+    blocks:[{text:["A fourth option is to distribute stored training state. For example, each GPU can own a different part of the optimizer history. Communication can limit speedups.","还有一种办法是分摊训练状态，例如每张卡只保存一部分优化器历史。交换数据也要花时间，加卡未必等比例加速。"]}],
+    tip:["Data parallelism splits examples, tensor parallelism splits an operation, and pipeline parallelism splits layers.","数据并行分样本，张量并行拆同一个算子，流水线并行分层。"],
+    detail:{level:"deeper",title:["ZeRO and tensor splits","状态分片与矩阵切分"],blocks:[
+      {text:["Plain data parallelism replicates the model. ZeRO progressively shards optimizer state, then gradients, then weights. Fully sharded training gathers parameters for the active layer group and can reduce-scatter gradients back to their owners.","普通数据并行复制完整模型。ZeRO 逐级切分优化器状态、梯度、权重。全分片训练按需聚合当前层组的参数，再用 reduce-scatter 把归约后的梯度分给对应进程。"]},
       {math:"M_0=16P,\\ M_1=(4+12/D)P,\\ M_2=(2+14/D)P,\\ M_3=16P/D",
         text:["Under the previous layout, count the master copy with the optimizer. These ideal per-rank budgets exclude transient buffers. More sharding can add communication even when the input partition stays fixed.","沿用上一节的布局，主权重算入优化器状态。这里是每个进程的理想常驻量，不含临时缓冲。即便数据切分不变，更深的分片也可能带来额外通信。"]},
       {math:"X[W_1\\ W_2]=[XW_1\\ XW_2],\\quad XW=X_1W_1+X_2W_2",
         text:["Tensor parallelism splits one operation. Splitting output columns gives features to concatenate. Splitting the reduction dimension gives partial sums to add. Compatible adjacent layers can keep features split. Put frequent collectives on fast links.","张量并行拆分单次运算。按输出列切分，结果沿特征轴拼接。按内积维切分，局部结果相加。若相邻层布局匹配，特征可继续分片。频繁通信尽量放在高速互联内。"]},
       {text:["Follow one microbatch. Data-parallel (DP) replicas process different examples. Ranks within each DP group synchronize gradients for corresponding parameters across replicas. FSDP also shards model state within a DP group. Regathering weights in backward costs bandwidth if they were released after forward. Tensor parallel (TP) ranks cooperate within a layer. Pipeline parallel (PP) stages own successive layers and send activations forward and gradients back. Only the DP degree multiplies distinct examples.",
         "跟踪一个微批次。数据并行（DP）的不同副本处理不同样本。同一 DP 组内的进程同步各副本中对应参数的梯度。FSDP 还在 DP 组内切分模型状态，若前向后释放完整权重，反向前重新聚合会多用带宽。张量并行（TP）在层内协作。流水线并行（PP）各阶段负责连续的层，向前发送激活值，向后传梯度。只有 DP 的副本数会放大独立样本数。"]},
-    ],
-    tip:["With eight GPUs grouped as two data replicas of four tensor shards, what multiplier belongs in the batch formula?","八张卡分为两个数据副本，每个副本有四个张量分片，全局批次公式该乘几？"],
+    ]},
   },
   {
+    optional:{level:"advanced",title:["Pipeline bubbles","流水线空闲时间"]},
     label:["Pipeline","流水线"], heading:["See the fill and drain slots","看见流水线填充与排空"],
     intro:["Assign successive layers to p stages. Send activations forward and their gradients backward. Split one replica’s batch into m microbatches. The next stage starts a microbatch one slot after its predecessor.","把连续层放在 p 个阶段，向后续阶段发送激活，反向传回激活梯度。将一个副本的批拆成 m 个微批。每个微批在相邻阶段的启动时间相差一格。"],
     blocks:[
@@ -85,6 +101,7 @@ export const sections: ChapterSection[] = [
     tip:["Why can one slow stage limit throughput even after the pipeline fills?","流水线填满后，为什么一个慢阶段仍会限制吞吐？"],
   },
   {
+    optional:{level:"advanced",title:["Activation memory","用计算换显存"]},
     label:["Recompute","激活重算"], heading:["Trade saved activations for another forward pass","用额外前向换激活空间"],
     intro:["Backward needs intermediate values. Save only segment inputs during the first forward pass. During backward, rerun each segment from its saved input and release intermediates after use.","反传需要中间值。第一次前向只存分段入口，反向时从入口重跑该段，用完就释放段内中间值。"],
     blocks:[
@@ -96,6 +113,7 @@ export const sections: ChapterSection[] = [
     tip:["Why does one huge segment have a high replay peak in this model?","在这个模型中，为什么把所有层放进一段反而会让重算峰值升高？"],
   },
   {
+    optional:{level:"advanced",title:["Training checkpoints","恢复训练状态"]},
     label:["Resume","故障恢复"], heading:["Recover a consistent optimizer step","恢复到一致的训练步"],
     intro:["Activation checkpoints live within a step. To recover after process failure, persist a training snapshot at a well-defined boundary, for example after the optimizer and scheduler advance and gradients are cleared.","激活检查点服务于一次反传。若要从进程故障中恢复，需要在约定边界持久化训练快照，例如优化器和调度器已推进且梯度已清空时。"],
     blocks:[
@@ -106,6 +124,7 @@ export const sections: ChapterSection[] = [
     tip:["Step 101 lacks a shard and step 100 is complete. Which snapshot could every rank safely use?","第 101 步少一片，第 100 步完整。所有进程可以共同恢复到哪一步？"],
   },
   {
+    optional:{level:"advanced",title:["Five CPU checks","五格 CPU 模拟"]},
     codeCells:true,
     label:["CPU lab","代码核验"], heading:["Test invariants without a cluster","在单机上验证训练不变量"],
     intro:["Use NumPy on CPU. These deterministic checks simulate arithmetic and recovery. To measure real throughput, profile an actual training run.","使用 CPU 和 NumPy。下面的确定性练习模拟数值计算和恢复过程。实际训练吞吐需要在真实训练环境中测量。"],
@@ -119,6 +138,7 @@ export const sections: ChapterSection[] = [
     tip:["Before scaling to a cluster, which CPU reference would catch the wrong loss denominator?","扩展到集群前，哪个单机基准可以发现损失分母选错？"],
   },
   {
+    optional:{level:"advanced",title:["Bandwidth and compute","带宽与算力"]},
     label:["GPU memory","单卡访存"], heading:["When does moving data limit throughput?","什么时候搬数据会拖慢计算？"],
     intro:["A GPU can run out of bandwidth before it runs out of arithmetic. Follow a tile of C = AB from high-bandwidth memory (HBM) into the chip.","GPU 的计算单元可能在等数据。用一次 C = AB 方阵乘法，追踪一块数据怎样从高带宽显存（HBM）进入芯片。"],
     blocks:[
@@ -134,9 +154,12 @@ export const sections: ChapterSection[] = [
     tip:["At 128 TFLOP/s and 1000 GB/s, why does doubling n from 384 to 768 raise the time floor while the throughput ceiling stays fixed?","峰值 128 TFLOP/s、带宽 1000 GB/s 时，n 从 384 翻到 768，为什么吞吐上界不变，耗时下界却增加了？"],
   },
   {
-    label:["Precision","混合精度"], heading:["Range, rounding and loss scaling","动态范围、舍入与损失缩放"],
-    intro:["FP16 and BF16 each use two bytes. The exponent sets the range. Fraction bits determine the gap between nearby values at the same exponent.","FP16 和 BF16 都占两字节。指数决定范围，尾数的小数位数决定同一指数区间内相邻数的间距。"],
-    blocks:[
+    label:["Precision","混合精度"], heading:["Why mix precision levels?","为什么要混用不同精度？"],
+    intro:["Think of rounding 0.004 to two decimal places. Once it becomes zero, multiplying by 100 cannot recover it. A very small gradient can similarly vanish in FP16.","把 0.004 四舍五入到小数点后两位，得到 0，事后乘 100 也找不回来。很小的梯度用 FP16 表示时也可能归零。"],
+    blocks:[{text:["Use lower precision for suitable matrix operations and higher precision for sensitive calculations. FP16 training can scale the loss before backpropagation, then unscale gradients before clipping and updating. Excessive scaling can overflow.","合适的矩阵计算可用低精度，敏感计算保留高精度。用 FP16 训练时，可以在反传前放大损失，在裁剪和更新前还原梯度。放大过头又可能溢出。"]}],
+    tip:["Mixing precision can save memory or time. Check small gradients and overflow.","混合精度可节省显存或时间。要检查小梯度是否消失、数值是否溢出。"],
+    detail:{level:"deeper",title:["FP16, BF16 and loss scaling","FP16、BF16 与损失缩放"],blocks:[
+      {text:["FP16 and BF16 each use two bytes. The exponent sets the range. Fraction bits determine the gap between nearby values at the same exponent.","FP16 和 BF16 都占两字节。指数决定范围，尾数的小数位数决定同一指数区间内相邻数的间距。"]},
       {math:"\\begin{aligned}\\text{FP32}&:1+8+23\\\\\\text{FP16}&:1+5+10\\\\\\text{BF16}&:1+8+7\\end{aligned}",
         text:["Read each split as sign, exponent and fraction. FP16 peaks at 65504 and its smallest positive subnormal is 2⁻²⁴. BF16 shares FP32’s exponent width but rounds 1.001 to 1. The lab rounds ties to even and keeps subnormals. Some hardware flushes them to zero.",
         "依次为符号、指数和小数位。FP16 最大有限值为 65504，最小正次正规数为 2⁻²⁴。BF16 与 FP32 的指数位数相同，却会把 1.001 舍入到 1。实验采用就近舍入，中点取偶，保留次正规数。某些硬件会把次正规数冲为零。"]},
@@ -145,7 +168,6 @@ export const sections: ChapterSection[] = [
         "在反传前放大损失，保护微小的 FP16 梯度。累积期间固定 S，累积完统一还原，再裁剪和更新。动态缩放器遇到非有限梯度可跳过更新并降低 S。缩放无法修复前向溢出。BF16 通常无需梯度缩放。"]},
       {text:["Use autocast to select precision per operation. Matrix multiplies may use low-precision inputs. FP32 accumulation or computation can protect softmax, cross entropy and normalization reductions from accumulated error or overflow. Check the device and kernel policy.",
         "autocast 按算子选择精度。矩阵乘可以接收低精度输入。Softmax、交叉熵及归一化涉及求和、平方等归约，采用 FP32 累加或计算有助于减少误差累积和溢出。具体策略取决于设备与内核。"]},
-    ],
-    tip:["A gradient is already zero after a cast. Why can multiplying it by 65536 now never recover it?","梯度转换后已变成零。此时再乘 65536 为什么无法补救？"],
+    ]},
   },
 ]

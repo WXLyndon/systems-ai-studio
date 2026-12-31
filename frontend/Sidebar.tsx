@@ -13,7 +13,7 @@ export function Sidebar({study, select, close, review}: {study: Study;select:(id
   const [stars,setStars] = useState(false)
   const [folded,setFolded] = useState<number[]>([])
   const en = study.language==='en'
-  const {core,steps}=overview(study)
+  const {core,steps,workshops}=overview(study)
   const search = query.toLowerCase().trim()
   const visible = lessons.filter(l => (!stars || study.entries[l.id]?.favorite)
     && [`L${l.id}`, `Lecture ${String(l.id).padStart(2,'0')}`, ...l.title, ...l.topic, ...(l.keywords ?? []), ...(workshopFor(l.id)?.title??[])].join(' ').toLowerCase().includes(search))
@@ -28,7 +28,7 @@ export function Sidebar({study, select, close, review}: {study: Study;select:(id
       <button className="daily-link" aria-haspopup="dialog" aria-label={en?'Daily review':'每日复习'} onClick={review}>
         <span><Layers size={16}/>{en?'Daily review':'每日复习'}<small>{en?'10 min':'10 分钟'}</small><ChevronRight size={14}/></span>
         <span>{en?'Core':'核心掌握'} <b>{core.done}/{core.total}</b>
-          {en?'Workshop':'专项步骤'} <b>{steps.done}/{steps.total}</b></span>
+          {en?'Workshops incl. extras':'专项含选练'} <b>{steps.done}/{steps.total}</b></span>
       </button>
       <div className="search-row">
         <label className="search"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)}
@@ -70,11 +70,11 @@ export function Sidebar({study, select, close, review}: {study: Study;select:(id
             </button>
           })}
           {expanded && items.map(({id})=>{
-            const practice=workshopFor(id)
+            const practice=workshops.find(w=>w.lesson===id)
             return practice && <button key={practice.key} className="outline-item workshop-link"
-              aria-current={workshop===practice?'page':undefined} onClick={()=>select(id,true)}>
-              <Code2 size={16}/><span>{compact(practice.title,study.language)}</span>
-              <small>{study.entries[id]?.chapters?.[practice.key]?.known?.length??0} / {practice.size}</small>
+              aria-current={workshop?.key===practice.key?'page':undefined} onClick={()=>select(id,true)}>
+              <Code2 size={16}/><span>{compact(practice.title,study.language)}{practice.key==='capstone'&&(en?' · Basic':' · 基础')}</span>
+              <small>{practice.done} / {practice.size}</small>
             </button>
           })}
         </div>

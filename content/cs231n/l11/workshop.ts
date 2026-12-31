@@ -73,6 +73,32 @@ export const steps:ChapterSection[] = [
     ],
     tip:["Expect aeafagaha, 17,472 parameters, 279,552 state bytes and 2,260,992 FLOPs. Which terms grow quadratically with sequence length?","核对 aeafagaha、17,472 个参数、279,552 字节状态和 2,260,992 FLOPs。哪几项随序列长度平方增长？"],
   },
+  {
+    label:["Fit","训练与对照"],heading:["Can the model learn eight strings?","模型能记住八条短串吗？"],
+    intro:["Start with the untrained decoder. Predict which loss should fall after repeating the same batch. Keep the data and learning rate fixed.",
+      "先用未训练的解码器测一次损失。固定数据和学习率，反复训练同一批短串。猜一猜，哪种顺序的损失会下降？"],
+    blocks:[
+      {text:["Each of 8 rows has 8 targets. Flatten the first two axes of the scores to get 64 predictions, each over 8 characters. Match them to the 64 target IDs in the same order.",
+        "8 行各有 8 个目标。把分数的前两维合并，得到 64 行，每行给 8 个字符打分。目标也按同一顺序排成 64 个编号。"]},
+      {text:["Zero gradients, predict, compute cross-entropy, backpropagate, then update. Repeat 80 times. Compare the original strings with the same cues and reversed markers, without updating again.",
+        "清空梯度，前向计算，求交叉熵，反传，再更新。重复 80 次。然后停下更新，比较原串与提示字符相同、标记顺序相反的短串。"]},
+    ],
+    tip:["A falling training loss checks the training loop. Reversing the pattern probes what was learned. It is not an independent estimate of real-world performance.",
+      "训练损失下降说明模型学会了拟合。换序能检查它依赖什么规律，实际泛化能力还需要独立数据验证。"],
+  },
+  {
+    label:["Generate","生成与检验"],heading:["Generate without the answer key","只给开头，让模型自己续写"],
+    intro:["Feed b alone. Predict one character, append it, then repeat. Compare with the expected pattern only after decoding.",
+      "先只输入 b。预测一个字符，接到末尾，再把新前缀送回模型。生成结束后才拿目标串核对。"],
+    blocks:[
+      {text:["Use evaluation mode with gradients off. Read the last row of logits and take the largest score. The model accepts eight inputs and can therefore predict a ninth character.",
+        "切换到评估模式，关闭梯度。取最后一行原始分数（logits），选得分最高的字符。模型最多读 8 个输入，所以能预测第 9 个字符。"]},
+      {text:["Try a different cue and a longer prefix. Then change only the suffix of an input. Earlier logits should stay fixed. Compare with attention that can see the future.",
+        "换一个提示字符，再从较长的前缀开始。最后只改输入后半段，前半段分数应该不变。对照能看未来的注意力，确认实验确实能发现泄漏。"]},
+    ],
+    tip:["Training supplies the true prefix. During generation each choice becomes part of the next input. A correct sample alone cannot prove causality.",
+      "训练时给真实前文，生成时每次选择都会进入下一轮输入。生成正确还要配合前缀检验，才能排查未来信息泄漏。"],
+  },
 ]
 
 export const readiness:Pair[] = [

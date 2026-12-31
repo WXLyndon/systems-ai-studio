@@ -61,9 +61,11 @@ test('restore compares confirmed workshop steps even when lecture totals or coun
   assert.deepEqual(changes.map(({lesson,before,after,size,removed})=>[lesson,before,after,size,removed]),[
     [2,8,0,8,[1,2,3,4,5,6,7,8]],
     [6,3,3,7,[5,7]],
-    [11,0,1,6,[]],
+    [11,0,1,8,[]],
   ])
   const empty=readStudy({entries:{}})
+  const basic=readStudy({entries:{11:{capstoneKnown:[0,1,2,6,7]}}})
+  assert.deepEqual(workshopChanges(basic,backup).find(row=>row.lesson===11).removed,[2,3,7,8])
   assert.ok(workshopChanges(empty,current).every(row=>row.before===0 && !row.removed.length))
   assert.deepEqual(writeStudy(current),raw)
 })

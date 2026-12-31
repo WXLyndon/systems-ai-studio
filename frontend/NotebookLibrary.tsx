@@ -57,6 +57,7 @@ function Comparison({study,candidate,t}:{study:Study;candidate:Candidate;t:Trans
         {workshops.map(({key,lesson,title,size,before,after,removed,answers,section,open})=>
           <tr key={key}>
             <th>L{lesson} · {t(title[1],title[0])}
+              {key==='capstone' && <div>{t('记录编号 1–3 为共用，4–6 为工程选学，7–8 为基础训练与生成。','Record IDs 1–3 are shared, 4–6 are optional engineering, 7–8 are basic training and generation.')}</div>}
               {!!removed.length && <div className="loss">{t('将清除完成标记','Completion marks lost')} · {removed.join(', ')}</div>}
               {!!answers.length && <div className="loss">{answerLoss(answers)}</div>}
               {open!==undefined && <div>{open?t('主讲作业 → 专项','Assignment → Workshop')

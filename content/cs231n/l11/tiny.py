@@ -48,6 +48,9 @@ def merge_heads(z):
 
 def attention(q, k, v, valid_keys=None):
     t = q.size(-2)
+    if valid_keys is not None:
+        if valid_keys.dtype != torch.bool or valid_keys.shape != (q.size(0), t):
+            raise ValueError("Expected a boolean (batch, time) mask / 需要布尔矩阵（批大小，位置数）")
     if valid_keys is not None and not valid_keys[:, 0].all():
         raise ValueError("A causal row needs a visible first key. Use nonempty right-padded inputs.")
     # Task: Scale QKᵀ, block future and invalid keys, normalize over keys. / 缩放点积，遮住未来与填充键，再沿键轴归一化。
@@ -79,6 +82,10 @@ out, weights = attention(q, k, v)
 assert torch.count_nonzero(weights.triu(1)) == 0
 torch.testing.assert_close(weights.sum(-1), torch.ones_like(weights[..., 0]))
 torch.testing.assert_close(out, F.scaled_dot_product_attention(q, k, v, is_causal=True))
+# A different head width catches a divisor fixed at √8.
+small = q[..., :3]
+torch.testing.assert_close(attention(small, k[..., :3], v)[0],
+                           F.scaled_dot_product_attention(small, k[..., :3], v, is_causal=True))
 # Check the intersection on padded queries too. Their outputs are discarded by the loss.
 valid_keys = torch.arange(5)[None, :] < torch.tensor([[3], [5]])
 masked_out, masked = attention(q, k, v, valid_keys)
@@ -136,6 +143,15 @@ with torch.no_grad():
     delta = (logits - model(changed)).abs()
     assert delta[:, :T//2].max() == 0 and delta[:, T//2:].max() > 0
     print("logits", logits.shape, "prefix change", delta[:, :T//2].max().item())
+
+# Control: change a future value only. / 对照实验，只改变最后一个值。
+future_v = v.clone()
+future_v[:, :, -1] += 1
+torch.testing.assert_close(attention(q, k, future_v)[0][:, :, :-1], out[:, :, :-1])
+full_change = (F.scaled_dot_product_attention(q, k, future_v)
+               - F.scaled_dot_product_attention(q, k, v))[:, :, :-1].abs().max()
+assert full_change > 0
+print("without a mask, earlier outputs changed by up to", full_change.item())
 
 # %% Overfit · 单批训练
 N, WARM, PEAK = 80, 5, 0.01

@@ -1,4 +1,5 @@
 import { sections } from '../../content/cs231n/l11/sections'
+import { path } from '../../content/cs231n/l11/path'
 import python from '../../content/cs231n/l11/distributed.py?raw'
 import type { LessonView } from '../Reader'
 import { chapterNotebook, StudyChapter } from '../StudyChapter'
@@ -12,5 +13,5 @@ const next:Pair=['For a final check, sketch two data replicas each split over fo
 const link:[string,string]=["https://docs.pytorch.org/docs/2.11/generated/torch.nn.parallel.DistributedDataParallel.html","PyTorch · DDP"]
 
 export default function Distributed(props:LessonView) {
-  return <StudyChapter {...props} chapter={{...practice,labs,assignment,link,next}}/>
+  return <StudyChapter {...props} chapter={{...practice,path,labs,assignment,link,next}}/>
 }

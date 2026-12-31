@@ -399,14 +399,18 @@ class JournalTests(unittest.TestCase):
         data["entries"]["11"].update(capstoneOpen=True, capstoneSection=5,
                                      capstoneAnswers={"0": 1, "5": 0}, capstoneKnown=[0, 5])
         self.assertEqual(self.put(self.preview(data)[1]["state"], 1)[0], 200)
-        for key, value in [("capstoneOpen", 1), ("capstoneSection", 6), ("capstoneKnown", [3, 3]),
-                           ("capstoneAnswers", {"6": 0}), ("capstoneAnswers", {"0": 3})]:
+        for key, value in [("capstoneOpen", 1), ("capstoneSection", 8), ("capstoneKnown", [3, 3]),
+                           ("capstoneAnswers", {"8": 0}), ("capstoneAnswers", {"0": 3})]:
             with self.subTest(field=key):
                 invalid = self.request()[1]["state"]
                 invalid["entries"]["11"][key] = value
                 self.assertEqual(self.preview(invalid)[0], 400)
                 self.assertEqual(self.put(invalid, 2)[0], 400)
         self.assertEqual(self.request()[1], {"revision": 2, "state": data})
+        data["entries"]["11"].update(capstoneSection=7, capstoneAnswers={"0": 1, "5": 0, "6": 2, "7": 1},
+                                     capstoneKnown=[0, 5, 6, 7])
+        self.assertEqual(self.put(self.preview(data)[1]["state"], 2)[0], 200)
+        self.assertEqual(self.request()[1], {"revision": 3, "state": data})
 
     def test_foundations_and_l2_backup_keep_distinct_boundaries(self):
         old = study("shared notes")

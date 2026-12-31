@@ -238,8 +238,8 @@ test('causal prefix invariance has an unmasked negative control and a NumPy base
 })
 
 test('L11 counts data replicas and synchronizes corresponding gradients within each DP group',()=>{
-  assert.match(distributed[0].blocks[0].text[0],/count only replicas/i)
-  const [en,zh]=distributed[5].blocks.find(b=>b.text[0].includes('FSDP')).text
+  assert.match(distributed[0].detail.blocks.find(b=>b.math).text[0],/count only replicas/i)
+  const [en,zh]=distributed[5].detail.blocks.find(b=>b.text[0].includes('FSDP')).text
   assert.match(en,/replicas process different examples/i)
   assert.match(en,/within each DP group/i)
   assert.match(zh,/不同副本处理不同样本/)

@@ -19,6 +19,10 @@ export async function checkElectiveNotes(page,url) {
     await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/journal') && r.request().method()==='PUT'),
       page.locator('article .excerpt').click()])
     const note=await page.locator('#notes').inputValue()
+    if(id===13){
+      assert.match(note,/Diffusion/)
+      assert.equal(await page.locator('article a[href$="lecture_14.pdf"]').count(),1)
+    }
     assert.ok(note.startsWith('my notes\n\n> '))
     assert.equal(state.entries[id].note,note)
     assert.equal(state.entries[id].answer,lesson.quiz.correct)

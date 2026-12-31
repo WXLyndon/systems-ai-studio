@@ -3,17 +3,20 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import katex from 'katex'
 import {steps,checks,readiness} from '../content/cs231n/l11/workshop.ts'
+import {tinyCore,tinyEngineering} from '../content/cs231n/l11/workshopPractice.ts'
 import {starter} from '../frontend/starter.ts'
 import {chunkWeights,sampling,strategies,example,uniformWeights,schedule,groups,budget,vocab} from '../frontend/capstone/model.ts'
 import {activeKey,mainKey,readStudy,writeStudy,updateProgress} from '../frontend/progress.ts'
 
 test('each step has bilingual guidance, valid KaTeX and a separate check',()=>{
   const pair=([en,zh])=>{assert.match(en,/[a-z]/i);assert.match(zh,/\p{Script=Han}/u)}
-  assert.equal(steps.length,6)
-  assert.equal(readiness.length,steps.length)
+  assert.equal(steps.length,8)
+  assert.deepEqual([...tinyCore,...tinyEngineering].sort(),steps.map((_,i)=>i))
+  assert.equal(readiness.length,6)
+  readiness.forEach(pair)
   for(const [i,step] of steps.entries()){
     const q=checks[i]
-    for(const p of [step.label,step.heading,step.intro,step.tip,q.ask,q.why,readiness[i]])pair(p)
+    for(const p of [step.label,step.heading,step.intro,step.tip,q.ask,q.why])pair(p)
     for(const block of step.blocks){
       pair(block.text)
       if(block.math)katex.renderToString(block.math,{strict:'error',throwOnError:true,trust:false})
@@ -28,7 +31,10 @@ test('exercise generation removes the solutions but preserves cell order and che
   const source=readFileSync(new URL('../content/cs231n/l11/tiny.py',import.meta.url),'utf8')
   const split=code=>code.trim().split(/^# %% /m).slice(1)
   const solved=split(source),exercises=split(starter(source))
-  assert.equal(solved.length,steps.length)
+  assert.equal(solved.length,6)
+  const basic=readFileSync(new URL('../content/cs231n/l11/tiny_basic.py',import.meta.url),'utf8')
+  assert.equal(3+split(basic).length,tinyCore.length)
+  assert.doesNotMatch(starter(basic),/optimizer.step\(|return F.cross_entropy|\.argmax\(/)
   assert.equal(starter(source).match(/# TODO:/g).length,10)
   assert.equal(exercises.length,solved.length)
   for(const [i,cell] of exercises.entries()){

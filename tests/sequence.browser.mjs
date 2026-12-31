@@ -113,11 +113,11 @@ export async function checkSequenceLabs(page,url) {
 
   await page.locator('.catalog .workshop-link').filter({hasText:'Tiny Transformer'}).click()
   const steps=page.locator('.torch-steps button')
-  await steps.nth(4).waitFor()
+  await steps.nth(2).waitFor()
   const tiny=await script('l11/tiny.py')
   const exercise=await notebook('练习版 Notebook',starter(tiny))
   const reference=await notebook('参考版 Notebook',tiny)
-  assert.equal(await steps.count(),6)
+  assert.equal(await steps.count(),3)
   assert.equal((await code.textContent()).trim(),exercise[4])
   const shares=()=>page.locator('.tiny-weights tbody td:last-child').allTextContents()
   assert.deepEqual(await shares(),['48%','48%','4%'])
@@ -125,9 +125,16 @@ export async function checkSequenceLabs(page,url) {
   await slider('样本 8 长度').press('Home')
   assert.deepEqual(await shares(),['50%','50%','0%'])
   await narrow()
+  await button('基础 · 3/5').click()
+  const basic=tiny.split(/^# %% /m).slice(0,4).join('# %% ')+await script('l11/tiny_basic.py')
+  const basicExercise=await notebook('练习版 Notebook',starter(basic))
+  assert.equal(basicExercise.length,5)
+  assert.equal(basicExercise.join('').match(/# TODO:/g).length,7)
+  await notebook('参考版 Notebook',basic)
   await steps.nth(1).click()
   await slider('有效长度').press('Home')
   assert.match(await output.innerText(),/\[1, 0, 0, 0, 0, 0, 0, 0\]/)
+  await button('工程选学 · 3/3').click()
   await steps.last().click()
   await button('参考实现').click()
   assert.equal((await code.textContent()).trim(),reference[5])
@@ -140,13 +147,50 @@ export async function checkSequenceLabs(page,url) {
   assert.match(await output.last().innerText(),/acbe/)
   await page.getByText('已保存到本地',{exact:true}).waitFor()
   await page.reload()
-  await page.locator('.workshop p.score').filter({hasText:'6/6'}).waitFor()
+  await page.locator('.workshop p.score').filter({hasText:'3/3'}).waitFor()
+  await button('基础 · 3/5').waitFor()
   for(const [id,n] of [[7,10],[8,11]]){
     const entry=state.entries[id]
     assert.equal(entry['l'+id+'Section'],n-1)
     assert.equal(entry['l'+id+'Known'].length,n)
     assert.equal(Object.keys(entry['l'+id+'Answers']).length,n)
   }
+}
+
+export async function checkTinyBasics(page,url) {
+  let state={lesson:8,tab:'concepts',language:'zh',entries:{8:{l8Section:9}},
+    learningPath:{lessons:{8:{recap:true}}}}, revision=0
+  await page.route('**/api/journal',route=>{
+    const req=route.request()
+    if(req.method()==='PUT'){
+      state=req.postDataJSON().state
+      return route.fulfill({json:{revision:++revision}})
+    }
+    return route.fulfill({headers:{'X-Studio-Instance':'tiny'},json:{state,revision}})
+  })
+  const button=name=>page.getByRole('button',{name,exact:true})
+  await page.goto(url)
+  await button('综合实践 · Tiny Transformer').click()
+  await button('基础 · 0/5').waitFor()
+  assert.equal(await page.locator('.torch-steps button').count(),5)
+  const choices=[/a$/,/4$/,/U$/,/拟合了原顺序/,/末行/]
+  for(const [i,answer] of choices.entries()){
+    if(i) await button('下一步').click()
+    assert.match(await page.locator('.torch-steps [aria-current=step]').innerText(),new RegExp('^'+(i+1)))
+    await page.locator('.workshop .answers button').filter({hasText:answer}).click()
+    await button('我已运行并核对结果').click()
+    await button('基础 · '+(i+1)+'/5').waitFor()
+  }
+  await page.getByText('已保存到本地',{exact:true}).waitFor()
+  assert.deepEqual(state.entries[11].capstoneKnown,[0,1,2,6,7])
+  assert.ok(!state.entries[11].read)
+  await page.reload()
+  await button('基础 · 5/5').waitFor()
+  await button('工程选学 · 0/3').waitFor()
+  await button('已验证 · 撤销').click()
+  await button('基础 · 4/5').waitFor()
+  await page.locator('.workshop-back').click()
+  await page.locator('.path-recap').waitFor()
 }
 
 export async function checkSequencePath(page,url) {

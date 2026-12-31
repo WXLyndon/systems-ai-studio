@@ -30,6 +30,7 @@ function Recall({card,language}: {card:Card; language:LessonView['language']}) {
 }
 
 type Props=LessonView & {
+  route?:{order:number[];title:Pair;first:number}
   supplement?:{when:Pair[];cards:Card[];explain:(index:number,blocks:ReactNode)=>ReactNode}
   steps:ChapterSection[]
   checks:Question[]
@@ -38,14 +39,16 @@ type Props=LessonView & {
   activity:(index:number,en:boolean)=>ReactNode
 }
 
-export function Workshop({lesson,progress,language,patchProgress,capture,steps,checks,finish,children,activity,supplement}:Props) {
+export function Workshop({lesson,progress,language,patchProgress,capture,steps,checks,finish,children,activity,supplement,route}:Props) {
   const en=language==='en'
   const index=progress.section??0
   const section=steps[index], q=checks[index]
   const {choices,lines}=quizOptions(workshopFor(lesson.id)!.key,index,q.options)
   useMaterial([...q.ask,...lines].join('\n'),'check')
   const known=progress.known??[], answers=progress.answers??{}
-  const verified=steps.filter((_,i)=>known.includes(i)).length
+  const order=route?.order??steps.map((_,i)=>i)
+  const next=order[order.indexOf(index)+1]
+  const verified=order.filter(i=>known.includes(i)).length
   const done=known.includes(index), correct=answers[index]===q.correct
   const nav=useRef<HTMLDivElement>(null)
   function jump(i:number) {
@@ -58,9 +61,9 @@ export function Workshop({lesson,progress,language,patchProgress,capture,steps,c
   return <div className="l4 workshop">
     {children}
     <div className="torch-steps" ref={nav}>
-      <div className="row"><h3>{supplement?(en?'Study alongside lectures':'随讲补遗'):(en?'CPU workshop':'CPU 实践')}</h3><span className="score">{verified} / {steps.length}</span></div>
-      <div className="number-strip" style={navigationColumns(steps.length,6,3)}>{steps.map((s,i)=><button key={i} className={known.includes(i)?'good':''}
-        aria-current={index===i?'step':undefined} onClick={()=>jump(i)}>{i+1} · {compact(s.label,language)}</button>)}</div>
+      <div className="row"><h3>{route?compact(route.title,language):supplement?(en?'Study alongside lectures':'随讲补遗'):(en?'CPU workshop':'CPU 实践')}</h3><span className="score">{verified} / {order.length}</span></div>
+      <div className="number-strip" style={navigationColumns(order.length,6,3)}>{order.map((i,n)=><button key={i} className={known.includes(i)?'good':''}
+        aria-current={index===i?'step':undefined} onClick={()=>jump(i)}>{n+(route?.first??1)} · {compact(steps[i].label,language)}</button>)}</div>
     </div>
     {supplement && <p className="eyebrow">{compact(supplement.when[index],language)}</p>}
     <Title language={language} text={section.heading}/>
@@ -85,9 +88,9 @@ export function Workshop({lesson,progress,language,patchProgress,capture,steps,c
         onClick={()=>patchProgress({known:done?known.filter(i=>i!==index):[...known,index]})}>
         {done?(en?'Verified · Undo':'已验证 · 撤销'):supplement?(en?'Complete section':'确认完成本节'):
           (en?'I verified the output':'我已运行并核对结果')}</button>
-      {index<steps.length-1 && <button className="secondary" onClick={()=>jump(index+1)}>{en?'Next step':'下一步'}</button>}
+      {next!==undefined && <button className="secondary" onClick={()=>jump(next)}>{en?'Next step':'下一步'}</button>}
       <button className="excerpt" onClick={()=>capture(notes(section,true,language))}>{en?'Save to notes':'摘录到笔记'}</button>
     </div>
-    {verified===steps.length && <p className="score">{verified}/{steps.length} · {compact(finish,language)}</p>}
+    {verified===order.length && <p className="score">{verified}/{order.length} · {compact(finish,language)}</p>}
   </div>
 }

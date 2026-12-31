@@ -143,7 +143,23 @@ function Cost({en}:Props) {
   </>
 }
 
-const experiments=[Windows,Mask,Residual,Rates,Chunks,Cost]
+function Pattern({en,generate=false}:Props & {generate?:boolean}) {
+  const [cue,choose]=useState(0)
+  const [reverse,set]=useState(0)
+  const [length,grow]=useState(1)
+  const text=vocab[cue]+example(vocab[cue]).y
+  const changed=vocab[cue]+[...'hgfe'].map(m=>m+vocab[cue]).join('')
+  const result=generate?text.slice(0,length)+' → '+text[length]:reverse?changed:text
+  useMaterial('Expected pattern, not a trained prediction: '+result)
+  return <>
+    <Slider label={en?'Cue ID':'提示编号'} min={0} max={vocab.length-1} value={cue} set={choose}/>
+    {generate?<Slider label={en?'Prefix length':'已读长度'} min={1} max={windowSize} value={length} set={grow}/>:
+      <Switch choices={en?['Original','Reverse markers']:['原顺序','标记倒序']} index={reverse} set={set}/>}
+    <output>{en?'Expected pattern':'按规则核对'} · {result}</output>
+  </>
+}
+
+const experiments=[Windows,Mask,Residual,Rates,Chunks,Cost,Pattern,(props:Props)=><Pattern {...props} generate/>]
 const prompts=[
   ['Choose a token to expose its prefix and target.','点击字符，查看当前前缀与预测目标。'],
   ['Shorten the valid prefix. Which keys remain visible to a padded query? Does that row count toward the loss? Assume equal scores.','假设分数相等。缩短有效前缀，观察填充行仍能看到哪些键。这一行会计入损失吗？'],
@@ -151,6 +167,8 @@ const prompts=[
   ['Find the last warmup update and the cosine midpoint.','找出预热结束位置和余弦衰减的中点。'],
   ['The first six samples have eight targets each. Vary the last two lengths. Skip empty samples and groups. Which column matches the full token mean?','前六个样本各有八个有效目标。调整末两个样本的长度，空样本与空组跳过。哪一列符合整批词元平均？'],
   ['Shorten the prefix with the position table fixed at 8. Compare forward FLOPs.','位置表容量固定为 8。缩短前缀，比较前向计算量。'],
+  ['Keep the cue and reverse the markers. Which targets change? Compare losses in the notebook.','保持提示字符，反转标记顺序。哪些目标变了？在 Notebook 里对照损失。'],
+  ['Predict the next character. Check the rule here and the trained model in the notebook.','先猜下一字符。这里对照数据规则，模型的实际预测去 Notebook 里核验。'],
 ]
 
 export function Experiment({index,en}:Props & {index:number}) {

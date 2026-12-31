@@ -80,7 +80,7 @@ test('core mastery is independent of video, quiz scores, coding, electives and w
   const data=study({1:{...main},2:{practice:true,watched:true,l2Answers:full(2),foundationsKnown:[0]},
     3:{...main,reviewed:false},4:{...main,lab:false},7:{...main,read:false},12:{...main,watched:true,practice:true}})
   const result=overview(data)
-  assert.deepEqual(result.core,{done:1,total:9})
+  assert.deepEqual(result.core,{done:1,total:8})
   assert.deepEqual([result.videos,result.quizzes,result.coding,result.steps.done],[1,1,1,1])
   assert.deepEqual(overview(remember(data,{sections:[0,1,2,3,4,5,6,7,8,9]})).core,result.core)
 })
@@ -88,16 +88,21 @@ test('core mastery is independent of video, quiz scores, coding, electives and w
 test('core task and workshop totals follow grading rules and exclude optional lectures',()=>{
   const flags={watched:true,read:true,lab:true,practice:true,reviewed:true}
   const all=Object.fromEntries(coreLessons.map(({id})=>[id,{...flags,[mainKey(id)+'Answers']:full(id)}]))
+  all[11]={...flags,l11Answers:full(11)}
   all[12]={...flags,answer:0}
   all[2].foundationsKnown=[0,4]
   all[6].torchKnown=[6]
   all[11].capstoneKnown=[1,2,3]
   const result=overview(study(all))
-  assert.deepEqual(result.tasks,{done:54,total:54})
-  assert.deepEqual(result.steps,{done:6,total:21})
-  assert.deepEqual(result.workshops.map(w=>[w.done,w.size]),[[2,8],[1,7],[3,6]])
+  assert.deepEqual(result.tasks,{done:48,total:48})
+  assert.deepEqual(result.steps,{done:5,total:20})
+  assert.deepEqual(result.workshops.map(w=>[w.done,w.size]),[[2,8],[1,7],[2,5]])
   delete all[11].l11Answers[11]
-  assert.equal(overview(study(all)).tasks.done,53)
+  assert.equal(overview(study(all)).tasks.done,48)
+  delete all[8].l8Answers[10]
+  assert.equal(overview(study(all)).tasks.done,47)
+  all[11].capstoneKnown=[0,1,2,6,7]
+  assert.equal(overview(study(all)).workshops[2].done,5)
   assert.equal(overview(study({1:{answer:1}})).tasks.done,1)
   assert.equal(overview(study({1:{answer:1,l1Answers:{}}})).tasks.done,0)
 })
@@ -195,6 +200,7 @@ test('same-number workshop and lecture mistakes can be corrected independently i
 test('one completed Foundations card rotates per round with no persistence, even in a full deck',async()=>{
   const entries=Object.fromEntries(coreLessons.map(({id})=>[id,{read:true,[mainKey(id)+'Known']:[1,2]}]))
   entries[2].foundationsKnown=[0,3,6]
+  entries[11]={}
   const expected=new Set()
   for(const [lesson,key] of [[2,'foundations'],[6,'torch'],[11,'capstone']]) {
     const {checks}=await import('../content/cs231n/l'+lesson+'/workshop.ts')
@@ -223,7 +229,7 @@ test('the local date rotates the deck, spreads lectures and keeps quotas and ori
   const day=reviewDay(new Date(2026,2,8,0,5))
   assert.equal(day,reviewDay(new Date(2026,2,8,23,59)))
   assert.equal(day+1,reviewDay(new Date(2026,2,9,0,1)))
-  const entries=Object.fromEntries(coreLessons.map(({id})=>[id,{
+  const entries=Object.fromEntries([...coreLessons,{id:11}].map(({id})=>[id,{
     ...(id>7?{read:true}:{}),[mainKey(id)+'Answers']:{0:(full(id)[0]+1)%3,1:full(id)[1]},[mainKey(id)+'Known']:[0,1]}]))
   const s=study(entries)
   // Isolate card rotation using explicit ratings for the first seven lectures.
@@ -234,10 +240,11 @@ test('the local date rotates the deck, spreads lectures and keeps quotas and ori
   const deck=dailyDeck(s,day)
   assert.deepEqual(deck,dailyDeck(s,day))
   assert.notDeepEqual(deck,dailyDeck(s,day+1))
-  assert.deepEqual(deck.map(x=>x.kind),['new','new','new','mistake','mistake','known','known','case'])
+  assert.deepEqual(deck.map(x=>x.kind),['new','new','oral','mistake','mistake','known','known','case'])
   assert.equal(new Set(deck.slice(0,7).map(x=>x.lesson)).size,7)
   for(const item of deck.slice(0,7)){
-    if(item.kind==='mistake') assert.equal(item.index,0)
+    if(item.kind==='oral') assert.equal(item.lesson,11)
+    else if(item.kind==='mistake') assert.equal(item.index,0)
     else assert.equal(item.index<2,item.kind==='known')
   }
   assert.deepEqual(writeStudy(s).entries,entries)
@@ -247,7 +254,7 @@ test('fixed pools cover every mistake and card even when lecture and item counts
   for(const [count,allKnown] of [[4,false],[8,true],[9,false]]) {
     const expected=new Set(), entries={}
     let longest=0
-    for(const {id} of coreLessons.slice(0,count)) {
+    for(const {id} of [...coreLessons,{id:11}].slice(0,count)) {
       const key=mainKey(id), {cards}=chapterFor(id)
       const answers=full(id), known=[]
       longest=Math.max(longest,cards.length)
@@ -417,8 +424,14 @@ test('120 days of core-only study cover the essentials without advanced question
   assert.deepEqual(cases(study({3:{read:true,practice:true},4:{read:true}})),[])
   assert.deepEqual(cases(remember(study({3:{read:true},4:{practice:true}}),{sections:[0,1,2]},4)),[])
   assert.deepEqual(cases(study({3:{read:true},4:{read:true,practice:true}})),[[3,4]])
-  const unguided=dailyDeck(study({11:{read:true}}),0)
-  assert.equal(new Set(unguided.filter(x=>x.kind==='new').map(x=>x.index)).size,8)
+  const guided=study({11:{read:true}})
+  const oral11=new Set()
+  for(let d=0;d<30;d++) for(const item of dailyDeck(guided,d)){
+    assert.equal(item.kind,'oral')
+    oral11.add(item.check.section)
+  }
+  assert.deepEqual(oral11,new Set([1,2,5,6,12]))
+  assert.ok(dailyDeck(remember(guided,{sections:[10]},11),0).some(i=>i.kind==='new'&&i.index===10))
 })
 
 test('an explicit revisit survives reload and backup even without reading marks or other activity',()=>{

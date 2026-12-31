@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { Code2, Download } from 'lucide-react'
 import { steps, checks, readiness } from '../../content/cs231n/l11/workshop'
 import source from '../../content/cs231n/l11/tiny.py?raw'
+import basicTail from '../../content/cs231n/l11/tiny_basic.py?raw'
+import { tinyCore, tinyEngineering } from '../../content/cs231n/l11/workshopPractice'
 import { CodeCell, makeNotebook, NotebookButton, Title } from '../Chapter'
 import { download } from '../Notes'
 import { Parallel, Resource } from '../lessonUI'
@@ -15,7 +17,7 @@ import './capstone.css'
 
 function notes(i:number) {
   const section=steps[i]
-  const next=i===steps.length-1 ? ['### CS336 · Self-check / 自检',...readiness.map(pair=>'- '+pair.join(' / '))] : []
+  const next=i===tinyEngineering.at(-1) ? ['### Optional CS336 · Self-check / 选做自检',...readiness.map(pair=>'- '+pair.join(' / '))] : []
   return [...section.heading,...section.intro,...section.blocks.flatMap(b=>
     [...(b.math?['$$'+b.math+'$$']:[]),...b.text]),...section.tip,...next].join('\n\n')
 }
@@ -29,40 +31,62 @@ function exerciseNotes(i:number) {
 const practice=makeNotebook('CS231n-Tiny-Exercise.ipynb','tiny_exercise.py',starter(source),exerciseNotes)
 const reference=makeNotebook('CS231n-Tiny-Reference.ipynb','tiny.py',source,notes)
 
-function Activity({index,en}:{index:number;en:boolean}) {
+const basicSource=source.split(/(?=^# %% )/m).slice(0,3).join('')+basicTail
+const basicNotes=(i:number)=>notes(tinyCore[i])
+const basicReference=makeNotebook('CS231n-Tiny-Basic-Reference.ipynb','tiny_basic.py',basicSource,basicNotes)
+const basicPractice=makeNotebook('CS231n-Tiny-Basic-Exercise.ipynb','tiny_basic_exercise.py',starter(basicSource),
+  i=>(i===0?'Run all five cells in order on CPU. Replace each TODO and its exception.\n\n在 CPU 上依次运行五格。替换每个 TODO 和对应异常。\n\n':'')+basicNotes(i))
+
+function Activity({index,en,extended}:{index:number;en:boolean;extended:boolean}) {
   const [mode,setMode]=useState(0)
+  const book=extended?(mode?reference:practice):(mode?basicReference:basicPractice)
   return <>
     <Experiment index={index} en={en}/>
     <Switch choices={en?['Exercise · TODO','Reference']:['练习 · TODO','参考实现']} index={mode} set={setMode}/>
-    <CodeCell key={mode} id={index} en={en} book={mode?reference:practice} exercise={!mode}/>
+    <CodeCell key={mode} id={extended?index:tinyCore.indexOf(index)} en={en} book={book} exercise={!mode}/>
   </>
 }
 
 export default function Capstone(props:LessonView) {
   const {language,progress}=props
   const en=language==='en'
-  const complete=progress.known?.length===steps.length
+  const index=progress.section??0
+  const extended=tinyEngineering.includes(index)
+  const route=extended?tinyEngineering:tinyCore
+  const solved=extended?reference:basicReference
+  const known=progress.known??[]
+  const completed=tinyCore.filter(i=>known.includes(i)).length
+  const switchTo=(order:number[])=>props.patchProgress({section:order.find(i=>!known.includes(i))??order[0]})
   return <div className="tiny study-chapter">
     <Workshop {...props} steps={steps} checks={checks}
-      finish={['All six steps verified. Try the CS336 self-check below.','六步已核验。用下方的 CS336 清单独立自检。']}
-      activity={(index,en)=><Activity index={index} en={en}/>}>
+      route={{order:route,first:extended?4:1,title:extended?['Engineering · optional','工程选学']:['Basic project','基础实践']}}
+      finish={extended?['Engineering checks complete.','工程选学已核验。']:['Basic project complete. Proceed to week 10.','基础实践已核验，可以进入第 10 周换题复测。']}
+      activity={(index,en)=><Activity index={index} en={en} extended={extended}/>}>
       <Title language={language} text={['Tiny Transformer · Build a decoder','Tiny Transformer 综合实践']}/>
-      <Parallel language={language} text={['Open the exercise in a fresh Colab CPU session. Replace each TODO and its exception, then run the six cells in order. Check the reference separately. Answer each question here and confirm your run. Progress is separate from L11. Find optional CS336 labs below the step 6 self-check.',
-        '将练习版上传到新的 Colab CPU 会话。替换每处 TODO 和对应的异常，依次运行六格。参考版可单独运行对照。每步答题后手动确认结果，专项进度独立于 L11 作业。第 6 步的准入自检下方有选做的 CS336 衔接实验。']}/>
+      <div className="l4-switch">
+        <button aria-pressed={!extended} onClick={()=>extended&&switchTo(tinyCore)}>{en?'Basic':'基础'} · {completed}/5</button>
+        <button aria-pressed={extended} onClick={()=>!extended&&switchTo(tinyEngineering)}>{en?'Optional engineering':'工程选学'} · {tinyEngineering.filter(i=>known.includes(i)).length}/3</button>
+      </div>
+      <Parallel language={language} text={extended?
+        ['Use the six-cell notebook in a fresh CPU session. Reuse your first three solutions, then run cells 4–6 for scheduling, accumulation, resume and sampling. These checks are separate from the basic project.',
+         '选学版是原六格 Notebook。在新的 CPU 会话复用基础前三格的解答，再做本版第 4–6 格，练调度、变长累积、恢复、成本与采样。选学记录独立于基础结业。']:
+        ['Start after L8. Open the five-cell exercise in a new CPU session. Replace each TODO and its exception, run the checks and confirm the result here. Finish after training, generation and the prefix test.',
+         '学完 L8 就能开始。把基础练习版放进新的 CPU 会话，按顺序替换五格中的 TODO 和对应异常。运行检查，回到这里答题并确认。能训练、生成并解释前缀检验，就可以结束。']}/>
       <div className="code-controls tiny-downloads">
-        <NotebookButton book={practice} en={en} label={en?'Exercise Notebook':'练习版 Notebook'}/>
-        <NotebookButton book={reference} en={en} label={en?'Reference Notebook':'参考版 Notebook'}/>
-        <button className="secondary" onClick={()=>download(reference.script,reference.python)}><Download/>{en?'Reference .py':'参考代码 .py'}</button>
+        <NotebookButton book={extended?practice:basicPractice} en={en} label={en?'Exercise Notebook':'练习版 Notebook'}/>
+        <NotebookButton book={solved} en={en} label={en?'Reference Notebook':'参考版 Notebook'}/>
+        <button className="secondary" onClick={()=>download(solved.script,solved.python)}><Download/>{en?'Reference .py':'参考代码 .py'}</button>
         <Resource href="https://colab.research.google.com/"><Code2/>{en?'Open Colab':'打开 Colab'}</Resource>
       </div>
     </Workshop>
-    {(complete || progress.section===steps.length-1) && <>
+    {index===route.at(-1) && <>
+    {extended &&
     <section className="l4-board readiness">
-      <h3>{en?'CS336 · Self-check':'CS336 · 准入自检'}</h3>
+      <h3>{en?'Optional · CS336 self-check':'选做 · CS336 准备度自检'}</h3>
       <Parallel language={language} text={['Close the solution. Reproduce each check from a blank cell and explain the result. Revisit the corresponding step if you need a hint.',
         '先关掉参考实现。从空白单元格复现检查并解释结果，需要提示时回到对应步骤。']}/>
       <ol>{readiness.map((text,i)=><li key={i}><Parallel language={language} text={text}/></li>)}</ol>
-    </section>
+    </section>}
     <Bridge language={language}/>
     </>}
   </div>

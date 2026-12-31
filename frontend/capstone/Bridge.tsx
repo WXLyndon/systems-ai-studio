@@ -118,11 +118,13 @@ export function Bridge({language}:{language:Language}) {
   const [index,setIndex]=useState(0)
   const en=language==='en'
   return <section className="l4 bridge">
+    <Parallel language={language} text={['Optional after Tiny. Pick one change to investigate. BPE changes token boundaries, RoPE adds relative position to matching, RMSNorm rescales features and SwiGLU gates the feed-forward branch.',
+      'Tiny 之后选做，每次只改一个环节。BPE 改变分词边界，RoPE 让匹配用上相对位置，RMSNorm 调整特征尺度，SwiGLU 给前馈分支加门控。']}/>
     <button className="secondary" aria-expanded={open} onClick={()=>toggle(!open)}>
       {open?(en?'Collapse':'收起'):(en?'Explore':'展开')} · CS336 {en?'bridge':'衔接实验'}</button>
     {open && <>
-      <Parallel language={language} text={['Optional comparison with Tiny. Run the four NumPy cells in order in a fresh CPU session. These experiments leave your six-step score unchanged.',
-        '选做。与 Tiny 逐项比较。下载后在新的 CPU 会话中依次运行四格 NumPy 代码。实验不计入六步成绩。']}/>
+      <Parallel language={language} text={['Optional comparison with Tiny. Run the four NumPy cells in order in a fresh CPU session. These experiments do not affect Tiny progress.',
+        '选做。与 Tiny 逐项比较。下载后在新的 CPU 会话中依次运行四格 NumPy 代码。实验不计入 Tiny 进度。']}/>
       <div className="lab-modes" style={navigationColumns(topics.length,4,2)}>
         {topics.map(({label},i)=><button key={i} aria-pressed={index===i} onClick={()=>setIndex(i)}>{compact(label,language)}</button>)}
       </div>

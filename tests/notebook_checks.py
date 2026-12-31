@@ -513,6 +513,29 @@ class NotebookChecks(unittest.TestCase):
                     with self.assertRaisesRegex(AssertionError, "learning rate"):
                         run(trial)
 
+    def test_tiny_basic_without_engineering_cells(self):
+        shared = cells("l11/tiny.py")[:3]
+        fit, generate = cells("l11/tiny_basic.py")
+        scope = run(shared + [fit, generate])
+        self.assertLess(scope["after"].item(), .05)
+        self.assertEqual(scope["greedy"](scope["basic"], "be", 3), "bebfb")
+        for prompt, count in [("", 1), ("a", 9), ("abc", -1)]:
+            with self.assertRaises(ValueError):
+                scope["greedy"](scope["basic"], prompt, count)
+        for old, bad in [("math.sqrt(q.size(-1))", "math.sqrt(8)"),
+                         ("future, -torch.inf", "future, 0.")]:
+            self.assertIn(old, shared[1])
+            with self.assertRaises(AssertionError):
+                run([shared[0], shared[1].replace(old, bad)])
+        for old, bad in [("optimizer.zero_grad(set_to_none=True)", "pass"),
+                         ("labels.reshape(-1)", "inputs.reshape(-1)"),
+                         ("optimizer.step()", "pass")]:
+            self.assertIn(old, fit)
+            with self.assertRaises(AssertionError):
+                run(shared + [fit.replace(old, bad)])
+        with self.assertRaises(AssertionError):
+            run([generate.replace("[:, -1, :]", "[:, 0, :]")], scope)
+
     def test_tiny_rejects_mixed_length_errors_and_mutable_resume_state(self):
         code = cells("l11/tiny.py")
         scope = run(code[:4])

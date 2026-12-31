@@ -259,6 +259,7 @@ function App({start}: {start: Snapshot}) {
   const view:LessonView = {lesson,entry,language,tab,go,patch,capture,progress,patchProgress,
     position:study.learningPath?.lessons[id]??{},
     openReading:guided?openReading:undefined,
+    openTiny:id===8?()=>select(11,true):undefined,
     lossCase:id===2?{index:lossCase,select:setLossCase}:undefined,
     nextLecture:following && {id:following.id,optional:!core.includes(following),open:()=>select(following.id)},
     workshop:workshopFor(id) && {open:step=>select(id,true,step),origin:returnLesson(study),back:()=>select(returnLesson(study))},

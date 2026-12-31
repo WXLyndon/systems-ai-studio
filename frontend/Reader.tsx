@@ -31,6 +31,7 @@ export type LessonView = {
   openReading?:(recap:boolean)=>void
   lossCase?:{index:number;select:(index:number)=>void}
   nextLecture?: {id:number;optional:boolean;open:()=>void}
+  openTiny?:()=>void
   workshop?: {origin:number;open:(step?:number)=>void;back:()=>void}
   patch: (changes: Entry) => void
   capture: (text: string) => void
@@ -136,6 +137,9 @@ function Activity(props: LessonView) {
         <Parallel text={lesson.example} language={language}/>
       </div>
       <ElectiveNotes id={lesson.id} language={language}/>
+      {lesson.id===13 && <section className="worked">
+        <Resource href="https://cs231n.stanford.edu/slides/2026/lecture_14.pdf"><FileText/>{en?'Stanford L14 · External slides':'Stanford L14 · 外部课件'}</Resource>
+      </section>}
     </>}
     {tab === 'visualizer' && <>
       {topic}

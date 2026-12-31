@@ -11,6 +11,7 @@ import { compact, Parallel, Resource } from './lessonUI'
 import './studyChapter.css'
 
 export type Experiment = {
+  inDetail?:boolean
   name:Pair
   section:number
   prompt:Pair
@@ -115,6 +116,10 @@ export function StudyChapter({chapter,...props}:LessonView & {chapter:Chapter}) 
   const visuals={
     illustration:(i:number)=>{
       const lab=labs.find(l=>l.section===i+1)
+      return lab && !lab.inDetail && <ExperimentBoard lab={lab} language={language} inline/>
+    },
+    detailIllustration:(i:number)=>{
+      const lab=labs.find(l=>l.section===i+1 && l.inDetail)
       return lab && <ExperimentBoard lab={lab} language={language} inline/>
     },
     afterBlock:(i:number,j:number)=>i===codeSection && <CodeCell book={book} id={j} en={en}/>,

@@ -2,7 +2,7 @@ import type { LecturePath } from '../content/cs231n/chapter'
 import { diagnostics, type Diagnostic } from '../content/cs231n/diagnostics'
 import { checks as foundations } from '../content/cs231n/l2/workshopPractice'
 import { checks as torch } from '../content/cs231n/l6/workshopPractice'
-import { checks as capstone } from '../content/cs231n/l11/workshopPractice'
+import { checks as capstone, tinyCore } from '../content/cs231n/l11/workshopPractice'
 import { groups, lessons } from '../content/cs231n/lessons'
 import { chapterFor } from './chapters'
 import { completed, type Entry, type Study } from './journal'
@@ -15,9 +15,13 @@ export function overview(study:Study) {
   const records=coreLessons.map(l=>study.entries[l.id]??{})
   const results=coreLessons.map((l,i)=>completed(records[i],l))
   const tasks=results.flat()
-  const workshops=coreLessons.flatMap(({id})=>{
+  const workshops=lessons.flatMap(({id})=>{
     const w=workshopFor(id)
-    return w ? [{...w,done:study.entries[id]?.chapters?.[w.key]?.known?.length??0}] : []
+    if(!w) return []
+    const known=study.entries[id]?.chapters?.[w.key]?.known??[]
+    return w.key==='capstone'
+      ? [{...w,size:tinyCore.length,done:tinyCore.filter(i=>known.includes(i)).length}]
+      : [{...w,done:known.length}]
   })
   return {
     core:{done:records.filter(e=>coreProgress(e).mastered).length,total:records.length},
@@ -73,7 +77,8 @@ function interleave(rows:Exercise[][],seed:number) {
 
 export function dailyDeck(study:Study,seed:number):ReviewItem[] {
   const oral:Oral[]=[]
-  const pools=coreLessons.map(({id:lesson})=>{
+  // A learner can study the optional L11 or start Tiny directly from L8.
+  const pools=lessons.filter(l=>mainKey(l.id)).map(({id:lesson})=>{
     const entry=study.entries[lesson]??{}, progress=entry.chapters?.[mainKey(lesson)!]
     const position=study.learningPath?.lessons[lesson]
     const {questions,cards,guided}=chapterFor(lesson)!
@@ -102,7 +107,7 @@ export function dailyDeck(study:Study,seed:number):ReviewItem[] {
   // A workshop has its own questions and may be the only activity on its host lecture.
   const recall:Exercise[]=[]
   const mistakes=pools.map(p=>p.mistake)
-  for(const {id:lesson} of coreLessons) {
+  for(const {id:lesson} of lessons) {
     const workshop=workshopFor(lesson)?.key
     if(!workshop) continue
     const progress=study.entries[lesson]?.chapters?.[workshop]

@@ -1,5 +1,10 @@
 import type { Question } from '../chapter'
 
+// Saved indices 0–5 belong to the original six-cell notebook. The basic
+// notebook shares its first three cells and has two independent final checks.
+export const tinyCore=[0,1,2,6,7]
+export const tinyEngineering=[3,4,5]
+
 export const checks:Question[] = [
   {ask:["A sequence starts with cue a and alternates that cue with the markers e, f, g, h in order. Which target follows the input prefix aeaf?",
     "序列从提示字符 a 开始，提示字符与标记交替出现，标记依次为 e、f、g、h。输入前缀 aeaf 的下一个目标是什么？"],
@@ -23,4 +28,14 @@ export const checks:Question[] = [
   {ask:["Which part of dense attention quadruples when T doubles at fixed batch, width and depth?","固定批次、宽度和深度，T 翻倍时哪部分计算量变为四倍？"],
     options:["QKᵀ, AV","QKV projection / 投影","FFN"], correct:0,
     why:["Both products involve all pairs of positions. Token-wise projections and FFN work scale linearly in T.","两次矩阵乘覆盖所有位置对。逐词元投影和前馈层计算量随 T 线性增长。"]},
+  {ask:["Training loss drops on eight strings. Loss rises when the marker order is reversed. What does this establish?",
+    "八条训练串的损失下降，反转标记顺序后损失变大。能得出什么结论？"],
+    options:["Generalizes to any order / 任意顺序都能泛化","Fits the original order / 拟合了原顺序","Reads future tokens / 读到了未来词元"],correct:1,
+    why:["The model fits the observed order. A new order tests a different pattern. Use the separate prefix check to detect leakage.",
+      "训练结果说明模型能拟合见过的顺序。换序在检验另一种模式。判断有没有偷看未来，还得用前缀干预实验。"]},
+  {ask:["After reading the prefix be, which scores should choose the next token in greedy generation?",
+    "贪心生成已读入前缀 be，要用哪一行分数选择下一个词元？"],
+    options:["First row / 第一行","Mean over rows / 各行均值","Last row / 末行"],correct:2,
+    why:["The row for e sees the whole prefix. Append its highest-scoring token, then run the longer prefix again.",
+      "e 对应的末行能读到整个前缀。把这一行得分最高的词元接到末尾，再输入加长的前缀。"]},
 ]

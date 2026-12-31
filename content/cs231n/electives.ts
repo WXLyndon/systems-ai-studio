@@ -3,6 +3,9 @@ import type { Pair } from './lessons'
 type Note = {title:Pair; text:Pair; math?:string}
 export const notes:Record<number,Note[]> = {
   12:[
+    {title:['Where does the target come from?','监督信号从哪里来？'],
+      text:['For the same bicycle photo, supervised classification predicts a supplied label such as “bike”. A self-supervised task builds a target from the data. Try matching two crops from that photo or predicting a hidden patch. Contrastive matching is one possible training objective.',
+        '同一张自行车照片，监督分类用给定的“自行车”标签。自监督从数据本身构造目标，例如配对同一张照片的两次裁剪，或预测被遮住的图像块。对比学习是其中一种做法。']},
     {title:['Who counts as a negative?', '哪些视图算负样本？'],
       text:['In a SimCLR batch of two photos, make two crops of each. Anchor on A₁ and exclude it from the candidates. A₂ is positive and B₁, B₂ are negatives. If both photos show the same dog, this rule can produce false negatives. The pairing comes from the data pipeline, without class labels.',
         '按 SimCLR 的做法，给两张照片各做两次随机裁剪。用 A₁ 作锚点，候选里排除它自己。A₂ 是正样本，B₁、B₂ 是负样本。两张照片如果拍的是同一只狗，就可能出现假负样本。配对依据来自数据处理过程，无需类别标签。']},
@@ -15,6 +18,9 @@ export const notes:Record<number,Note[]> = {
         '若所有图像都映射到同一非零向量，所有相似度都为 1。此例正样本概率为 1/3，损失为 ln 3。单个锚点出现平局还不足以判断坍塌，要检查不同图像的特征是否仍有变化。做线性探测时冻结编码器，取投影头之前的特征，用带标签的训练集只训练线性分类器，再在留出图像上评估。连编码器也更新就成了微调。']},
   ],
   13:[
+    {title:['From a label to a sample','从识别到生成'],
+      text:['A classifier names the object in a photo. A generator can create a new example. Follow what each model starts with and how it turns that input into a sample.',
+        '分类器可以认出照片里的自行车。生成模型可以画出一辆新的自行车。比较下面几种方法时，跟踪它从什么开始、怎样得到样本。']},
     {title:['Autoregression · score a sequence','自回归 · 给序列打分'],
       text:['During teacher forcing the true prefix supplies the input. Minimize the sum of negative log probabilities of the next tokens. A causal Transformer can compute these losses in parallel. When sampling, each new token joins the prefix for the next prediction.',
         '用教师强制训练时，输入来自真实前缀，目标是最小化各步下一词元负对数概率之和。因果 Transformer 可以并行计算这些损失。采样时要把刚生成的词元接到前缀上，再预测下一步。']},
@@ -25,6 +31,9 @@ export const notes:Record<number,Note[]> = {
     {title:['GAN · learn from a discriminator','GAN · 从判别器获得训练信号'],
       text:['In a generative adversarial network, a generator G turns noise into samples. Train D to separate real images from generated ones, then update G through D to make its outputs look real. For the common non-saturating objective, G minimizes −log D(G(z)) per sample. At generation time keep only G. Plausible but nearly identical outputs can indicate mode collapse.',
         '在生成对抗网络中，生成器 G 把噪声变成样本。先训练判别器 D 区分真实图和生成图，再通过 D 的梯度更新 G，让生成图更像真实图。常用的非饱和目标让 G 对每个样本最小化 −log D(G(z))。生成时只需 G。图像逼真却几乎千篇一律，可能是模式坍塌。']},
+    {title:['Optional · Diffusion','选读 · 扩散模型'],
+      text:['Imagine gradually adding noise to a bicycle photo until its shape disappears. A diffusion model learns to denoise at different noise levels. To sample, start from fresh noise and refine the image over many steps. Compare that with a standard GAN, which uses one pass through the generator.',
+        '想象给自行车照片逐渐加噪，直到轮廓消失。扩散模型学习在不同噪声程度下去噪。生成时从一份新噪声出发，逐步形成图像。可以对比经典 GAN 用生成器一次前向得到样本的过程。']},
   ],
 }
 

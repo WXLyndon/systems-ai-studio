@@ -51,7 +51,7 @@ test('electives keep bilingual reading, sampling prompts and recall, with unchan
     pair(task)
     pair(recall[id].front)
     pair(recall[id].back)
-    assert.equal(notes[id].length,3)
+    assert.equal(notes[id].length,id===12?4:5)
     for(const {title,text,math} of notes[id]){
       pair(title)
       pair(text)
