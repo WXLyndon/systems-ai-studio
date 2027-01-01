@@ -34,6 +34,6 @@ export const path:LecturePath = {
     {term:['Transfer','迁移'],text:['Replace the head, validate, then fine-tune as needed.','更换分类头，验证效果，再按需微调。']},
     {term:['Dropout','随机失活'],text:['Randomly mask and rescale during training. Pass inputs through at evaluation.','训练时随机遮掉一部分激活并缩放保留项，推理时原样通过。']},
   ],
-  next:['When ready, use the PyTorch workshop to check a training and validation loop. L7 turns to sequences.',
-    '想动手训练时，可以到 PyTorch 专项核对训练和验证流程。L7 将从图像转向序列。'],
+  next:['In week 6, open Assignments and complete the four basic PyTorch steps. Return to L6 to compare two CIFAR-10 runs. L7 turns to sequences.',
+    '第 6 周从「编程作业」进入 PyTorch 专项，做完基础四步，再回到 L6 做 CIFAR-10 对照实验。下一讲 L7 从图像转向序列。'],
 }

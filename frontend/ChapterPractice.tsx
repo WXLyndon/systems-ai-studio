@@ -4,8 +4,8 @@ import type { LessonView } from './Reader'
 import type { Pair } from '../content/cs231n/lessons'
 import { rateCard } from './learningPath'
 import { useDynamicExample, useStudyItem } from './StudyItem'
-import { Parallel } from './lessonUI'
-import { chapterFor } from './chapters'
+import { compact, Parallel } from './lessonUI'
+import { chapterFor, levels } from './chapters'
 import { mainKey } from './progress'
 import { quizOptions } from './quizOptions'
 import { navigationColumns } from './Chapter'
@@ -24,7 +24,7 @@ const legacyNotice:Pair=[
 ]
 
 export function Test({entry,lesson,progress,position,patchProgress,language,openReading}:LessonView) {
-  const {questions,questionSections,guided}=chapterFor(lesson.id)!
+  const {questions,questionSections,questionDetails,guided}=chapterFor(lesson.id)!
   const en = language==='en'
   const answers = progress.answers ?? {}
   const correct = (i:number)=>answers[i]===questions[i].correct
@@ -36,6 +36,7 @@ export function Test({entry,lesson,progress,position,patchProgress,language,open
   }
   const q = questions[index]
   const section=questionSections[index]
+  const detail=questionDetails?.[index+1]
   const {choices,lines}=quizOptions(mainKey(lesson.id)!,index,q.options)
   const legacy=entry.answer!==undefined && !progress.answers
   useStudyItem(legacy?'notice':'quiz',index,legacy?legacyNotice:q.ask,legacy?[]:lines)
@@ -82,7 +83,8 @@ export function Test({entry,lesson,progress,position,patchProgress,language,open
           <button className="secondary" onClick={retry}><RotateCcw/>{en?'Retry':'重答本题'}</button>
           {openReading && <button className="study-link" onClick={()=>openReading(false,section)}>
             {!guided?.core.includes(section) && (en?'Optional · ':'选学 · ')}
-            {en?'Revisit section '+section:'回看第 '+section+' 节'}</button>}
+            {en?'Revisit section '+section:'回看第 '+section+' 节'}
+            {detail && ' · '+compact(levels[detail],language)}</button>}
           {!allCorrect && questions.some((_,i)=>!correct(i) && i!==index) &&
             <button className="secondary" onClick={advance}>{en?'Next target':'下一道待练题'}<ChevronRight/></button>}
         </div>

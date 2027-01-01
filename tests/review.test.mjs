@@ -436,8 +436,8 @@ test('a requested retry gets a slot without excluding the rest of the learned po
     for(const id of ids) seen.add(id)
   }
   const eligible=coreLessons.flatMap(({id})=>{
-    const {cardSections,core}=chapterFor(id).guided
-    return cardSections.flatMap((n,i)=>core.includes(n)?[id+'/'+i]:[])
+    const {cardSections,cardDetails,core}=chapterFor(id).guided
+    return cardSections.flatMap((n,i)=>core.includes(n)&&!cardDetails?.[i+1]?[id+'/'+i]:[])
   })
   assert.deepEqual(seen,new Set(eligible))
 })
@@ -452,16 +452,52 @@ test('round links deduplicate sections, retain corrected mistakes and keep works
   assert.deepEqual(reviewTargets(deck,[]),[])
   assert.deepEqual(reviewTargets(deck,[true,false,true,true,false,false,false]),[
     {lesson:2,section:4},{lesson:11,workshop:'capstone',index:6},{lesson:2,section:7},
+    {lesson:3,section:2,detail:'deeper'},
   ])
+})
+
+test('folded cards need explicit practice, then both a miss and a retry link to the right fold',async()=>{
+  const manual={2:[6,7],3:[2,3],4:[4],5:[5,6],6:[6,8,10],7:[1],11:[1,2,5,6,12]}
+  for(const [key,numbers] of Object.entries(manual)){
+    const lesson=Number(key)
+    const {sections}=await vite.ssrLoadModule('/content/cs231n/l'+key+'/sections.ts')
+    const plain=study({[lesson]:{read:true}})
+    for(let day=0;day<60;day++)
+      assert.ok(!dailyDeck(plain,day).some(i=>i.kind==='new'&&numbers.includes(i.index+1)))
+    for(const n of numbers){
+      const section=lesson===4?3:n
+      const detail=sections[section-1].detail.level
+      const original=study({[lesson]:{['l'+key+'Known']:[n-1]}})
+      const [known]=dailyDeck(original,0)
+      assert.deepEqual(known,{lesson,kind:'known',index:n-1})
+      const forgotten=recordReview(original,known,false)
+      const [pending]=dailyDeck(forgotten,1)
+      assert.deepEqual(pending,{lesson,kind:'new',index:n-1})
+      const oral={lesson,kind:'oral',check:{section}}
+      for(const list of [[known],[pending],[pending,oral],[oral,pending]])
+        assert.deepEqual(reviewTargets(list,list.map(()=>false)),[{lesson,section,detail}])
+      assert.deepEqual(dailyDeck(recordReview(forgotten,pending,true),2),[known])
+    }
+  }
 })
 
 test('each saved quiz index points to a reading section, even when quiz and reading order differ',async()=>{
   for(const id of [1,2,3,4,5,6,7,8,11]){
     const {sections}=await vite.ssrLoadModule('/content/cs231n/l'+id+'/sections.ts')
-    const {questions,questionSections}=chapterFor(id)
+    const {questions,questionSections,questionDetails}=chapterFor(id)
     assert.equal(questionSections.length,questions.length)
     for(const n of questionSections) assert.ok(sections[n-1]?.heading[1])
+    for(const [number,level] of Object.entries(questionDetails??{})){
+      const section=questionSections[number-1]
+      assert.equal(sections[section-1].detail.level,level)
+      const item={kind:'mistake',lesson:id,index:number-1}
+      assert.deepEqual(reviewTargets([item],[true]),[{lesson:id,section,detail:level}])
+    }
   }
+  assert.equal(chapterFor(3).questionDetails[9],'advanced')
+  assert.equal(chapterFor(6).questionDetails[6],undefined)
+  assert.equal(chapterFor(6).questionDetails[10],'deeper')
+  assert.equal(chapterFor(11).questionDetails[12],undefined)
   assert.deepEqual([1,2,3,4,5,6,7,8,11].map(id=>chapterFor(id).questionSections[0]),[2,4,2,2,4,6,1,3,1])
 })
 

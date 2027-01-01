@@ -277,6 +277,39 @@ export async function checkRoundFollowUp(page,url) {
   assert.equal(state.entries[2].reviewed,undefined)
 }
 
+export async function checkFoldedReview(page,url) {
+  let state={lesson:1,tab:'lecture',language:'zh',entries:{4:{l4Known:[3],note:'keep'}}},revision=0
+  await page.route('**/api/journal',route=>{
+    if(route.request().method()==='PUT'){
+      state=route.request().postDataJSON().state
+      return route.fulfill({json:{revision:++revision}})
+    }
+    return route.fulfill({headers:{'X-Studio-Instance':'folds'},json:{state,revision}})
+  })
+  const button=name=>page.getByRole('button',{name,exact:true})
+  const dialog=page.getByRole('dialog')
+  await page.setViewportSize({width:320,height:740})
+  await page.goto(url)
+  for(const label of ['课程目录','每日复习','开始复习']) await button(label).click()
+  for(const label of ['已掌握抽查','未掌握卡片']){
+    if(label==='未掌握卡片') await button('只重练薄弱项').click()
+    await dialog.locator('.daily-pages').getByText(label).waitFor()
+    await button('查看答案').click()
+    await button('再练一次').click()
+    await dialog.getByText('进度已同步到本地').waitFor()
+    assert.deepEqual(state.learningPath.lessons[4].revisit,[3])
+    assert.ok(!state.entries[4].l4Known?.includes(3))
+    await button('L4 · 第 3 节 · 深入理解').waitFor()
+    assert.ok(await dialog.locator('.daily-body').evaluate(el=>el.scrollWidth<=el.clientWidth+1))
+  }
+  await button('L4 · 第 3 节 · 深入理解').click()
+  await page.locator('.path-fold button').filter({hasText:'六种激活函数'}).click()
+  await page.setViewportSize({width:1440,height:900})
+  await page.getByText('已保存到本地',{exact:true}).waitFor()
+  assert.equal(state.entries[4].l4Section,2)
+  assert.equal(state.entries[4].note,'keep')
+}
+
 export async function checkEmptyReview(page,url) {
   let writes=0
   await page.route('**/api/**',route=>{

@@ -47,6 +47,12 @@ export async function checkQuizReturn(page,url) {
   assert.equal(state().learningPath.lessons[2].recap,false)
   await tab('自测')
   await button('重答本题').waitFor()
+  await button('题目 5').click()
+  await page.locator('.reader .answers button').first().click()
+  await button('回看第 6 节 · 进阶拓展').click()
+  await page.locator('.path-fold button').filter({hasText:'比较温度'}).click()
+  await page.getByText(/温度 T 是一个正数/).first().waitFor()
+  await tab('自测')
   await button('题目 9').click()
   await page.locator('.reader .answers button').first().click()
   await button('选学 · 回看第 9 节').click()
@@ -62,7 +68,7 @@ export async function checkQuizReturn(page,url) {
   await tab('自测')
   assert.equal(await button('题目 9').getAttribute('aria-current'),'step')
   assert.equal(state().entries[2].note,'keep')
-  assert.deepEqual(Object.keys(state().entries[2].l2Answers),['0','8'])
+  assert.deepEqual(Object.keys(state().entries[2].l2Answers),['0','4','8'])
   assert.equal(state().entries[2].read,undefined)
 }
 

@@ -589,6 +589,8 @@ class AdapterTests(unittest.TestCase):
     def test_modes_and_levels(self):
         prompts = {tutor.prompt(question(mode=m, level=1))[0] for m in tutor.MODES}
         self.assertEqual(len(prompts), 7)
+        self.assertIn("short unless the learner asks for detail", tutor.prompt(question(mode="explain"))[0])
+        self.assertIn("Derive step by step", tutor.prompt(question(mode="derive"))[0])
         for n in [1, 2, 3]:
             self.assertIn(f"level {n}", tutor.prompt(question(mode="hint", level=n))[0])
 

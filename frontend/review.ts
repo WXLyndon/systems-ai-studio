@@ -4,7 +4,7 @@ import { checks as foundations } from '../content/cs231n/l2/workshopPractice'
 import { checks as torch, torchCore } from '../content/cs231n/l6/workshopPractice'
 import { checks as capstone, tinyCore } from '../content/cs231n/l11/workshopPractice'
 import { groups, lessons } from '../content/cs231n/lessons'
-import { chapterFor } from './chapters'
+import { chapterFor, type Detail } from './chapters'
 import { completed, type Entry, type Study } from './journal'
 import { coreProgress, rateCard, remember } from './learningPath'
 import { mainKey, updateProgress, workshopFor, type WorkshopKey } from './progress'
@@ -101,12 +101,13 @@ export function dailyDeck(study:Study,seed:number):ReviewItem[] {
       (entry.read && (!guided || guided.core.includes(section)))
     // Some core topics only have an advanced card. Reuse the ungraded
     // explanation prompt instead of attributing its result to that card.
+    const automatic=guided?.cardSections.map((n,i)=>guided.cardDetails?.[i+1]?undefined:n)
     for(const check of guided?.checks??[]) {
-      if(!guided?.cardSections.includes(check.section) && studied(check.section))
+      if(!automatic?.includes(check.section) && studied(check.section))
         oral.push({kind:'oral',lesson,check})
     }
     cards.forEach((_,index)=>{
-      const section=guided?guided.cardSections[index]:index+1
+      const section=guided?automatic?.[index]:index+1
       const read=section!=null && studied(section)
       if(progress?.known?.includes(index)) row.known.push({kind:'known',lesson,index})
       else if(read || position?.revisit?.includes(index)) row.new.push({kind:'new',lesson,index})
@@ -158,7 +159,7 @@ export function dailyDeck(study:Study,seed:number):ReviewItem[] {
 // Links appear after grading the round. Closing it without following a link
 // leaves the reader's position unchanged.
 export type ReviewTarget = {lesson:number} & (
-  {section:number;workshop?:never} | {workshop:WorkshopKey;index:number}
+  {section:number;detail?:Detail;workshop?:never} | {workshop:WorkshopKey;index:number}
 )
 
 export function reviewTargets(deck:ReviewItem[],results:boolean[]) {
@@ -174,7 +175,13 @@ export function reviewTargets(deck:ReviewItem[],results:boolean[]) {
       const chapter=chapterFor(lesson)!
       const section=item.kind==='oral'?item.check.section:item.kind==='mistake'
         ?chapter.questionSections[item.index]:chapter.guided?.cardSections[item.index]
-      if(section) links.set(lesson+'/'+section,{lesson,section})
+      if(!section) return
+      const detail=item.kind==='oral'?undefined:item.kind==='mistake'
+        ?chapter.questionDetails?.[item.index+1]:chapter.guided?.cardDetails?.[item.index+1]
+      // Keep the fold hint when an oral prompt also points at the same section.
+      const key=lesson+'/'+section
+      if(detail) links.set(key,{lesson,section,detail})
+      else if(!links.has(key)) links.set(key,{lesson,section})
     }
   })
   return [...links.values()]

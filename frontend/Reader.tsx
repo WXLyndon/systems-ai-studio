@@ -45,8 +45,8 @@ function Lecture({lesson, language, entry, go}: LessonView) {
   return <>
     <div className="study-start">
       <strong>{en?'After the lecture':'看完这讲，怎样巩固？'}</strong>
-      <p>{en?'Read the key ideas, try one example and explain it without notes. If you tried the example in the text, count it as your lab. Full quizzes and coding are optional.':
-        '读懂核心概念，动手验证一个例子，再合上笔记讲一遍。正文里的实验做过就算数，完整自测和编程可以以后再做。'}</p>
+      <p>{en?'Read the key ideas. Predict what will change, then test one example here or in the lab. Once you can explain it without notes, you can stop. Save longer quizzes and coding for later.':
+        '读核心概念，先猜结果，再动手验证一个例子。正文和实验页选一处做就够了。合上笔记能讲清原因，就可以停。完整自测和编程另排时间。'}</p>
       <button className="study-link" onClick={()=>go('concepts',{watched:true})}>
         {entry.watched?(en?'Continue with concepts':'继续巩固本讲'):(en?'Already watched · Start studying':'我已看完视频，开始巩固')}<ArrowRight size={15}/>
       </button>

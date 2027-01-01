@@ -40,8 +40,9 @@ function notebook({cells,file}:Notebook) {
   const content = cells.flatMap(({title,source,notes},i)=>[
     {cell_type:'markdown',metadata:{},source:`## ${i+1}. ${title}\n\n${notes}`},
     ...codeParts(source).map(({source,hidden})=>({
-      cell_type:'code',metadata:hidden?{jupyter:{source_hidden:true}}:{},
-      execution_count:null,outputs:[],source,
+      cell_type:'code',metadata:hidden?{jupyter:{source_hidden:true},cellView:'form'}:{},
+      // Colab uses a form title. Keep the Python code and the visible TODO cells intact.
+      execution_count:null,outputs:[],source:hidden?source.replace(/^# /,'#@title '):source,
     })),
   ])
   const doc = {nbformat:4,nbformat_minor:4,metadata:{kernelspec:{display_name:'Python 3',language:'python',name:'python3'}},cells:content}

@@ -84,8 +84,8 @@ export function CifarPractice({language,capture,workshop}:Pick<LessonView,'langu
   const en=language==='en'
   return <section className="l4-board cnn-demo cifar">
     <Title language={language} text={['Q4 · Train a small CNN on CIFAR-10','Q4 · 用 CIFAR-10 独立训练小 CNN']}/>
-    <Parallel language={language} text={['New to training? Start with stripes. Then close the example and write the network, update and evaluation in the practice notebook.',
-      '第一次写训练循环，先练条纹分类。然后合上示例，在练习版里独立写出网络、训练一步和验证。']}/>
+    <Parallel language={language} text={['For week 6, start with stripes. Then write the network, update and evaluation in the independent notebook. The Stanford A2 Q4 notebook is optional.',
+      '第 6 周先练条纹分类，再用下方「独立练习」自己写出网络、训练一步和验证。官方 A2 Q4 可另选做。']}/>
     <div className="code-controls">
       <button className="secondary" onClick={()=>workshop?.open(0)}>{en?'Start with PyTorch':'从 PyTorch 第一步开始'}</button>
       <NotebookButton book={exercise} en={en} label={en?'Independent practice':'下载独立练习'}/>

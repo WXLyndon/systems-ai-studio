@@ -111,10 +111,10 @@ export function quickPrompts({tab,lesson,workshop,math,code,correct,revealed,rec
   if (code) add('debug','跟踪张量形状','Trace shapes',
     '逐行跟踪这段代码的数据流，标出关键张量的输入和输出形状，并建议一个最小的形状检查。',
     'Trace the data flow line by line, label key input and output tensor shapes, and suggest one minimal shape check.')
-  if (tab==='concepts') add('explain','手算一个例子','Work a tiny example',
-    '用一个能手算的最小例子解释这个概念，再指出最容易误解的一步。',
-    'Explain this concept with a tiny example I can work out by hand. Point out the step most likely to trip me up.')
   if (tab==='concepts' && !recap) {
+    add('explain','手算一个例子','Work a tiny example',
+      '用一个能手算的最小例子解释这个概念，再指出最容易误解的一步。',
+      'Explain this concept with a tiny example I can work out by hand. Point out the step most likely to trip me up.')
     add('explain','三句话讲清','Three sentences',
       '假设我刚看完这讲，用三句话说明要解决的问题、核心做法和怎么判断它有效。先用日常用词。',
       'I just watched this lecture. In three plain sentences, explain the problem, the main idea and how to tell whether it works.')

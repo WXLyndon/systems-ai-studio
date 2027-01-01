@@ -15,7 +15,7 @@ import { path as l6Path } from '../content/cs231n/l6/path'
 import { path as l7Path } from '../content/cs231n/l7/path'
 import { path as l8Path } from '../content/cs231n/l8/path'
 import { path as l11Path } from '../content/cs231n/l11/path'
-import type { Card, LecturePath, Question } from '../content/cs231n/chapter'
+import type { Card, GuidedSection, LecturePath, Question } from '../content/cs231n/chapter'
 import type { ComponentType } from 'react'
 import type { LessonView } from './Reader'
 import { deferred } from './PanelBoundary'
@@ -30,27 +30,50 @@ export const workshopPages:Record<WorkshopKey,ComponentType<LessonView>> = {
 }
 
 // Keys come from the shared manifest. Bodies and experiments stay lazy.
-// One-based section numbers, in outline and published card order respectively.
-// A null card requires a folded explanation, so only explicit card practice enrolls it.
-type Guide = {core:number[]; cardSections:(number|null)[]; checks?:LecturePath['checks']}
-// Question order is part of saved grades. Map it separately to one-based reading sections.
-type Chapter = {Page:ComponentType<LessonView>; questions:Question[]; questionSections:number[]; cards:Card[]; guided?:Guide}
+export type Detail = NonNullable<GuidedSection['detail']>['level']
+export const levels = {deeper:['Go deeper','深入理解'],advanced:['Extension','进阶拓展']} as const
+
+// Published card and question numbers are one-based, independent of section numbers.
+// A folded card has a destination but only explicit practice enrolls it in daily review.
+type Guide = {
+  core:number[]
+  cardSections:number[]
+  cardDetails?:Partial<Record<number,Detail>>
+  checks?:LecturePath['checks']
+}
+type Chapter = {
+  Page:ComponentType<LessonView>
+  questions:Question[]
+  questionSections:number[]
+  questionDetails?:Partial<Record<number,Detail>>
+  cards:Card[]
+  guided?:Guide
+}
 const chapters:Record<MainKey,Chapter> = {
-  l1:{...l1,questionSections:[2,1,3,4,5],guided:{core:[1,2,3,4],cardSections:[1,2,3,4,5]},
+  l1:{...l1,questionSections:[2,1,3,4,5],
+    guided:{core:[1,2,3,4],cardSections:[1,2,3,4,5]},
     Page:deferred(()=>import('./l1/LectureOne'))},
-  l2:{...l2,questionSections:[4,2,3,5,6,7,8,8,9,10],guided:{checks:l2Path.checks,core:[1,2,3,4,5,6,7],cardSections:[1,2,3,4,5,null,null,8,9,10]},
+  l2:{...l2,questionSections:[4,2,3,5,6,7,8,8,9,10],questionDetails:{5:'advanced'},
+    guided:{checks:l2Path.checks,core:[1,2,3,4,5,6,7],cardDetails:{6:'advanced',7:'deeper'},cardSections:[1,2,3,4,5,6,7,8,9,10]},
     Page:deferred(()=>import('./l2/LectureTwo'))},
-  l3:{...l3,questionSections:[2,1,3,4,5,6,7,8,9,10],guided:{checks:l3Path.checks,core:[1,2,3,4,5,9],cardSections:[1,null,null,4,5,6,7,8,9,10]},
+  l3:{...l3,questionSections:[2,1,3,4,5,6,7,8,9,10],questionDetails:{2:'deeper',3:'deeper',5:'deeper',9:'advanced'},
+    guided:{checks:l3Path.checks,core:[1,2,3,4,5,9],cardDetails:{2:'deeper',3:'deeper'},cardSections:[1,2,3,4,5,6,7,8,9,10]},
     Page:deferred(()=>import('./l3/LectureThree'))},
-  l4:{...l4,questionSections:[2,2,3,4,4,5,7,8],guided:{checks:l4Path.checks,core:[1,2,3,5],cardSections:[1,2,2,null,4,6,7,8]},
+  l4:{...l4,questionSections:[2,2,3,4,4,5,7,8],questionDetails:{3:'deeper',6:'deeper'},
+    guided:{checks:l4Path.checks,core:[1,2,3,5],cardDetails:{4:'deeper'},cardSections:[1,2,2,3,4,6,7,8]},
     Page:deferred(()=>import('./l4/LectureFour'))},
-  l5:{...l5,questionSections:[4,1,2,3,5,6,7,8],guided:{checks:l5Path.checks,core:[1,2,3,4,5,6,8],cardSections:[1,2,3,4,null,null,7,8]},Page:VisionChapter},
-  l6:{...l6,questionSections:[6,2,3,4,5,10,7,8,9,10],guided:{checks:l6Path.checks,core:[1,3,4,6,8,10],cardSections:[1,2,3,4,5,null,7,null,9,null]},Page:VisionChapter},
-  l7:{...l7,questionSections:[1,2,3,4,5,6,7,8,9,10],guided:{checks:l7Path.checks,core:[1,2,3,4,5,6,7],cardSections:[null,2,3,4,5,6,7,8,9,10]},
+  l5:{...l5,questionSections:[4,1,2,3,5,6,7,8],questionDetails:{5:'deeper'},
+    guided:{checks:l5Path.checks,core:[1,2,3,4,5,6,8],cardDetails:{5:'deeper',6:'deeper'},cardSections:[1,2,3,4,5,6,7,8]},Page:VisionChapter},
+  l6:{...l6,questionSections:[6,2,3,4,5,10,7,8,9,10],questionDetails:{1:'deeper',4:'deeper',8:'deeper',10:'deeper'},
+    guided:{checks:l6Path.checks,core:[1,3,4,6,8,10],cardDetails:{6:'deeper',8:'deeper',10:'deeper'},cardSections:[1,2,3,4,5,6,7,8,9,10]},Page:VisionChapter},
+  l7:{...l7,questionSections:[1,2,3,4,5,6,7,8,9,10],
+    guided:{checks:l7Path.checks,core:[1,2,3,4,5,6,7],cardDetails:{1:'deeper'},cardSections:[1,2,3,4,5,6,7,8,9,10]},
     Page:deferred(()=>import('./l7/Recurrent'))},
-  l8:{...l8,questionSections:[3,2,3,4,5,6,7,8,9,10,11],guided:{checks:l8Path.checks,core:[1,2,3,4,5,6,7,8],cardSections:[1,2,3,4,5,6,7,8,9,10,11]},
+  l8:{...l8,questionSections:[3,2,3,4,5,6,7,8,9,10,11],questionDetails:{3:'deeper'},
+    guided:{checks:l8Path.checks,core:[1,2,3,4,5,6,7,8],cardSections:[1,2,3,4,5,6,7,8,9,10,11]},
     Page:deferred(()=>import('./l8/Attention'))},
-  l11:{...l11,questionSections:[1,2,3,4,5,6,7,8,9,10,11,12],guided:{checks:l11Path.checks,core:[1,2,5,6,12],cardSections:[null,null,3,4,null,null,7,8,9,10,11,null]},
+  l11:{...l11,questionSections:[1,2,3,4,5,6,7,8,9,10,11,12],questionDetails:{2:'deeper',5:'deeper',6:'deeper'},
+    guided:{checks:l11Path.checks,core:[1,2,5,6,12],cardDetails:{1:'deeper',2:'deeper',5:'deeper',6:'deeper',12:'deeper'},cardSections:[1,2,3,4,5,6,7,8,9,10,11,12]},
     Page:deferred(()=>import('./l11/Distributed'))},
 }
 

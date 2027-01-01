@@ -1462,6 +1462,7 @@ export async function checkVisiblePrompts(page,url) {
   await page.locator('.path-top nav .l4-index button').last().click()
   await prompts.getByText(/听我复述/).first().waitFor()
   assert.equal(await derive.count(),0)
+  assert.doesNotMatch(await prompts.innerText(),/手算一个例子/)
 }
 
 export async function checkTutorPrompts(page,url) {

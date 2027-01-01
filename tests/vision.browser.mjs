@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {starter} from '../frontend/starter.ts'
-import {checkNotebookSteps} from './notebook.mjs'
+import {checkNotebookSteps,notebookSource} from './notebook.mjs'
 
 // Use a fresh local Playwright page. All writes go to this in-memory pre-expansion record.
 export async function checkVisionWorkshop(page,url) {
@@ -171,12 +171,12 @@ export async function checkFirstTrainingRun(page,url) {
     const code=cells.filter(c=>c.cell_type==='code')
     assert.ok(cells.every(c=>c.source.trim()))
     assert.equal(cells.filter(c=>c.cell_type==='markdown').length,name.startsWith('PyTorch')?4:7)
-    assert.ok(code.some(c=>c.metadata.jupyter?.source_hidden && c.source.startsWith('# Automatic checks')))
+    assert.ok(code.some(c=>c.metadata.jupyter?.source_hidden && c.source.startsWith('#@title Automatic checks')))
     if(name.startsWith('CIFAR')) {
       assert.ok(code.some(c=>c.source.includes('chart(1)')))
       assert.ok(code.at(-1).source.includes('test_path = None'))
     }
-    return code.map(c=>c.source).join('\n')
+    return code.map(notebookSource).join('\n')
   }
   await page.goto(url)
   await score('1 / 7')
@@ -237,6 +237,7 @@ export async function checkFirstTrainingRun(page,url) {
   await page.locator('.cifar').filter({hasText:'torch.randn(8,3,32,32)'}).waitFor()
   await page.locator('.cifar').filter({hasText:'net.train()'}).filter({hasText:'AdaptiveAvgPool2d(4)'}).waitFor()
   const reference=await notebook('下载对照参考版','CIFAR10-Comparison')
+  await page.getByText(/官方 A2 Q4 可另选做/).first().waitFor()
   const independent=await notebook('下载独立练习','CIFAR10-Practice')
   assert.match(reference,/fit\("B", flip=True\)/)
   assert.equal(independent.match(/# TODO:/g).length,3)

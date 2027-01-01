@@ -6,13 +6,13 @@ import { variations, type Variation } from '../content/cs231n/transfer'
 import type { LessonView } from './Reader'
 import { SectionMark, sectionExcerpt, Title, useCellReading } from './Chapter'
 import { CoreCheck } from './CoreCheck'
+import { levels } from './chapters'
 import { compact, Formula, Parallel } from './lessonUI'
 import { useDynamicExample, useMaterial, useStudyItem } from './StudyItem'
 import './lectureGuide.css'
 
 type Language = LessonView['language']
 type Blocks = GuidedSection['blocks']
-const levels = {deeper:['Go deeper','深入理解'],advanced:['Extension','进阶拓展']} satisfies Record<string,Pair>
 const number = (n:number)=>String(n).padStart(2,'0')
 
 function Reading({blocks,language,after}:{blocks:Blocks;language:Language;after?:(index:number)=>ReactNode}) {

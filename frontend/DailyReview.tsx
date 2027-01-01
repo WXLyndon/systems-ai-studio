@@ -3,7 +3,7 @@ import { ArrowRight, Check, ChevronLeft, ChevronRight, Layers, RotateCcw, X } fr
 import { diagnostics, type Diagnostic } from '../content/cs231n/diagnostics'
 import { cards as foundationCards } from '../content/cs231n/l2/workshopPractice'
 import { lessons, type Pair } from '../content/cs231n/lessons'
-import { chapterFor } from './chapters'
+import { chapterFor, levels } from './chapters'
 import type { Language, SaveStatus, Study } from './journal'
 import { compact, Parallel } from './lessonUI'
 import { mainKey, workshopFor, type WorkshopKey } from './progress'
@@ -217,13 +217,17 @@ export default function DailyReview({study,save,status,retry,close,revisit,nextL
         <div className="eyebrow">{results.length} / {deck.length}</div>
         <h3>{t('本轮完成','Round complete')}</h3>
         <p>{t('本轮通过','Passed this round')} {results.filter(Boolean).length} · {t('仍需练习','To revisit')} {missed.length}</p>
-        {!!missed.length && <button className="secondary" disabled={blocked} onClick={()=>{setDeck(missed);setResults([])}}>
+        {!!missed.length && <button className="secondary" disabled={blocked} onClick={()=>{
+          setDeck(missed.map(item=>item.kind==='known'?{...item,kind:'new'}:item))
+          setResults([])
+        }}>
           <RotateCcw/>{t('只重练薄弱项','Retry missed items')}</button>}
         {!!targets.length && <div className="daily-return">
           <strong>{t('回看相关小节或核对专项步骤','Revisit a section or verify a workshop step')}</strong>
           {targets.map(target=>{
             const label=target.workshop?originTitle(target.lesson,target.index,target.workshop,language):
-              `L${target.lesson} · `+(en?'Section '+target.section:'第 '+target.section+' 节')
+              `L${target.lesson} · `+(en?'Section '+target.section:'第 '+target.section+' 节')+
+              (target.detail?' · '+compact(levels[target.detail],language):'')
             return <button key={label} className="study-link" disabled={blocked}
               onClick={()=>{close();revisit(target)}}>{label}<ArrowRight size={14}/></button>
           })}

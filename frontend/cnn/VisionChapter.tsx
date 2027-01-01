@@ -182,7 +182,7 @@ export function TorchWorkshop(props:LessonView) {
   return <div className="cnn"><Workshop {...props} steps={full?steps:basics} checks={checks}
     patchProgress={(changes,position)=>props.patchProgress(changes,
       changes.section===undefined?position:{...position,torchExtended:full})}
-    finish={['Ready for A2 Q4.','可以开始 A2 Q4 的 CIFAR-10 实践。']}
+    finish={['Ready for the CIFAR-10 comparison.','可以开始 CIFAR-10 对照实验了。']}
     activity={i=>full?<TorchCell index={i} en={en}/>:<FirstCell index={i} language={language}/>}>
     <Title language={language} text={['PyTorch · Train a stripe classifier','PyTorch 专项 · 训练条纹分类器']}/>
     <Switch choices={en?['First four steps','Optional · All seven']:['基础四步','选学 · 完整七步']} index={Number(full)} set={switchPath}/>

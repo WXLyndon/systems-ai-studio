@@ -19,7 +19,9 @@ else:
 PROTOCOL = 1
 
 MODES = {
-    "explain": "Build intuition with one small numerical example. End with a check for understanding.",
+    "explain": "Start with the main idea in plain language. Keep the first explanation short unless "
+               "the learner asks for detail. Use one small numerical example when helpful and "
+               "end with a check for understanding.",
     "derive": "Derive step by step. Define symbols and tensor shapes, justify each step and check the result.",
     "hint": "Give only one hint at the requested level. 1: a direction, 2: a key relationship, "
             "3: a partial example. Never give the final solution.",

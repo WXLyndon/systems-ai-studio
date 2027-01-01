@@ -342,6 +342,8 @@ test('quick prompts follow the public activity and reuse localized teaching mode
   assert.match(scene('review')[0].question,/换一个例子/)
   const recap=scene('concepts',{recap:true,math:true,lesson:4})
   assert.equal(recap[0].label,'听我复述')
+  assert.deepEqual(recap.map(p=>p.label),['听我复述','陌生题检验'])
+  assert.deepEqual(scene('concepts',{recap:true},true).map(p=>p.label),['Check my explanation','Try a new problem'])
   assert.ok(!recap.some(p=>p.mode==='derive'||p.label.includes('推导')))
   for(const name of ['三句话讲清','生活类比','手算一个例子','联系上一讲','实际怎么用','陌生题检验'])
     assert.ok(scene('concepts').some(p=>p.label===name))
