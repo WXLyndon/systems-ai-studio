@@ -30,9 +30,12 @@ export function searchNotes(notes:Note[],input:string) {
     if (pattern && !match && !pattern.test(['L'+note.id,...(note.lesson?.title??[])].join(' '))) return []
     const start=match?.index??0
     const end=start+(match?.[0].length??0)
-    const offset=Math.max(0,start-32)
+    let offset=Math.max(0,start-32), limit=Math.min(text.length,end+90)
+    // Keep the UTF-16 selection indices, but never cut a surrogate pair in the snippet.
+    if(/[\uDC00-\uDFFF]/.test(text.charAt(offset))) offset--
+    if(/[\uDC00-\uDFFF]/.test(text.charAt(limit))) limit++
     return [{...note,start,end,before:(offset?'…':'')+text.slice(offset,start),
-      hit:text.slice(start,end),after:text.slice(end,end+90)+(end+90<text.length?'…':'')}]
+      hit:text.slice(start,end),after:text.slice(end,limit)+(limit<text.length?'…':'')}]
   })
 }
 
@@ -48,7 +51,8 @@ export function noteChanges(from:Study,to:Study) {
   for (const key of keys) {
     const left=before.get(key)?.note??''
     const right=after.get(key)?.note??''
-    if (left!==right) (left?(right?changed:removed):added).push('L'+key)
+    if (left!==right && (left.trim() || right.trim()))
+      (left.trim()?(right.trim()?changed:removed):added).push('L'+key)
   }
   return {added,changed,removed}
 }

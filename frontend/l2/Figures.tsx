@@ -125,6 +125,22 @@ function LossCurve({p,loss,color,en}:{p:number; loss:number; color:string; en:bo
 
 const fmt = (n:number)=>Math.abs(n)>0 && Math.abs(n)<0.01?n.toExponential(4):n.toFixed(4)
 
+export function Temperature({en}:{en:boolean}) {
+  const [temp,setTemp]=useState(1)
+  const {probabilities}=distribution([1,0],0,temp)
+  const ratio=(probabilities[0]/probabilities[1]).toFixed(3)
+  const example=useDynamicExample(`s=[1,0], T=${temp}, p₀/p₁=${ratio}`)
+  return <figure className="l4-board scores" data-example={example}>
+    <strong>{en?'Keep the two scores fixed':'固定两个分数'} · [1, 0]</strong>
+    <label className="l4-slider">{en?'Temperature':'温度'} T
+      <input type="range" aria-label={en?'Temperature T':'温度 T'} min=".25" max="3" step=".05"
+        value={temp} onChange={e=>setTemp(e.target.valueAsNumber)}/>
+      <b>{temp.toFixed(2)}</b>
+    </label>
+    <output>p ≈ [{probabilities.map(p=>p.toFixed(3)).join(', ')}] · p₀ / p₁ ≈ {ratio}</output>
+  </figure>
+}
+
 export function Scores({en,lossMode=false,guided=false}:{en:boolean; lossMode?:boolean; guided?:boolean}) {
   const names = en?['Cat','Plane','Dog']:['猫','飞机','狗']
   const sample=guided && lossMode ? 1 : 0

@@ -15,8 +15,18 @@ export function Sidebar({study, select, close, review}: {study: Study;select:(id
   const en = study.language==='en'
   const {core,steps,workshops}=overview(study)
   const search = query.toLowerCase().trim()
+  const terms=search.replace(/\blecture\s*(\d+)\b/g,'l$1').split(/\s+/)
   const visible = lessons.filter(l => (!stars || study.entries[l.id]?.favorite)
-    && [`L${l.id}`, `Lecture ${String(l.id).padStart(2,'0')}`, ...l.title, ...l.topic, ...(l.keywords ?? []), ...(workshopFor(l.id)?.title??[])].join(' ').toLowerCase().includes(search))
+    && terms.every(term=>{
+      const number=term.match(/^l(\d+)$/)
+      if(number) {
+        const id=Number(number[1])
+        // Linked lecture numbers (e.g. L14 inside L13) are exact aliases.
+        return id===l.id || !!l.keywords?.some(words=>words.toLowerCase().split(/\s+/).includes('l'+id))
+      }
+      const text=['lecture',...l.title,...l.topic,...(l.keywords??[]),...(workshopFor(l.id)?.title??[])].join(' ').toLowerCase()
+      return term==='he'?/\bhe\b/.test(text):text.includes(term)
+    }))
   const workshop=activeWorkshop(study.lesson,study.tab,study.entries[study.lesson]??{})
   const starLabel = en ? 'Favorites only' : '只看收藏'
   return <>

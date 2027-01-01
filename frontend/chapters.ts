@@ -7,6 +7,7 @@ import * as l6 from '../content/cs231n/l6/practice'
 import * as l7 from '../content/cs231n/l7/practice'
 import * as l8 from '../content/cs231n/l8/practice'
 import * as l11 from '../content/cs231n/l11/practice'
+import { path as l1Path } from '../content/cs231n/l1/path'
 import { path as l2Path } from '../content/cs231n/l2/path'
 import { path as l3Path } from '../content/cs231n/l3/path'
 import { path as l4Path } from '../content/cs231n/l4/path'
@@ -51,13 +52,13 @@ type Chapter = {
 }
 const chapters:Record<MainKey,Chapter> = {
   l1:{...l1,questionSections:[2,1,3,4,5],questionDetails:{4:'deeper'},
-    guided:{core:[1,2,3,4],cardSections:[1,2,3,4,5]},
+    guided:{checks:l1Path.checks,core:[1,2,3,4],cardDetails:{3:'deeper'},cardSections:[1,2,3,4,5]},
     Page:deferred(()=>import('./l1/LectureOne'))},
   l2:{...l2,questionSections:[4,2,3,5,6,7,8,8,9,10],questionDetails:{5:'advanced'},
     guided:{checks:l2Path.checks,core:[1,2,3,4,5,6,7],cardDetails:{6:'advanced',7:'deeper'},cardSections:[1,2,3,4,5,6,7,8,9,10]},
     Page:deferred(()=>import('./l2/LectureTwo'))},
   l3:{...l3,questionSections:[2,2,3,4,5,6,7,8,9,10],questionDetails:{2:'deeper',3:'deeper',4:'advanced',5:'deeper',9:'advanced'},
-    guided:{checks:l3Path.checks,core:[1,2,3,4,5,9],cardDetails:{2:'deeper',3:'deeper'},cardSections:[1,2,3,4,5,6,7,8,9,10]},
+    guided:{checks:l3Path.checks,core:[1,2,3,4,5,9],cardDetails:{2:'deeper',3:'deeper',5:'deeper',9:'advanced'},cardSections:[1,2,3,4,5,6,7,8,9,10]},
     Page:deferred(()=>import('./l3/LectureThree'))},
   l4:{...l4,questionSections:[2,2,3,4,4,5,7,8],questionDetails:{3:'deeper',6:'deeper'},
     guided:{checks:l4Path.checks,core:[1,2,3,5],cardDetails:{4:'deeper'},cardSections:[1,2,2,3,4,6,7,8]},

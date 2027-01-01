@@ -11,7 +11,7 @@ import { PredictPixel } from './PredictPixel'
 import { Review, Test } from '../ChapterPractice'
 import { useStudyItem } from '../StudyItem'
 import { compact, Parallel, Resource } from '../lessonUI'
-import { Broadcast, Lab, Pixels } from './Pixels'
+import { Broadcast, Lab, Pixels, usePixelState } from './Pixels'
 import './lecture.css'
 
 const tasks:Pair[] = [
@@ -80,11 +80,12 @@ function Practice({language}:LessonView) {
 
 export default function LectureOne(props:LessonView) {
   const {language,tab}=props
+  const pixels=usePixelState()
   const en=language==='en'
   return <div className="l4 l1">
     {tab==='concepts' && <LectureGuide view={props} path={path} sections={sections} illustration={i=>{
       if (i===0) return <Street language={language}/>
-      if (i===1 || i===2) return <Pixels mode={i-1} en={en}/>
+      if (i===1 || i===2) return <Pixels state={pixels} mode={i-1} en={en}/>
       if (i===3) return <PredictPixel en={en}/>
       if (i===4) return <Broadcast en={en}/>
     }} extra={i=><>

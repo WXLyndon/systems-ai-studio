@@ -38,8 +38,8 @@ export const lessons: Lesson[] = [
   {
     id: 2, title: ['Image Classification', '图像分类与线性分类器'], video: 'pdqofxJeBN8',
     topic: ['Linear classification', '线性分类'],
-    keywords: ['k-NN KNN train validation test splits geometry logits Softmax temperature cross-entropy LogSumExp gradient NumPy PyTorch M7 MLE BCE KL Huber F1 Xavier Kaiming early stopping Best Latest checkpoint',
-      '近邻投票 训练集 验证集 测试集 数据划分 线性打分 三种视角 决策边界 温度 交叉熵 逐步训练 权重 偏置 损失 准确率 Loss Accuracy 梯度推导 数值稳定 代码验证 似然 回归 熵 召回率 初始化 信号传播 标准化 数据增强 早停 最佳模型 续训'],
+    keywords: ['k-NN KNN train validation test splits geometry logits Softmax temperature cross-entropy LogSumExp gradient NumPy PyTorch M7 MLE BCE KL Huber MAE MSE Sigmoid F1 precision recall threshold Xavier Kaiming He early stopping Best Latest checkpoint',
+      '近邻投票 训练集 验证集 测试集 数据划分 线性打分 三种视角 决策边界 温度 交叉熵 逐步训练 权重 偏置 损失 准确率 Loss Accuracy 梯度推导 数值稳定 代码验证 似然 回归 多标签 阈值 精确率 熵 召回率 梯度消失 初始化 信号传播 标准化 数据增强 早停 最佳模型 续训'],
     lead: ['A linear classifier assigns a score to each class by taking a weighted sum of the input features and adding a bias. The class with the highest score wins.',
       '线性分类器把输入特征加权求和，再加上偏置，得到每个类别的分数。得分最高的类别就是模型的预测。'],
     formula: String.raw`\mathbf{s} = W\mathbf{x} + \mathbf{b},\qquad \hat{y}=\arg\max_{k}\,s_k`,
@@ -54,7 +54,7 @@ export const lessons: Lesson[] = [
   {
     id: 3, title: ['Regularization & Optimization', '正则化与优化'], video: 'dyNGd06MWn4',
     topic: ['Gradient descent', '梯度下降'],
-    keywords: ['penalty gradient check gradient clipping step size learning rate mini-batch SGD Momentum Nesterov AdaGrad RMSprop AdamW warmup cosine schedule diagnosis training validation loss curves overfitting underfitting NumPy PyTorch',
+    keywords: ['penalty gradient check gradient clipping step size learning rate mini-batch SGD Momentum Nesterov AdaGrad RMSprop AdamW warmup cosine schedule diagnosis training validation loss curves MSE overfitting underfitting NumPy PyTorch',
       '惩罚项 斜率 梯度检查 梯度裁剪 学习率 步长 批大小 小批量 动量 自适应步长 权重衰减 预热 余弦衰减 学习率调度 训练诊断 训练曲线 验证损失 模型容量 过拟合 欠拟合 泛化 Hessian 代码验证'],
     lead: ['A gradient points in the direction of steepest local increase. Gradient descent takes a step in the opposite direction. The learning rate sets the step size.',
       '梯度指向函数在当前位置上升最快的方向。梯度下降沿反方向更新参数，学习率决定这一步走多远。'],
@@ -69,7 +69,7 @@ export const lessons: Lesson[] = [
   {
     id: 4, title: ['Neural Networks & Backpropagation', '神经网络与反向传播'], video: '25zD5qJHYsk',
     topic: ['The chain rule', '链式法则'],
-    keywords: ['MLP computational graph activations ReLU Sigmoid Tanh GELU SiLU LeakyReLU matrices affine layer Jacobian two layers NumPy PyTorch autograd gradient check',
+    keywords: ['MLP computational graph activations He Kaiming ReLU Sigmoid Tanh GELU SiLU LeakyReLU matrices affine layer Jacobian two layers NumPy PyTorch autograd gradient check',
       '网络结构 多层感知机 异或 XOR 非线性 隐藏层 链式法则 计算图 激活函数 激活缓存 激活重算 矩阵反传 全连接层 雅可比矩阵 两层网络 初始化 信号传播 梯度消失 梯度爆炸 自动求导 梯度检查 中心差分'],
     lead: ['Backpropagation passes gradients from the loss toward the inputs. At each scalar operation, multiply the incoming gradient by the local derivative.',
       '反向传播从损失向输入传递梯度。在每个标量运算节点，将上游梯度乘以该节点对应的局部导数。'],
@@ -98,7 +98,7 @@ export const lessons: Lesson[] = [
   },
   {
     id: 6, title: ['CNN Architectures', '卷积架构与残差连接'], video: 'aVJy4O5TOk8',
-    keywords: ['AlexNet VGG Inception ResNet BatchNorm LayerNorm normalization backward dropout transfer learning CIFAR-10 CIFAR10 PyTorch DataLoader training loop checkpoint early stopping scheduler AdamW FP16 AMP GradScaler autocast in-place',
+    keywords: ['AlexNet VGG Inception ResNet BatchNorm LayerNorm normalization backward dropout transfer learning CIFAR-10 CIFAR10 precision recall PyTorch DataLoader training loop checkpoint early stopping scheduler AdamW FP16 AMP GradScaler autocast in-place',
       '残差连接 批归一化 层归一化 归一化反传 随机失活 迁移学习 过拟合 专项实践 对照实验 混淆矩阵 错例分析 训练循环 数据加载 检查点 模型选择 早停 调度器 排障 混合精度 原地修改 计算图'],
     topic: ['Residual connections', '残差连接'],
     lead: ['An identity shortcut carries the input directly to the output. The residual branch learns a correction to the input.',
@@ -113,7 +113,7 @@ export const lessons: Lesson[] = [
   },
   {
     id: 7, title: ['Recurrent Neural Networks', '循环神经网络'], video: 'kG2lAPBF7zA',
-    keywords: ["BPTT LSTM GRU token embedding perplexity PPL PAD captioning teacher forcing RNN gradient clipping","时间反传 门控 长短期记忆 词元 词嵌入 困惑度 填充 图像描述 教师强制 梯度裁剪"],
+    keywords: ["BPTT LSTM GRU token embedding perplexity PPL PAD captioning teacher forcing RNN gradient clipping","时间反传 门控 长短期记忆 词元 词嵌入 困惑度 填充 图像描述 教师强制 梯度消失 梯度爆炸 梯度裁剪"],
     topic: ['Reusing hidden state', '隐藏状态的传递'],
     lead: ['A recurrent network combines the previous hidden state and the current input. Reusing weights lets one transition process sequences of different lengths.',
       '循环网络把上一步的隐藏状态和当前输入结合起来。各步复用相同权重，就能处理不同长度的序列。'],
@@ -127,7 +127,7 @@ export const lessons: Lesson[] = [
   },
   {
     id: 8, title: ['Attention & Transformers', '注意力与 Transformer'], video: 'RQowiOF_FvQ',
-    keywords: ["QKV multi-head causal padding mask self cross attention Transformer ViT FlashAttention Online Softmax MQA GQA Pre-Norm Post-Norm Final Norm encoder decoder KV cache sinusoidal RoPE","注意力 多头 因果 填充掩码 掩码 图像分块 交叉注意力 正弦位置编码 键值缓存 前置归一化 后置归一化 编码器 解码器"],
+    keywords: ["QKV multi-head causal padding mask self cross attention Transformer ViT FlashAttention Online Softmax MQA GQA LayerNorm Pre-Norm Post-Norm Final Norm encoder decoder KV cache sinusoidal RoPE","注意力 多头 因果 填充掩码 掩码 图像分块 交叉注意力 正弦位置编码 键值缓存 前置归一化 后置归一化 编码器 解码器"],
     topic: ['Scaled dot-product attention', '缩放点积注意力'],
     lead: ['A query compares itself with every eligible key. Softmax converts the scores into weights for a weighted sum of values.',
       '每个查询向量与所有可见的键向量计算相似度。Softmax 将分数转成权重，再对值向量加权求和。'],

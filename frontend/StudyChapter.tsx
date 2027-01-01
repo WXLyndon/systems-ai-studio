@@ -12,6 +12,7 @@ import './studyChapter.css'
 
 export type Experiment = {
   inDetail?:boolean
+  Detail?:ComponentType<{en:boolean}>
   name:Pair
   section:number
   prompt:Pair
@@ -119,8 +120,9 @@ export function StudyChapter({chapter,...props}:LessonView & {chapter:Chapter}) 
       return lab && !lab.inDetail && <ExperimentBoard lab={lab} language={language} inline/>
     },
     detailIllustration:(i:number)=>{
-      const lab=labs.find(l=>l.section===i+1 && l.inDetail)
-      return lab && <ExperimentBoard lab={lab} language={language} inline/>
+      const lab=labs.find(l=>l.section===i+1)
+      if(lab?.Detail) return <div className="l4-board study-lab"><lab.Detail en={en}/></div>
+      return lab?.inDetail && <ExperimentBoard lab={lab} language={language} inline/>
     },
     afterBlock:(i:number,j:number)=>i===codeSection && <CodeCell book={book} id={j} en={en}/>,
     extra:(i:number)=>i===codeSection && <CodeDownloads book={book} en={en}/>,

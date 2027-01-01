@@ -30,12 +30,22 @@ export function More({blocks,language}:{blocks:Blocks;language:Language}) {
   return <div data-example={id}><Reading blocks={blocks} language={language}/></div>
 }
 
-export function Disclosure({label,children,kind=''}:{label:ReactNode;children:ReactNode;kind?:string}) {
+export function Disclosure({label,children,kind='',reveal}:{label:ReactNode;children:ReactNode;kind?:string;reveal?:()=>void}) {
   const [open,setOpen]=useState(false)
   const id=useId()
   const content=useDynamicExample(undefined,String(open))
+  const toggle=useRef<HTMLButtonElement>(null)
+  useLayoutEffect(()=>{
+    if(!reveal) return
+    setOpen(true)
+    reveal()
+    requestAnimationFrame(()=>{
+      toggle.current?.focus({preventScroll:true})
+      toggle.current?.scrollIntoView({block:'start'})
+    })
+  },[reveal])
   return <div className={'path-fold '+kind}>
-    <button aria-expanded={open} aria-controls={id} onClick={()=>setOpen(!open)}>
+    <button ref={toggle} aria-expanded={open} aria-controls={id} onClick={()=>setOpen(!open)}>
       <span>{label}</span><ChevronDown size={16}/>
     </button>
     <div id={id} data-example={content} hidden={!open}>{open && children}</div>
@@ -239,7 +249,7 @@ export function LectureGuide({view,sections,path,illustration,detailIllustration
         </>}>
           <Feedback><Parallel text={reflection.answer} language={language}/></Feedback>
         </Disclosure>}
-        {detail && <Disclosure label={<><b className={detail.level}>{compact(levels[detail.level],language)}</b>{compact(detail.title,language)}</>}>
+        {detail && <Disclosure reveal={view.revealDetail} label={<><b className={detail.level}>{compact(levels[detail.level],language)}</b>{compact(detail.title,language)}</>}>
           {detailIllustration?.(index)}
           <More blocks={detail.blocks} language={language}/>
         </Disclosure>}

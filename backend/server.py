@@ -431,12 +431,12 @@ class StudioHandler(BaseHTTPRequestHandler):
             if not 0 < size <= MAX_PUT_BYTES:
                 return self.reply(413, "Invalid size")
             request = json.loads(self.rfile.read(size), object_pairs_hook=unique_fields)
+            if not self.same_instance():
+                return self.reply(409, "Studio restarted")
             revision, state = request["revision"], request["state"]
             if type(revision) is not int or not 0 <= revision < MAX_REVISION or not valid_state(state):
                 raise ValueError
             check_state_size(state)
-            if not self.same_instance():
-                return self.reply(409, "Studio restarted")
             if not self.server.journal.save(revision, state):
                 return self.reply(409, "Journal changed in another window")
         except OverflowError:

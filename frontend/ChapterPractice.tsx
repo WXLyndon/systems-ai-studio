@@ -81,7 +81,7 @@ export function Test({entry,lesson,progress,position,patchProgress,language,open
         <Parallel language={language} text={q.why}/>
         <div className="row">
           <button className="secondary" onClick={retry}><RotateCcw/>{en?'Retry':'重答本题'}</button>
-          {openReading && <button className="study-link" onClick={()=>openReading(false,section)}>
+          {openReading && <button className="study-link" onClick={()=>openReading(false,section,!!detail)}>
             {!guided?.core.includes(section) && (en?'Optional · ':'选学 · ')}
             {en?'Revisit section '+section:'回看第 '+section+' 节'}
             {detail && ' · '+compact(levels[detail],language)}</button>}

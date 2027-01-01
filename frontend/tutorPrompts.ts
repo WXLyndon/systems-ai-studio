@@ -58,6 +58,7 @@ export function quickPrompts({tab,lesson,workshop,math,code,correct,revealed,rec
   function add(mode:Mode, label:string, english:string, question:string, translation:string) {
     prompts.push({mode,needs:mode==='debug'?'code':'concept',label:en?english:label,question:en?translation:question})
   }
+  if(tab==='notice') return prompts
   if (tab==='lecture') add('socratic','带着问题看','Watch with a question',
     '看这讲之前，我该带着什么问题？先问我一个能暴露前置知识盲点的问题。',
     'Give me one question to keep in mind as I watch. Start by checking a prerequisite I might have missed.')

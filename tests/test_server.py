@@ -175,6 +175,8 @@ class JournalTests(unittest.TestCase):
                 self.assertEqual(other.journal.read()["revision"], 1)
                 self.assertNotEqual(other.instance, self.instance)
                 self.assertEqual(self.put(study("stale"), 1, instance=other.instance)[0], 409)
+                self.assertEqual(self.put({}, 1, instance=other.instance)[0], 409)
+                self.assertEqual(self.put({}, 1)[0], 400)
         self.assertEqual(self.request()[1], {"revision": 1, "state": study("keep")})
 
     def test_course_and_numeric_boundaries_are_shared_by_preview_and_save(self):

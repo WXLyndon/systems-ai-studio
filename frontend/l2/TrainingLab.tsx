@@ -83,7 +83,7 @@ export function TrainingLab({en,children}:{en:boolean;children?:ReactNode}) {
       {!calculating && step>0 && <p>{t('第 2 张的第二个特征是 −1。权重变得更负，乘出来的数反而更大，飞机得分就提高了。','Photo 2 has a second feature of −1. A more negative weight gives a larger product, helping the plane score rise.')}</p>}
     </div>
     <div className="row train-actions">
-      <button className="secondary" disabled={!stage} onClick={()=>setStage(stage-1)}>{t('退一步','Back')}</button>
+      <button className="secondary" aria-disabled={!stage} onClick={()=>{if(stage)setStage(stage-1)}}>{t('退一步','Back')}</button>
       <button className="primary" aria-disabled={stage===last} onClick={()=>{if(stage<last)setStage(stage+1)}}>
         {stage===last?t('已完成三次更新','Three updates complete'):
           <>{calculating?t('更新并重新预测','Update & predict'):t('计算梯度','Compute gradients')}<ArrowRight/></>}

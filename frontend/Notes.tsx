@@ -97,7 +97,7 @@ export function Notes({view,status,close,preview,toggle,library}: {
         <div className="note-actions">
           <button className="icon" title={en?'All notes & backups':'全部笔记与备份'} aria-label={en?'All notes & backups':'全部笔记与备份'}
             onClick={library}><Search/></button>
-          <button className="icon" disabled={!note} aria-label={saveTitle} title={saveTitle}
+          <button className="icon" disabled={!note.trim()} aria-label={saveTitle} title={saveTitle}
             onClick={()=>download(`CS231n-L${lesson.id}.md`, `# CS231n · L${lesson.id} ${lesson.title[0]}\n\n${note}\n`)}><Download/></button>
         </div>
       </div>

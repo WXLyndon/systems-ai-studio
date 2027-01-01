@@ -12,9 +12,13 @@ import './l4/lecture.css'
 export function Hint({label,children}:{label:string;children:ReactNode}) {
   const id=useId()
   const clear=useContext(ClearSelectionContext)
-  return <details onToggle={e=>{if(!e.currentTarget.open) clear(id)}}>
+  const [open,setOpen]=useState(false)
+  return <details onToggle={e=>{
+    setOpen(e.currentTarget.open)
+    if(!e.currentTarget.open) clear(id)
+  }}>
     <summary>{label}</summary>
-    <div data-example={id}>{children}</div>
+    <div data-example={id}>{open && children}</div>
   </details>
 }
 

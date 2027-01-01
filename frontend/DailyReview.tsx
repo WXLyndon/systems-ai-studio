@@ -81,10 +81,11 @@ function originTitle(lesson:number,index:number,workshop:WorkshopKey|undefined,l
 }
 
 function Practice({item,study,save,blocked,finish}:Pick<Props,'study'|'save'> & {
-  item:ReviewItem;blocked:boolean;finish:(ok:boolean)=>void
+  item:ReviewItem;blocked:boolean;finish:(ok:boolean,corrected?:boolean)=>void
 }) {
   const [open,reveal]=useState(false)
   const [choice,choose]=useState<number>()
+  const [retried,setRetried]=useState(false)
   const {language}=study, en=language==='en'
   if(item.kind==='case') return <Scenario diagnostic={item.diagnostic} language={language} finish={finish}/>
   if(item.kind==='oral') return <>
@@ -140,8 +141,8 @@ function Practice({item,study,save,blocked,finish}:Pick<Props,'study'|'save'> & 
         <Parallel text={question.why} language={language}/>
       </div>
       <div className="daily-actions">
-        {!correct && <button className="secondary" disabled={blocked} onClick={()=>choose(undefined)}>{en?'Retry':'重答本题'}</button>}
-        <button className="primary" onClick={()=>finish(correct)}>{en?'Continue':'继续'}<ArrowRight/></button>
+        {!correct && <button className="secondary" disabled={blocked} onClick={()=>{choose(undefined);setRetried(true)}}>{en?'Retry':'重答本题'}</button>}
+        <button className="primary" onClick={()=>finish(correct,retried && correct)}>{en?'Continue':'继续'}<ArrowRight/></button>
       </div>
     </>}
   </>
@@ -156,6 +157,8 @@ export default function DailyReview({study,save,status,retry,close,revisit,nextL
   // Freeze the queue while grading changes the underlying pool.
   const [deck,setDeck]=useState(()=>dailyDeck(study,reviewDay(new Date())))
   const [results,setResults]=useState<boolean[]>([])
+  const [corrected,setCorrected]=useState(0)
+  const [retrying,setRetrying]=useState(false)
   const [screen,setScreen]=useState<'home'|'practice'|'cases'>('home')
   const [example,setExample]=useState(0)
   const item=deck[results.length]
@@ -174,6 +177,8 @@ export default function DailyReview({study,save,status,retry,close,revisit,nextL
   function again() {
     setDeck(dailyDeck(study,reviewDay(new Date())+round+1))
     setRound(round+1)
+    setCorrected(0)
+    setRetrying(false)
     setResults([])
     setScreen('home')
   }
@@ -212,12 +217,19 @@ export default function DailyReview({study,save,status,retry,close,revisit,nextL
         <div className="row daily-pages" aria-live="polite">
           <span>{compact(labels[item.kind],language)}</span>{results.length+1} / {deck.length}
         </div>
-        <Practice key={results.length} study={study} save={save} item={item} blocked={blocked} finish={ok=>setResults([...results,ok])}/>
+        <Practice key={results.length} study={study} save={save} item={item} blocked={blocked} finish={(ok,changed)=>{
+          if(changed) setCorrected(n=>n+1)
+          setResults([...results,ok && !changed])
+        }}/>
       </> : <>
         <div className="eyebrow">{results.length} / {deck.length}</div>
         <h3>{t('本轮完成','Round complete')}</h3>
-        <p>{t('本轮通过','Passed this round')} {results.filter(Boolean).length} · {t('仍需练习','To revisit')} {missed.length}</p>
+        {retrying && <b>{t('薄弱项重练结果','Retry results')}</b>}
+        <p>{t('首次通过','First try')} {results.filter(Boolean).length} · {t('改答通过','Corrected')} {corrected} · {t('仍需练习','To revisit')} {missed.length-corrected}</p>
+        {!!corrected && <p className="daily-hint">{t('改答通过的题也会再练一次，看看能否独立答对。','Retries include corrected answers for another independent attempt.')}</p>}
         {!!missed.length && <button className="secondary" disabled={blocked} onClick={()=>{
+          setRetrying(true)
+          setCorrected(0)
           setDeck(missed.map(item=>item.kind==='known'?{...item,kind:'new'}:item))
           setResults([])
         }}>
@@ -225,7 +237,8 @@ export default function DailyReview({study,save,status,retry,close,revisit,nextL
         {!!targets.length && <div className="daily-return">
           <strong>{t('回看相关小节或核对专项步骤','Revisit a section or verify a workshop step')}</strong>
           {targets.map(target=>{
-            const label=target.workshop?originTitle(target.lesson,target.index,target.workshop,language):
+            const label=target.workshop?originTitle(target.lesson,target.index,target.workshop,language,target.card):
+              target.section==='assignment'?'L6 · CIFAR-10 · '+t('混淆矩阵','Confusion matrix'):
               `L${target.lesson} · `+(en?'Section '+target.section:'第 '+target.section+' 节')+
               (target.detail?' · '+compact(levels[target.detail],language):'')
             return <button key={label} className="study-link" disabled={blocked}

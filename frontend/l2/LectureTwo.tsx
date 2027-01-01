@@ -11,7 +11,7 @@ import { Classifier } from '../Classifier'
 import { Formula, Parallel, Resource } from '../lessonUI'
 import { useStudyItem } from '../StudyItem'
 import type { LessonView } from '../Reader'
-import { Neighbors, Scores } from './Figures'
+import { Neighbors, Scores, Temperature } from './Figures'
 import { MatrixProduct } from './MatrixProduct'
 import { TrainingLab } from './TrainingLab'
 import { Decisions } from './Decisions'
@@ -25,7 +25,8 @@ const book = makeNotebook('CS231n-L2-Classification.ipynb','cs231n_l2.py',python
 function Concepts(props:LessonView) {
   const en=props.language==='en'
   const explore=(step:number)=><FoundationsLink language={props.language} openFoundations={props.openFoundations} step={step}/>
-  return <LectureGuide view={props} path={path} sections={sections} application={<Decisions {...props}/>} illustration={i=>{
+  return <LectureGuide view={props} path={path} sections={sections} application={<Decisions {...props}/>}
+    detailIllustration={i=>i===5 && <Temperature en={en}/>} illustration={i=>{
     switch(i) {
       case 0: return <Classifier english={en}/>
       case 1: return <Neighbors en={en}/>

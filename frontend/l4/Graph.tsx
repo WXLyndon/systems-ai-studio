@@ -133,7 +133,7 @@ export function Graph({language}: {language:Language}) {
       <div className="trace-controls row">
         <b style={{color:current.backward?'var(--accent)':'var(--mint)'}}>{current.backward?(en?'Backward':'反向传播'):(en?'Forward':'前向传播')}　{step+1}/{last+1}</b>
         <div>
-          <button className="icon" disabled={step===0} aria-label={en?'Step back':'上一步'} onClick={()=>seek(step-1)}><ChevronLeft/></button>
+          <button className="icon" aria-disabled={step===0} aria-label={en?'Step back':'上一步'} onClick={()=>{if(step)seek(step-1)}}><ChevronLeft/></button>
           <button className="secondary" onClick={()=>{if(step===last)setStep(0);setPlay(!play)}}>
             {play?<Pause/>:<Play/>}{play?(en?'Pause':'暂停'):(en?'Play':'播放')}
           </button>

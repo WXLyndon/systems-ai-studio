@@ -17,6 +17,11 @@ export function noteBlocks(source:string):Block[] {
     const line=lines[i++]
     if (!line.trim()) continue
     if (line.startsWith('```')) {
+      const single=line.match(/^```(.*)```\s*$/)
+      if(single) {
+        blocks.push({kind:'code',text:single[1]})
+        continue
+      }
       const start=i
       while (i<lines.length && !/^```\s*$/.test(lines[i])) i++
       blocks.push({kind:'code',text:lines.slice(start,i).join('\n')})
@@ -45,12 +50,14 @@ export function noteBlocks(source:string):Block[] {
       continue
     }
     const start=i-1
-    const end=line.trim()==='$$'?'$$':line.trim()==='\\['?'\\]':null
+    const end=line.trimStart().startsWith('$$')?'$$':line.trimStart().startsWith('\\[')?'\\]':null
     if (end) {
-      while (i<lines.length && lines[i++].trim()!==end) { /* display block */ }
+      if(!line.trimStart().slice(2).includes(end)) {
+        while (i<lines.length && !lines[i++].includes(end)) { /* display block */ }
+      }
     } else {
       while (i<lines.length && lines[i].trim() && !heading.test(lines[i]) && !quote.test(lines[i])
-        && !item.test(lines[i]) && !/^(?:```|\s*(?:\$\$|\\\[)\s*$)/.test(lines[i])) i++
+        && !item.test(lines[i]) && !/^(?:```|\s*(?:\$\$|\\\[))/.test(lines[i])) i++
     }
     blocks.push({kind:'paragraph',text:lines.slice(start,i).join('\n')})
   }

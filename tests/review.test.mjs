@@ -147,8 +147,9 @@ test('empty, metadata-only, opened workshops and optional records do not bring i
   assert.deepEqual(dailyDeck(study({1:{l1Section:0},2:{watched:true},3:{practice:true},4:{lab:true},11:{favorite:true}}),3),[])
   const short=dailyDeck(study({1:{read:true}}),3)
   assert.equal(short.length,4)
-  assert.deepEqual(short.map(x=>x.index).sort(),[0,1,2,3])
-  assert.ok(short.every(x=>x.kind==='new' && x.lesson===1))
+  assert.deepEqual(short.filter(x=>x.kind==='new').map(x=>x.index).sort(),[0,1,3])
+  assert.equal(short.find(x=>x.kind==='oral').check.section,3)
+  assert.ok(short.every(x=>x.lesson===1))
   const mastered=dailyDeck(study({1:{l1Known:[0,1,2,3,4]}}),2)
   assert.equal(mastered.length,5)
   assert.ok(mastered.every(x=>x.kind==='known'))
@@ -269,6 +270,8 @@ test('the local date rotates the deck, spreads lectures and keeps quotas and ori
     s.learningPath??={lessons:{}}
     s.learningPath.lessons[id]={revisit:[2,3]}
   }
+  s.learningPath.lessons[8]={sections:[8]}
+  s.learningPath.lessons[11]={sections:[7]}
   const deck=dailyDeck(s,day)
   assert.deepEqual(deck,dailyDeck(s,day))
   assert.notDeepEqual(deck,dailyDeck(s,day+1))
@@ -323,8 +326,8 @@ test('fallback fills missing categories without duplicates, unanswered questions
     const deck=dailyDeck(study(entries),day)
     const cards=deck.slice(0,7).filter(i=>i.kind!=='oral')
     assert.ok(cards.every(i=>i.kind==='new'))
-    assert.equal(new Set(cards.map(x=>x.lesson+'/'+x.index)).size,6)
-    assert.equal(deck.filter(i=>i.kind==='oral').length,1)
+    assert.equal(new Set(cards.map(x=>x.lesson+'/'+x.index)).size,5)
+    assert.equal(deck.filter(i=>i.kind==='oral').length,2)
     assert.deepEqual(deck[7].diagnostic.lessons,[3,6])
     assert.equal(dailyDeck(study({6:entries[6]}),day).filter(x=>x.kind==='case').length,0)
   }
@@ -343,8 +346,18 @@ test('new cases require both lectures and give numerical controls in both langua
   for(const [ids,value] of [[[4,5],'0.01'],[[2,6],'0/5'],[[3,11],'1/128']]) {
     const [a,b]=ids
     const active=study({[a]:{read:true},[b]:{read:true,practice:b===5}})
+    if(b===6) {
+      assert.ok(!dailyDeck(active,0).some(i=>i.kind==='case'))
+      active.entries[2].chapters={foundations:{known:[4]}}
+      assert.ok(!dailyDeck(active,0).some(i=>i.kind==='case'))
+      active.entries[6].practice=true
+    }
     const item=dailyDeck(active,0).find(i=>i.kind==='case')
     assert.deepEqual(item.diagnostic.lessons,ids)
+    if(b===6) assert.deepEqual(reviewTargets([item],[false]),[
+      {lesson:2,section:7},{lesson:6,section:'assignment'},{lesson:2,workshop:'foundations',index:4},
+    ])
+    if(b===11) assert.deepEqual(reviewTargets([item],[false]).at(-1),{lesson:11,section:12,detail:'deeper'})
     for(const text of item.diagnostic.check) assert.ok(text.includes(value))
     assert.ok(!dailyDeck(study({[a]:{read:true}}),0).some(i=>i.kind==='case'))
   }
@@ -452,12 +465,12 @@ test('round links deduplicate sections, retain corrected mistakes and keep works
   assert.deepEqual(reviewTargets(deck,[]),[])
   assert.deepEqual(reviewTargets(deck,[true,false,true,true,false,false,false]),[
     {lesson:2,section:4},{lesson:11,workshop:'capstone',index:6},{lesson:2,section:7},
-    {lesson:3,section:2,detail:'deeper'},
+    {lesson:3,section:2,detail:'deeper'},{lesson:1,section:3},
   ])
 })
 
 test('folded cards need explicit practice, then both a miss and a retry link to the right fold',async()=>{
-  const manual={2:[6,7],3:[2,3],4:[4],5:[5,6],6:[6,8,10],7:[1],11:[1,2,5,6,12]}
+  const manual={1:[3],2:[6,7],3:[2,3,5,9],4:[4],5:[5,6],6:[6,8,10],7:[1],11:[1,2,5,6,12]}
   for(const [key,numbers] of Object.entries(manual)){
     const lesson=Number(key)
     const {sections}=await vite.ssrLoadModule('/content/cs231n/l'+key+'/sections.ts')
@@ -524,9 +537,9 @@ test('core takeaways end with a conclusion in both languages',async()=>{
 
 test('each reading mark enrolls exactly the matching topic and no unrelated card',async()=>{
   const topics={
-    1:[[0],[1],[2],[3],[4]],
+    1:[[0],[1],['oral'],[3],[4]],
     2:[[0],[1],[2],[3],[4],['oral'],['oral'],[7],[8],[9]],
-    3:[[0],['oral'],['oral'],[3],[4],[5],[6],[7],[8],[9]],
+    3:[[0],['oral'],['oral'],[3],['oral'],[5],[6],[7],['oral','oral'],[9]],
     4:[[0],[1,2],['oral'],[4],['oral'],[5],[6],[7]],
     5:[[0],[1],[2],[3],['oral'],['oral'],[6],[7]],
     6:[[0],[1],[2],[3],[4],['oral'],[6],['oral'],[8],['oral']],
@@ -571,9 +584,9 @@ test('120 days of core-only study cover the essentials without advanced question
       }
     }
   }
-  assert.deepEqual(oral,new Set(['2/6','2/7','3/2','3/3','4/3','4/5']))
-  assert.deepEqual(seen,new Set(['1/0','1/1','1/2','1/3','2/0','2/1','2/2','2/3','2/4',
-    '3/0','3/3','3/4','3/8','4/0','4/1','4/2']))
+  assert.deepEqual(oral,new Set(['1/3','2/6','2/7','3/2','3/3','3/5','3/9','4/3','4/5']))
+  assert.deepEqual(seen,new Set(['1/0','1/1','1/3','2/0','2/1','2/2','2/3','2/4',
+    '3/0','3/3','4/0','4/1','4/2']))
   const cases=s=>dailyDeck(s,0).filter(x=>x.kind==='case').map(x=>x.diagnostic.lessons)
   assert.deepEqual(cases(study({3:{read:true,practice:true},4:{read:true}})),[])
   assert.deepEqual(cases(remember(study({3:{read:true},4:{practice:true}}),{sections:[0,1,2]},4)),[])
@@ -651,4 +664,26 @@ test('CNN core review covers both lectures without code, folded derivations or o
   const deck=dailyDeck(old,0)
   assert.equal(deck.length,3)
   assert.deepEqual(deck.map(item=>item.kind).sort(),['known','known','mistake'])
+})
+
+test('optional memory case needs both sections and links to them on a miss',()=>{
+  const core=study({8:{read:true},11:{read:true}})
+  const cache=remember(core,{sections:[8]},8)
+  const recompute=remember(core,{sections:[7]},11)
+  const hasCase=s=>dailyDeck(s,0).find(i=>i.kind==='case')
+  for(const s of [core,cache,recompute]) assert.equal(hasCase(s),undefined)
+  const item=hasCase(remember(cache,{sections:[7]},11))
+  assert.deepEqual(reviewTargets([item],[false]),[{lesson:8,section:9},{lesson:11,section:8}])
+  assert.deepEqual(reviewTargets([item],[true]),[])
+})
+
+test('oral prompts rotate lectures, spare slots fit short Foundations rounds without duplicates',()=>{
+  const active=study({1:{read:true},3:{read:true},11:{read:true}})
+  const days=Array.from({length:12},(_,day)=>dailyDeck(active,day).find(i=>i.kind==='oral').lesson)
+  for(let i=0;i<10;i++) assert.equal(new Set(days.slice(i,i+3)).size,3)
+  const supplements=study({2:{foundationsKnown:[0,3,5]}})
+  const round=dailyDeck(supplements,0)
+  assert.deepEqual(round.map(i=>i.index),[0,3])
+  assert.deepEqual(reviewTargets(round,[false,true]),[{lesson:2,workshop:'foundations',index:0,card:true}])
+  assert.deepEqual(dailyDeck(supplements,1).map(i=>i.index),[3,5])
 })

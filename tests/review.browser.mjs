@@ -89,6 +89,7 @@ export async function checkDailyReview(page,url) {
     await saved()
     assert.equal(lesson===1?state.entries[1].answer:state.entries[2].l2Answers[0],2)
     await button('重答本题').click()
+    assert.equal(await dialog.locator('.answers .wrong,.answers .correct,.daily-feedback').count(),0)
     await options.nth(order.findIndex(c=>c.index===q.correct)).click()
     await button('继续').click()
   }
@@ -104,6 +105,7 @@ export async function checkDailyReview(page,url) {
   await button('可以独立解释').click()
   await dialog.getByText('本轮完成').waitFor()
   await saved()
+  await dialog.getByText(/改答通过 2/).waitFor()
   assert.equal(state.entries[1].answer,1)
   assert.ok(!('l1Answers' in state.entries[1]))
   assert.equal(state.entries[2].answer,0)
@@ -303,7 +305,11 @@ export async function checkFoldedReview(page,url) {
     assert.ok(await dialog.locator('.daily-body').evaluate(el=>el.scrollWidth<=el.clientWidth+1))
   }
   await button('L4 · 第 3 节 · 深入理解').click()
-  await page.locator('.path-fold button').filter({hasText:'六种激活函数'}).click()
+  const fold=page.locator('.path-fold button').filter({hasText:'六种激活函数'})
+  await fold.waitFor()
+  assert.equal(await fold.getAttribute('aria-expanded'),'true')
+  await fold.click()
+  assert.equal(await fold.getAttribute('aria-expanded'),'false')
   await page.setViewportSize({width:1440,height:900})
   await page.getByText('已保存到本地',{exact:true}).waitFor()
   assert.equal(state.entries[4].l4Section,2)

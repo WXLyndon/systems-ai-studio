@@ -33,7 +33,7 @@ export function fitCurve(flexible:boolean,lambda:number) {
     validation:mse(validationY,i=>(fitted[i]+fitted[i+1])/2)}
 }
 
-export const optimizers=['SGD','Momentum','RMSprop','Adam','AdamW'] as const
+export const optimizers=['SGD','Momentum','AdaGrad','RMSprop','Adam','AdamW'] as const
 export type Method=typeof optimizers[number]
 export type State={u:number; v:number; loss:number}
 
@@ -47,8 +47,8 @@ function coordinate(method:Method, start:number, curvature:number, rate:number) 
     if(method==='Momentum') {
       m=0.9*m+g
       direction=m
-    } else if(method==='RMSprop') {
-      r=0.99*r+0.01*g*g
+    } else if(method==='AdaGrad' || method==='RMSprop') {
+      r=method==='AdaGrad'?r+g*g:0.99*r+0.01*g*g
       direction=g/(Math.sqrt(r)+eps)
     } else if(method==='Adam' || method==='AdamW') {
       m=0.9*m+0.1*g

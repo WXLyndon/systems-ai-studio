@@ -61,11 +61,16 @@ export function Broadcast({en}:{en:boolean}) {
   </section>
 }
 
-export function Pixels({mode,en}:{mode:number;en:boolean}) {
+export function usePixelState() {
   const [image,setImage] = useState(original)
-  const initialPixel = mode===0 ? 0 : 1
-  const [pixel,setPixel] = useState(initialPixel)
+  const [pixel,setPixel] = useState<number>()
   const [channel,setChannel] = useState(0)
+  return {image,setImage,pixel,setPixel,channel,setChannel}
+}
+
+export function Pixels({mode,en,state}:{mode:number;en:boolean;state:ReturnType<typeof usePixelState>}) {
+  const initialPixel = mode===0 ? 0 : 1
+  const {image,setImage,pixel=initialPixel,setPixel,channel,setChannel}=state
   const [n,setN] = useState(16)
   const rgb = image[pixel]
   const scaled = rgb.map(v=>(v/255).toFixed(3))
@@ -112,6 +117,7 @@ export function Pixels({mode,en}:{mode:number;en:boolean}) {
         {channels.map((label,c)=><label key={label} className={'l4-slider channel-'+label}>{label}
           <input type="range" min="0" max="255" value={rgb[c]} aria-label={label}
             onChange={event=>{
+              setPixel(pixel)
               setImage(changeChannel(image,pixel,c,event.target.valueAsNumber))
               setChannel(c)
             }}/>
@@ -149,6 +155,7 @@ export function Pixels({mode,en}:{mode:number;en:boolean}) {
 
 export function Lab({language}:LessonView) {
   const [mode,setMode]=useState(0)
+  const state=usePixelState()
   useStudyItem('lab',mode,names[mode],tasks[mode])
   return <>
     <div className="lab-modes pixel-labs">
@@ -156,6 +163,6 @@ export function Lab({language}:LessonView) {
         onClick={()=>setMode(i)}>{compact(name,language)}</button>)}
     </div>
     <Parallel language={language} text={tasks[mode]}/>
-    <Pixels mode={mode} en={language==='en'}/>
+    <Pixels state={state} mode={mode} en={language==='en'}/>
   </>
 }

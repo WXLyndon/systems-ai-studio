@@ -1,9 +1,9 @@
-import { useContext, useState } from 'react'
+import { useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import { notes, samplingChecks } from '../content/cs231n/electives'
 import type { Lesson, Pair } from '../content/cs231n/lessons'
 import type { Language } from './journal'
-import { ClearSelectionContext, useDynamicExample, useMaterial } from './StudyItem'
+import { useDynamicExample, useMaterial } from './StudyItem'
 import { compact, Formula, Parallel } from './lessonUI'
 import { contrast, sequenceScore } from './electiveModel'
 
@@ -85,24 +85,22 @@ function ContrastLab({language}:{language:Language}) {
 
 function GenerationLab({language}:{language:Language}) {
   const en=language==='en'
-  const clearSelection=useContext(ClearSelectionContext)
   const [second,setSecond]=useState(.5)
   const [index,setIndex]=useState(0)
   const [open,reveal]=useState(false)
   const {probability,nll}=sequenceScore(second)
   const {question,answer}=samplingChecks[index]
   function select(i:number) {
-    clearSelection()
     setIndex(i)
     reveal(false)
   }
   const score=`p = 0.8 × ${second} × 0.25 = ${format(probability)}, −ln p = ${format(nll)}`
-  useMaterial([score,...question,...(open?answer:[])].join('\n'))
-  return <section className="simulation">
+  const example=useDynamicExample([score,...question,...(open?answer:[])].join('\n'),String(second))
+  return <section className="simulation" data-example={example}>
     <div className="row"><strong>p = 0.8 × p₂ × 0.25</strong>
       <Reset en={en} reset={()=>{setSecond(.5);select(0)}}/></div>
     <Range name={en?'Second conditional probability':'第二步条件概率'} min={0} max={1} step={.01}
-      value={second} set={value=>{clearSelection();setSecond(value)}}/>
+      value={second} set={setSecond}/>
     <Reading name="p" value={probability}/>
     <output>−ln p = {format(nll)}</output>
     <p className="guide">{en?'A zero factor makes the sequence impossible and its negative log-likelihood infinite.':

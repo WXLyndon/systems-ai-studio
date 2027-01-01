@@ -7,7 +7,7 @@ import { navigationColumns } from '../Chapter'
 import { normBackward, dropout, convolve, inputGradient, square, costs, field, initial, kernels, normalization, pool, residual } from './model'
 import './vision.css'
 
-type Props = {language:Language;focus?:'filter'|'shape'|'pool'|'field'|'batch'|'modes'|'skip'|'mask'}
+type Props = {language:Language;focus?:'filter'|'shape'|'pool'|'field'|'batch'|'layer'|'modes'|'skip'|'mask'}
 type Matrix = number[][]
 const fmt = (n:number)=>String(+n.toFixed(3))
 
@@ -186,7 +186,7 @@ function CostLab({language}:Props) {
 
 function NormLab({language,focus}:Props) {
   const en=language==='en'
-  const [mode,setMode]=useState(0)
+  const [mode,setMode]=useState(focus==='layer'?1:0)
   const [shift,setShift]=useState(0)
   const [running,setRunning]=useState(initial)
   const [count,setCount]=useState(0)
@@ -195,7 +195,7 @@ function NormLab({language,focus}:Props) {
   return <section className="l4-board cnn-demo" data-example={example}>
     <h3>{en?'Which values affect A₀?':'哪些数会影响 A₀？'} · NCHW (2,2,1,2)</h3>
     {focus==='modes'?<Choices options={['BN train','BN eval']} value={mode/2} pick={i=>setMode(i*2)}/>:
-      !focus && <Choices options={['BN train','LN','BN eval']} value={mode} pick={setMode}/>}
+      (!focus || focus==='layer') && <Choices options={['BN train','LN','BN eval']} value={mode} pick={setMode}/>}
     <Range label={en?'Shift B':'样本 B 偏移'} value={shift} min={-4} max={8} set={setShift}/>
     <Grid label="A / B · C₀ | C₁" values={input} mark={(i,j)=>mode===0?j<2:mode===1?i===0:false}/>
     <div className="cnn-readout" aria-live="polite">
@@ -207,6 +207,8 @@ function NormLab({language,focus}:Props) {
       <span>#{count} · μᵣ {fmt(running.mean)} · vᵣ {fmt(running.variance)}</span>
     </div>}
     <Parallel language={language} text={focus==='batch'?['Each row represents an image. Orange marks the first channel.','每行一张图片。橙框标出了第一个通道。']:
+      focus==='layer'?['Move sample B. Compare LN with BN train. Which one changes A₀? In LN the orange cells all belong to sample A.',
+        '移动样本 B 的滑块，比较 LN 和 BN train。哪一种会改变 A₀？LN 的橙框全部落在样本 A 内。']:
       focus==='modes'?['Each update simulates one training batch. In eval the saved statistics stay fixed.','每点一次更新就模拟一次训练统计。切到 eval 后使用固定的统计量。']:['Rows are samples. Each channel occupies two columns. Orange cells supply the current statistics. Only the update button writes BN buffers (momentum 0.1). Try updating once, then switch to eval. γ = 1, β = 0, ε = 10⁻⁵.',
       '每行一个样本，每两列一个通道。橙框表示参与本次统计的值。点击更新才写入 BN 缓冲区（momentum 为 0.1）。先更新一次再切到 eval。γ = 1、β = 0、ε = 10⁻⁵。']}/>
   </section>
@@ -312,7 +314,7 @@ export function Lab({id,language}:{id:5|6;language:Language}) {
   useStudyItem('lab',i,names[i])
   const Experiment=labs[id][i]
   return <>
-    <div className="lab-modes" style={navigationColumns(names.length,5,3)}>{order.map(j=><button key={j} aria-pressed={i===j} onClick={()=>pick(j)}>{id===6 && (j===0||j===3) && (en?'Optional · ':'选学 · ')}{names[j][en?0:1]}</button>)}</div>
+    <div className="lab-modes" style={navigationColumns(names.length,5,3)}>{order.map(j=><button key={j} aria-pressed={i===j} onClick={()=>pick(j)}>{(j===3 || (id===6 && j===0)) && (en?'Optional · ':'选学 · ')}{names[j][en?0:1]}</button>)}</div>
     <Experiment language={language}/>
   </>
 }

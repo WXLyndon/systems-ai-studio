@@ -116,8 +116,8 @@ export function positionChanges(current:Study,incoming:Study) {
   return [...ids].flatMap(id=>{
     const before=positions?.[Number(id)]??{}
     const after=incoming.learningPath?.lessons[Number(id)]
-    const sections=before.sections?.filter(i=>!after?.sections?.includes(i)).map(i=>i+1)??[]
-    const forgotten=before.revisit?.filter(i=>!after?.revisit?.includes(i)).map(i=>i+1)??[]
+    const sections=before.sections?.filter(i=>!after?.sections?.includes(i)).map(i=>i+1).sort((a,b)=>a-b)??[]
+    const forgotten=before.revisit?.filter(i=>!after?.revisit?.includes(i)).map(i=>i+1).sort((a,b)=>a-b)??[]
     const activeTabChanged=Number(id)===current.lesson && incoming.lesson===current.lesson && current.tab!==incoming.tab
     const moved=!!(before.tinyOther!==after?.tinyOther || before.torchOther!==after?.torchOther ||
       !!before.torchExtended!==!!after?.torchExtended || activeTabChanged || (before.tab && before.tab!==after?.tab) || !!before.recap!==!!after?.recap ||

@@ -63,7 +63,7 @@ test('gradient descent shows contraction, alternating signs, divergence and batc
 test('optimizers match independent float64 PyTorch endpoints and bias correction at step 1',()=>{
   const expected={
     SGD:[.84728861,0], Momentum:[-1.19923701,.79972305],
-    RMSprop:[.08256344,.001587], Adam:[1.8246961,.84351532], AdamW:[1.55587314,.68997955],
+    AdaGrad:[2.46029371,1.47185314], RMSprop:[.08256344,.001587], Adam:[1.8246961,.84351532], AdamW:[1.55587314,.68997955],
   }
   for(const [method,[u,v]] of Object.entries(expected)) {
     const path=trajectory(method,.1)

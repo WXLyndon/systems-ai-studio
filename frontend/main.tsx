@@ -50,6 +50,7 @@ function App({start}: {start: Snapshot}) {
   const [review,setReview] = useState(false)
   const [preview,setPreview] = useState(false)
   // Return from Foundations to the same task, without storing an answer in the journal.
+  const [fold,setFold]=useState<{lesson:number;section:number}>()
   const [lossCase,setLossCase]=useState(0)
   const [restored,setRestored] = useState(0)
   const {lesson:id, language, entries, tab} = study
@@ -150,7 +151,7 @@ function App({start}: {start: Snapshot}) {
       else if (node.contains(range.endContainer)) range.setEndBefore(node)
     }
   },[])
-  useLayoutEffect(clearSelection,[scope,clearSelection])
+  useLayoutEffect(clearSelection,[scope,language,clearSelection])
   useLayoutEffect(()=>{
     if (!tutorVisible) clearSelection()
   },[tutorVisible,clearSelection])
@@ -251,8 +252,9 @@ function App({start}: {start: Snapshot}) {
 
   const following=lessons[index+1]
   const guided=chapterFor(id)?.guided
-  function openReading(recap:boolean,section?:number,lessonId=id) {
+  function openReading(recap:boolean,section?:number,expand=false,lessonId=id) {
     if(!chapterFor(lessonId)?.guided) return
+    setFold(expand && section?{lesson:lessonId,section}:undefined)
     const next=remember(visit(study,lessonId,{tab:'concepts'}),{recap})
     const key=activeKey(lessonId,'concepts',next.entries[lessonId]??{})
     if(section!==undefined && key) {
@@ -260,6 +262,7 @@ function App({start}: {start: Snapshot}) {
     } else save(next)
     setDrawer(undefined)
     scroll.current?.scrollTo(0,0)
+    if(expand) return
     requestAnimationFrame(()=>{
       const target=scroll.current?.querySelector<HTMLElement>('.path-top') ??
         document.querySelector<HTMLElement>('.tabs [aria-current]')
@@ -269,6 +272,7 @@ function App({start}: {start: Snapshot}) {
   const view:LessonView = {lesson,entry,language,tab,go,patch,capture,progress,patchProgress,
     position:study.learningPath?.lessons[id]??{},
     openReading:guided?openReading:undefined,
+    revealDetail:fold?.lesson===id && fold.section===(progress.section??0)+1?()=>setFold(undefined):undefined,
     openFoundations:step=>select(2,true,step),
     openTiny:id===8?()=>select(11,true):undefined,
     lossCase:id===2?{index:lossCase,select:setLossCase}:undefined,
@@ -332,9 +336,9 @@ function App({start}: {start: Snapshot}) {
     {(status==='conflict'||status==='failed'||status==='unverified') && <div className="warning" role="alert">
       {status==='unverified'?(en?'Restore unverified. Keep your backup and reload.':'无法确认恢复结果，请保留备份，刷新核对。'):
         status==='conflict'?(en?'The service restarted or the journal changed. Export your draft before reloading.':
-          '服务已重启或记录已更新。请先导出本窗口的记录，再刷新页面。'):'本地保存失败，请检查服务和可用空间。'}
+          '服务已重启或记录已更新。请先导出本窗口的记录，再刷新页面。'):(en?'Save failed. Check the local service and available disk space.':'本地保存失败，请检查服务和可用空间。')}
       <button onClick={()=>download('studio-draft.json',JSON.stringify(writeStudy(study)))}>{en?'Export draft':'导出当前记录'}</button>
-      {status==='failed' && <button onClick={retry}>重试</button>}
+      {status==='failed' && <button onClick={retry}>{en?'Retry':'重试'}</button>}
     </div>}
     <div className="workspace">
       {drawer && <button aria-label={en?'Dismiss':'关闭侧栏'} className="shade" onClick={()=>setDrawer(undefined)}/>}
@@ -344,7 +348,7 @@ function App({start}: {start: Snapshot}) {
       </aside>}
       <main inert={!!drawer}>
         <nav className="tabs" aria-label={en?'Lesson activities':'学习页签'}>
-          {tabs.map(t=><button key={t.id} onClick={()=>{if(t.id!==tab) go(t.id)}} aria-label={en?t.en:t.label} aria-current={tab===t.id?'page':undefined}>
+          {tabs.map(t=><button key={t.id} onClick={()=>{if(t.id!==tab || (tab==='assignment' && activeWorkshop(id,tab,entry))) go(t.id)}} aria-label={en?t.en:t.label} aria-current={tab===t.id?'page':undefined}>
             <t.icon size={16}/><span>{en?t.en:t.label}</span><span className="short">{shortLabels[t.id][en?0:1]}</span>
           </button>)}
         </nav>
@@ -385,7 +389,11 @@ function App({start}: {start: Snapshot}) {
       </aside>}
     </div>
     {review && <DailyReview study={study} save={save} status={status} retry={retry}
-      revisit={target=>target.workshop?select(target.lesson,true,target.index):openReading(false,target.section,target.lesson)}
+      revisit={target=>{
+        if(target.workshop) select(target.lesson,true,target.index)
+        else if(target.section==='assignment') save(visit(study,target.lesson,{tab:'assignment'}))
+        else openReading(false,target.section,!!target.detail,target.lesson)
+      }}
       nextLecture={activeWorkshop(id,tab,entry)?undefined:view.nextLecture} close={()=>setReview(false)}/>}
     {library && <NotebookLibrary study={study} original={start} status={status} generating={generating}
       close={()=>setLibrary(false)} jump={openNote} restore={restore}

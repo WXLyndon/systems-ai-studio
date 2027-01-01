@@ -50,7 +50,8 @@ export async function checkQuizReturn(page,url) {
   await button('题目 5').click()
   await page.locator('.reader .answers button').first().click()
   await button('回看第 6 节 · 进阶拓展').click()
-  await page.locator('.path-fold button').filter({hasText:'比较温度'}).click()
+  assert.equal(await page.locator('.path-fold button').filter({hasText:'比较温度'}).getAttribute('aria-expanded'),'true')
+  await page.getByRole('slider',{name:'温度 T'}).waitFor()
   await page.getByText(/温度 T 是一个正数/).first().waitFor()
   await tab('自测')
   await button('题目 9').click()
@@ -128,13 +129,14 @@ export async function checkStudyNavigation(page,url) {
   await page.locator('.daily-link').click()
   await button('开始复习').click()
   for(let i=0;i<4;i++){
-    await page.getByRole('dialog').getByRole('button',{name:'查看答案'}).click()
-    await button('已掌握').click()
+    const oral=i===2
+    await page.getByRole('dialog').getByRole('button',{name:oral?'核对口述':'查看答案'}).click()
+    await button(oral?'可以独立解释':'已掌握').click()
   }
   await page.getByRole('dialog').getByRole('button',{name:'下一讲 · L2'}).click()
   await page.locator('.lecture-video').waitFor()
   await save()
-  assert.deepEqual([...state().entries[1].l1Known].sort(),[0,1,2,3])
+  assert.deepEqual([...state().entries[1].l1Known].sort(),[0,1,3])
   assert.equal(state().lesson,2)
 }
 
@@ -405,4 +407,22 @@ export async function checkCoreRecallShortcuts(page,url) {
   assert.deepEqual(state().entries[4].l4Known,[4])
   assert.deepEqual(state().learningPath.lessons[4].revisit,[])
   assert.equal(state().learningPath.lessons[4].review,current)
+}
+
+export async function checkKeyboardEndpoints(page,url){
+  const {tab,save,state}=await session(page,url,{lesson:6,language:'zh',tab:'assignment',entries:{
+    6:{torchOpen:true,torchSection:2},4:{l4Section:1},
+  }})
+  await page.locator('.workshop').getByRole('button',{name:'下一步',exact:true}).press('Enter')
+  await page.locator('.torch-steps button:nth-child(4)[aria-current=step]:focus').waitFor()
+  await tab('编程作业')
+  await page.locator('.cifar').first().waitFor()
+  await save()
+  assert.equal(state().entries[6].torchOpen,false)
+  assert.equal(state().entries[6].torchSection,3)
+  await page.locator('.catalog .outline-item').filter({has:page.getByText('04',{exact:true})}).click()
+  const graph=page.locator('.trace-board')
+  await graph.getByRole('button',{name:'下一步',exact:true}).press('Enter')
+  await graph.getByRole('button',{name:'上一步',exact:true}).press('Enter')
+  await graph.locator('button:focus[aria-disabled=true]').waitFor()
 }

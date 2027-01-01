@@ -71,21 +71,21 @@ function rotate<T>(items:T[],offset:number) {
 }
 
 // Take one item per lecture before taking a second from the same lecture.
-function interleave(rows:Exercise[][],seed:number) {
+function interleave<T extends {lesson:number}>(rows:T[][],seed:number) {
   const active=rows.filter(row=>row.length)
   if(!active.length) return []
   // Each lecture returns to the first slot once per cycle. Advance its first
   // item by one then, even when the two rotation lengths share a divisor.
   const cycle=Math.floor(seed/active.length)
   const lists=rotate(active,seed).map((row,slot)=>rotate(row,cycle+slot+row[0].lesson))
-  const out:Exercise[]=[]
+  const out:T[]=[]
   for(let i=0;lists.some(list=>i<list.length);i++)
     for(const list of lists) if(i<list.length) out.push(list[i])
   return out
 }
 
 export function dailyDeck(study:Study,seed:number):ReviewItem[] {
-  const oral:Oral[]=[]
+  const oral:Oral[][]=[]
   // A learner can study the optional L11 or start Tiny directly from L8.
   const pools=lessons.filter(l=>mainKey(l.id)).map(({id:lesson})=>{
     const entry=study.entries[lesson]??{}, progress=entry.chapters?.[mainKey(lesson)!]
@@ -102,10 +102,12 @@ export function dailyDeck(study:Study,seed:number):ReviewItem[] {
     // Some core topics only have an advanced card. Reuse the ungraded
     // explanation prompt instead of attributing its result to that card.
     const automatic=guided?.cardSections.map((n,i)=>guided.cardDetails?.[i+1]?undefined:n)
+    const prompts:Oral[]=[]
     for(const check of guided?.checks??[]) {
       if(!automatic?.includes(check.section) && studied(check.section))
-        oral.push({kind:'oral',lesson,check})
+        prompts.push({kind:'oral',lesson,check})
     }
+    oral.push(prompts)
     cards.forEach((_,index)=>{
       const section=guided?automatic?.[index]:index+1
       const read=section!=null && studied(section)
@@ -138,10 +140,19 @@ export function dailyDeck(study:Study,seed:number):ReviewItem[] {
   const fresh=interleave(pools.map(p=>p.new),seed)
   const missed=interleave(mistakes,seed+3)
   const known=interleave(pools.map(p=>p.known),seed+5)
-  const cases=diagnostics.filter(c=>c.lessons.every(id=>finishedReading(study,id)) &&
-    (c.requiresCode===undefined || study.entries[c.requiresCode]?.practice))
+  const cases=diagnostics.filter(c=>{
+    if(!c.lessons.every(id=>finishedReading(study,id))) return false
+    if(c.needs==='metrics') return study.entries[2]?.chapters?.foundations?.known?.includes(4) && study.entries[6]?.practice
+    if(c.needs==='memory') return c.lessons.every((id,i)=>{
+      const section=c.sections[i]
+      return typeof section==='number' && study.learningPath?.lessons[id]?.sections?.includes(section-1)
+    })
+    return c.requiresCode===undefined || study.entries[c.requiresCode]?.practice
+  })
   const diagnostic=rotate(cases,seed)[0]
-  const prompt=rotate(oral,seed).slice(0,1)
+  const prompts=interleave(oral,seed)
+  const reminders=rotate(recall,seed)
+  const prompt=prompts.slice(0,1)
   const count=3-prompt.length
   // Keep the first rotating slot so an old request can never starve other topics.
   // Reserve one of the remaining slots for a card explicitly marked "Revisit".
@@ -150,8 +161,8 @@ export function dailyDeck(study:Study,seed:number):ReviewItem[] {
     const [card]=fresh.splice(pending,1)
     fresh.splice(1,0,card)
   }
-  const items:ReviewItem[]=[...fresh.slice(0,count),...prompt,...missed.slice(0,2),...rotate(recall,seed).slice(0,1),...known.slice(0,2),
-    ...missed.slice(2),...fresh.slice(count),...known.slice(2)].slice(0,diagnostic?7:8)
+  const items:ReviewItem[]=[...fresh.slice(0,count),...prompt,...missed.slice(0,2),...reminders.slice(0,1),...known.slice(0,2),
+    ...missed.slice(2),...fresh.slice(count),...known.slice(2),...prompts.slice(1,2),...reminders.slice(1,2)].slice(0,diagnostic?7:8)
   if(diagnostic) items.push({kind:'case',diagnostic})
   return items
 }
@@ -159,18 +170,31 @@ export function dailyDeck(study:Study,seed:number):ReviewItem[] {
 // Links appear after grading the round. Closing it without following a link
 // leaves the reader's position unchanged.
 export type ReviewTarget = {lesson:number} & (
-  {section:number;detail?:Detail;workshop?:never} | {workshop:WorkshopKey;index:number}
+  {section:number|'assignment';detail?:Detail;workshop?:never} | {workshop:WorkshopKey;index:number;card?:boolean}
 )
 
 export function reviewTargets(deck:ReviewItem[],results:boolean[]) {
   const links=new Map<string,ReviewTarget>()
   deck.forEach((item,i)=>{
-    if(item.kind==='case' || results[i]===undefined) return
+    if(results[i]===undefined) return
+    if(item.kind==='case') {
+      if(!results[i]) {
+        const d=item.diagnostic
+        d.lessons.forEach((lesson,j)=>{
+          const section=d.sections[j], key=lesson+'/'+section
+          if(d.needs==='scaling' && lesson===11) links.set(key,{lesson,section,detail:'deeper'})
+          else if(!links.has(key)) links.set(key,{lesson,section})
+        })
+        if(d.needs==='metrics') links.set('foundations/4',{lesson:2,workshop:'foundations',index:4})
+      }
+      return
+    }
     const {lesson}=item
     if(item.kind!=='oral' && item.workshop) {
       // Even a corrected workshop answer still needs hands-on confirmation.
       if(item.kind==='mistake' || !results[i])
-        links.set(item.workshop+'/'+item.index,{lesson,workshop:item.workshop,index:item.index})
+        links.set(item.workshop+'/'+item.index,{lesson,workshop:item.workshop,index:item.index,
+          ...(item.kind==='recall'?{card:true}:{})})
     } else if(item.kind==='mistake' || !results[i]) {
       const chapter=chapterFor(lesson)!
       const section=item.kind==='oral'?item.check.section:item.kind==='mistake'

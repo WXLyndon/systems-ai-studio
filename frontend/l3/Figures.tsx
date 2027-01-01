@@ -19,9 +19,9 @@ function Slider({label,value,min,max,step=1,change}:{label:string;value:number;m
 
 function Scrub({en,t,min=0,max=totalSteps,change}:{en:boolean;t:number;min?:number;max?:number;change:(t:number)=>void}) {
   return <div className="scrub">
-    <button className="icon" aria-label={en?'Step back':'上一步'} disabled={t===min} onClick={()=>change(t-1)}><ChevronLeft/></button>
+    <button className="icon" aria-label={en?'Step back':'上一步'} aria-disabled={t===min} onClick={()=>{if(t>min)change(t-1)}}><ChevronLeft/></button>
     <Slider label={en?'Step':'步数'} value={t} min={min} max={max} change={change}/>
-    <button className="icon" aria-label={en?'Step forward':'下一步'} disabled={t===max} onClick={()=>change(t+1)}><ChevronRight/></button>
+    <button className="icon" aria-label={en?'Step forward':'下一步'} aria-disabled={t===max} onClick={()=>{if(t<max)change(t+1)}}><ChevronRight/></button>
   </div>
 }
 

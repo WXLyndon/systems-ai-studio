@@ -227,7 +227,7 @@ export default function VisionChapter(props:LessonView) {
       case 1:return <Cost language={language}/>
       case 2:return <Norm language={language} focus="batch"/>
       case 3:return <Norm language={language} focus="modes"/>
-      case 4:return <Norm language={language}/>
+      case 4:return <Norm language={language} focus="layer"/>
       case 5:return <Skip language={language} focus="skip"/>
       case 7:return <Transfer language={language}/>
       case 8:return <Backward language={language}/>

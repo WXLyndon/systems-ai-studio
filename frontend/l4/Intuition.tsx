@@ -24,7 +24,9 @@ export function Xor({en}:{en:boolean}) {
       '点一个角看计算。数字表示真实值 → 预测值。得分达到 0.5 就预测亮灯（1），对应绿色区域。'}</p>
     <div className="xor-comparison">
       <div className="xor-corners">
-        <svg viewBox="0 0 300 300" aria-hidden="true">
+        <svg viewBox="0 0 300 300" role="img" aria-label={en?
+          ['One line separates the plane','Every corner predicts zero','Two lines isolate the two positive corners'][rules.indexOf(rule)]:
+          ['一条直线划分平面','四个角都预测为零','两条直线分出两个亮灯的角'][rules.indexOf(rule)]}>
           <path d="M50 50H250V250H50Z" fill="none" stroke="#526378" strokeDasharray="4 4"/>
           {rule==='line' && <path d="M0 0H300V300H200L0 100Z" fill="#195448" opacity=".7"/>}
           {rule==='relu' && <path d="M0 0H200L0 200Z M300 100V300H100Z" fill="#195448" opacity=".7"/>}

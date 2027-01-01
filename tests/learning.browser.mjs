@@ -121,6 +121,10 @@ async function learningSession(page,url,lesson,entries) {
 export async function checkInlineLabEntrances(page,url) {
   const {choose,tab,modes,button,narrow}=await learningSession(page,url,1,{})
   const search=page.locator('.search input')
+  for(const [term,id] of [['L01','01'],['Lecture 1','01'],['L6 resnet','06'],['L08','08']]){
+    await search.fill(term)
+    assert.deepEqual(await page.locator('.catalog .number').allTextContents(),[id],term)
+  }
   for(const term of ['扩散','diffusion','L14']){
     await search.fill(term)
     await page.locator('.catalog .outline-item').filter({hasText:'生成模型'}).waitFor()
@@ -167,6 +171,9 @@ export async function checkLecturePath(page,url) {
     await page.locator('.path-fold .l4-block').first().waitFor()
     assert.equal(await page.locator('.katex-error').count(),0)
     if(i===6) {
+      await slider('温度 T').fill('0.5')
+      await page.locator('.path-fold output').filter({hasText:'7.389'}).waitFor()
+      await narrow()
       const bars=page.locator('.p-bar')
       const probabilities=await bars.allTextContents()
       await button('全部平移 +1000').click()
@@ -538,6 +545,7 @@ export async function checkLearningLabs(page,url) {
   assert.deepEqual(cells.filter(c=>c.cell_type==='code').map(c=>c.source),sources)
   assert.equal((await page.locator('.code-cell code').textContent()).trim(),sources[0])
   await tab('交互实验')
+  assert.match(await modes.nth(3).innerText(),/选学/)
   await modes.nth(3).click()
   const result=page.locator('.cnn-readout b')
   const paths=page.locator('.input-gradient .cnn-grid:nth-child(2) .lit')
@@ -618,7 +626,9 @@ export async function checkCoreLabs(page,url) {
   const scores=page.locator('.broadcast-grid b')
   await page.locator('.l4-section .broadcast').waitFor()
   const search=page.getByRole('textbox',{name:'搜索课程或知识点'})
-  for(const [term,id] of [['广播对齐','01'],['Latest','02'],['梯度裁剪','03'],['SiLU','04'],
+  for(const [term,id] of [['广播对齐','01'],['Latest','02'],
+    ...['MAE','MSE','Sigmoid','precision','recall','threshold','多标签'].map(term=>[term,'02']),
+    ['He','04'],['梯度消失','07'],['LayerNorm','08'],['梯度裁剪','03'],['SiLU','04'],
     ['GradScaler','06'],['gqa','08'],['Online Softmax','08'],['集合通信','11']]){
     await search.fill(term)
     assert.ok((await page.locator('.catalog .number').allTextContents()).includes(id),term)
@@ -832,4 +842,47 @@ export async function checkCnnPath(page,url) {
   await save()
   assert.deepEqual(saved()[5],{...old[5],l5Section:7})
   assert.deepEqual(saved()[6],{...old[6],watched:true,l6Section:9})
+}
+
+export async function checkGuidedExperiments(page,url) {
+  const {button,slider,choose,narrow,tab}=await learningSession(page,url,1,{
+    1:{l1Section:1},3:{l3Section:4},6:{l6Section:4},8:{l8Section:2},
+  })
+  async function jump(section){
+    await button('本讲目录与选学').click()
+    await page.locator('.l4-index button').nth(section-1).click()
+  }
+  await slider('B').press('End')
+  await jump(3)
+  await page.locator('.pixel-lab strong').filter({hasText:/B.*= 255/}).waitFor()
+  await jump(2)
+  assert.equal(await slider('B').inputValue(),'255')
+  await choose(3)
+  await button('AdaGrad').click()
+  await narrow()
+  await choose(6)
+  assert.equal(await button('LN').getAttribute('aria-pressed'),'true')
+  await choose(8)
+  for(const [section,label] of [[3,'log₂ dₖ'],[5,'log₂ H']]){
+    if(section===5) await jump(section)
+    const fold=page.locator('.l4-section .path-fold:not(.path-reflection)>button')
+    assert.equal(await fold.getAttribute('aria-expanded'),'false')
+    await fold.click()
+    await page.locator('.path-fold input[type=range][aria-label="'+label+'"]').waitFor()
+    await narrow()
+  }
+  const note='\x60\x60\x60x=1\x60\x60\x60\n> > nested\n$$a\n- b$$'
+  await page.locator('#notes').fill(note)
+  await page.locator('.note-mode').click()
+  await page.locator('.note-preview blockquote blockquote').getByText('nested').waitFor()
+  await page.locator('.note-preview .katex').waitFor()
+  assert.equal(await page.locator('.note-preview code').innerText(),'x=1')
+  await page.locator('.note-mode').click()
+  assert.equal(await page.locator('#notes').inputValue(),note)
+  await choose(2)
+  await tab('交互实验')
+  await page.locator('.lab-modes button').filter({hasText:'逐步训练'}).click()
+  await page.locator('.train-actions .primary').press('Enter')
+  await button('退一步').press('Enter')
+  assert.equal(await button('退一步').evaluate(b=>b===document.activeElement && b.ariaDisabled==='true'),true)
 }

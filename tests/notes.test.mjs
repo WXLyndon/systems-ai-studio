@@ -128,3 +128,20 @@ test('literal note search preserves UTF-16 selection offsets, titles, archived n
   const to={entries:{2:{note:' '},3:{note:'new'},8:{note:text},9:{note:'changed'}}}
   assert.deepEqual(noteChanges(from,to),{added:['L3'],changed:['L9'],removed:['L11']})
 })
+
+test('single-line fences, nested quotes and multi-line equations preserve their boundaries',()=>{
+  const math='$$a\n- b$$'
+  const bracket='\\[a\n> x\\]'
+  assert.deepEqual(noteBlocks('```x = 1```\nnext\n'+math+'\n'+bracket+'\n> > inner'),[
+    {kind:'code',text:'x = 1'},{kind:'paragraph',text:'next'},
+    {kind:'paragraph',text:math},{kind:'paragraph',text:bracket},{kind:'quote',text:'> inner'},
+  ])
+})
+
+test('note matches preserve emoji across snippet edges and ignore whitespace-only backups',()=>{
+  const note='😀'+'a'.repeat(31)+'hit'+'b'.repeat(89)+'😀'
+  const [hit]=searchNotes(notesFor({entries:{1:{note}}},lessons),'hit')
+  assert.equal(hit.before+hit.hit+hit.after,note)
+  assert.equal(note.slice(hit.start,hit.end),'hit')
+  assert.deepEqual(noteChanges({entries:{}},{entries:{2:{note:' \n '}}}),{added:[],removed:[],changed:[]})
+})

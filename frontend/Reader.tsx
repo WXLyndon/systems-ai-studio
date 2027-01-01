@@ -28,7 +28,8 @@ export type LessonView = {
   position: Position
   patchProgress: (changes:ChapterProgress,position?:Position) => void
   go: (tab: Tab,changes?:Entry) => void
-  openReading?:(recap:boolean,section?:number)=>void
+  openReading?:(recap:boolean,section?:number,expand?:boolean)=>void
+  revealDetail?:()=>void
   lossCase?:{index:number;select:(index:number)=>void}
   nextLecture?: {id:number;optional:boolean;open:()=>void}
   openTiny?:()=>void
@@ -119,6 +120,16 @@ function Recall({lesson,language}: LessonView) {
   </>
 }
 
+function ElectiveAssignment({lesson,language}:LessonView) {
+  const en=language==='en', assignment=lesson.assignment
+  const title=assignment?`Assignment ${assignment[0]} · ${assignment[1]}`:undefined
+  useStudyItem('assignment',0,title?[title,title]:['Independent practice','独立练习'],lesson.task)
+  return <>
+    <h2>{title??(en?'Independent practice':'独立练习')}</h2>
+    <Parallel text={lesson.task} language={language}/>
+  </>
+}
+
 function Activity(props: LessonView) {
   const {lesson, language, tab, capture} = props
   if (tab === 'lecture') return <Lecture {...props}/>
@@ -154,8 +165,7 @@ function Activity(props: LessonView) {
       <Formula expression={lesson.formula}/>
     </>}
     {tab==='assignment' && <>
-      <h2>{assignment ? `Assignment ${assignment[0]} · ${assignment[1]}` : (en?'Independent practice':'独立练习')}</h2>
-      <Parallel text={lesson.task} language={language}/>
+      <ElectiveAssignment {...props}/>
       <div className="resources">
         {assignment && <Resource href={`https://cs231n.github.io/assignments2026/assignment${assignment[0]}/`}><FileText/>{en?'2026 handout & starter code':'2026 作业说明与代码包'}</Resource>}
         <Resource href="https://colab.research.google.com/"><SquareArrowOutUpRight/>{en?'Open Colab':'打开 Colab'}</Resource>

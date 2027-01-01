@@ -2125,3 +2125,23 @@ export async function checkTutorTurnRecovery(page,url) {
   assert.equal(await editor.inputValue(),'next question')
   assert.equal(asks.length,4)
 }
+
+export async function checkElectiveContext(page,url) {
+  const {openExperiment,selectText,button,content,editor,draft}=await materialSession(page,url)
+  const selected=content.filter({hasText:'[Selection]'})
+  await openExperiment(13)
+  await selectText(page.locator('article h2').first())
+  await page.locator('.simulation input[type=range]').press('ArrowRight')
+  assert.ok((await content.innerText()).includes('[Selection]'))
+  await button('阅读语言').click()
+  await button('中文').click()
+  await selected.waitFor({state:'hidden'})
+  assert.equal(await editor.inputValue(),draft)
+  for(const id of [12,13]){
+    await page.goto('about:blank')
+    await openExperiment(id,'assignment')
+    const task=await page.locator('article .pair p[lang=en]').first().textContent()
+    assert.ok(task.length>5)
+    await content.filter({hasText:task}).waitFor()
+  }
+}
