@@ -16,8 +16,8 @@ const npz:Pair=['If you already have training arrays, use a new filename with np
 const guide:Pair[]=[
   ['Use a fresh NumPy + PyTorch CPU notebook. Run all cells, including folded checks. None means simulated data. For real images, set path to the extracted CIFAR-10 binary directory containing data_batch_1.bin through data_batch_5.bin. Leave test_batch.bin untouched until the last cell.',
     '用新的 NumPy、PyTorch CPU 会话，折叠的检查格也要运行。None 仅用模拟图试跑。真实数据把 path 设为解压后含 data_batch_1.bin 到 data_batch_5.bin 的目录。test_batch.bin 留到最后一格。'],
-  ['Replace the three TODOs and their exceptions. Try to memorize 32 fixed images first. Unlike the stripe loop, update must switch to train() after validation. If the patches look alike, compare 1×1 and 4×4 pooling with the corresponding classifier widths.',
-    '替换 3 个 TODO 和对应异常。先尝试记住固定的 32 张图。条纹练习由外层切换模式，这里要在 update 内调用 train()。同色块位置不同，试着对比 1×1 和 4×4 池化，记得调整分类头输入。'],
+  ['Try to memorize 32 fixed images first. Unlike the stripe loop, update must switch to train() after validation. If the patches look alike, compare 1×1 and 4×4 pooling with the corresponding classifier widths.',
+    '先尝试记住固定的 32 张图。条纹练习由外层切换模式，这里要在 update 内调用 train()。同色块位置不同，试着对比 1×1 和 4×4 池化，记得调整分类头输入。'],
   ['Predict the effect of flips. A and B share the split, initial weights, sample order, learning rate and epoch budget. Only B flips training images. Evaluate both splits without augmentation at each epoch end. Optional C changes weight decay relative to A.',
     '先预测翻转的效果。A、B 固定划分、初始权重、批次顺序、学习率和轮数。仅 B 随机水平翻转训练图。每轮末关闭增强再测训练和验证表现。选做 C 从 A 出发只改权重衰减。'],
   ['Use the lowest validation CE in each run. Compare accuracy at that same epoch. If training CE falls while validation CE rises repeatedly, suspect overfitting. A single seed gives preliminary evidence only.',
@@ -26,15 +26,16 @@ const guide:Pair[]=[
     '先比较全量混淆计数，再按原始编号找回图像，对照两个方向。提出只改一项的下一次实验。定好方案后再评估一次测试集。'],
   ['Each best snapshot includes training statistics. Choose a new filename to save the winner. Reload and check a prediction.',
     '各组最佳权重和训练集统计量保存在 checkpoints。可用新文件名保存胜出组，重载核对同一张图的预测。'],
-  ['Leave test_path at None while tuning. Freeze the plan, then run this cell once with the binary directory or a separate test NPZ. Explain the gap from validation.',
-    '调参期间保持 test_path 为 None。定好方案后填入二进制目录或独立测试 NPZ，只运行本格一次，解释与验证结果的差距。'],
+  ['Leave test_path at None while tuning. Freeze the plan, then run this cell once with the binary directory or a separate test NPZ. All test images are checked against the loaded training source. A full match stops the run. Partial matches are excluded. Report the remaining count and explain the gap from validation.',
+    '调参期间保持 test_path 为 None。定好方案后填入二进制目录或独立测试 NPZ，只运行本格一次。与训练源的像素完全相同的图会被排除，全部重复就停止。记录实际评估张数，解释与验证结果的差距。'],
 ]
 
 // Reuse the error notebook's functions, without its three-class example.
 const report=analysis.split('# Toy example only.')[0]+reportCode
 const notebook=(script:string)=>script.replace('# %% Write a small CNN',displayCode+'\n# %% Write a small CNN')+'\n'+report
 const notes=(i:number)=>(i===0?[...guide[i],...npz]:guide[i]).join('\n\n')
-const exercise=makeNotebook('CS231n-CIFAR10-Practice.ipynb','practice.py',notebook(starter(source)),notes)
+const exercise=makeNotebook('CS231n-CIFAR10-Practice.ipynb','practice.py',notebook(starter(source)),
+  i=>(i===1?'Replace the three TODOs and their exceptions. / 替换 3 个 TODO 和对应异常。\n\n':'')+notes(i))
 const reference=makeNotebook('CS231n-CIFAR10-Comparison.ipynb','cifar.py',notebook(source),notes)
 const record:Pair=[
   'CIFAR-10 · Independent check\nData, split, seed, epochs and batch size ___\nNetwork and fixed-batch result ___\nA / B · only change and prediction ___\nBest epoch, train CE, validation CE and accuracy, time per run ___\nOverfitting? Evidence from later epochs ___\nMistake IDs, frequent pair and reverse counts ___\nOne next change, expected effect and how to check ___',
@@ -109,8 +110,8 @@ export function CifarPractice({language,capture,workshop}:Pick<LessonView,'langu
     <Disclosure label={en?'Prepare a local training file':'怎样接入本地训练集'}>
       <a className="study-link" href="https://www.cs.toronto.edu/~kriz/cifar.html" target="_blank" rel="noreferrer">CIFAR-10 · binary version</a>
       <More language={language} blocks={[{text:guide[0]},{text:npz},{text:[
-        'Check the preview and labels. Use 100 training and 25 validation images per class. Both splits use only training statistics.',
-        '先核对样图与标签。每类 100 张训练、25 张验证。两边都用训练集统计量标准化。']}]}/>
+        'Check the preview and labels. Use 100 training and 25 validation images per class. Both splits use only training statistics. The final test excludes exact pixel matches with the training source.',
+        '先核对样图与标签。每类 100 张训练、25 张验证。两边都用训练集统计量标准化。最终测试会剔除与训练源像素完全相同的图。']}]}/>
     </Disclosure>
     <Checkpoint language={language}/>
     <Parallel language={language} text={guide[2]}/>

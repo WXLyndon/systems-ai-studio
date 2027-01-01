@@ -1,7 +1,8 @@
 # %% Fit · 训练与换序对照
-torch.manual_seed(231)
-basic = TinyLM()
-opt = torch.optim.AdamW(basic.parameters(), lr=0.005)
+def fresh_run():
+    torch.manual_seed(231)
+    net = TinyLM()
+    return net, torch.optim.AdamW(net.parameters(), lr=0.005)
 
 def token_loss(net, inputs, labels):
     scores = net(inputs)
@@ -20,16 +21,28 @@ def train_batch(net, optimizer, inputs, labels):
     return value.item()
 
 # Automatic checks · 自动检查
+def checked_loss(reported, expected):
+    if isinstance(reported, torch.Tensor) and reported.ndim == 0:
+        reported = reported.item()
+    assert isinstance(reported, (int, float)) and not isinstance(reported, bool) and math.isfinite(reported), (
+        "Return a finite scalar loss / 返回一个有限的损失标量，例如用 .item() 取值")
+    torch.testing.assert_close(reported, expected.item(), msg="Report loss before updating / 返回更新前的损失")
+
 def check_training():
     # Change the model, batch, labels and optimizer independently of the main run.
     with torch.random.fork_rng(devices=[]):
         probe = TinyLM()
     other = torch.optim.SGD(probe.parameters(), lr=0.1)
     inputs = x[2:5, :5]
-    labels = (y[2:5, :5] + 1) % V
+    labels = ((y + 1) % V)[2:5, :5]  # Keep the slice strided, just like shifted targets.
     expected = -probe(inputs).log_softmax(-1).gather(-1, labels[..., None]).mean()
-    torch.testing.assert_close(token_loss(probe, inputs, labels), expected,
-                               msg="Use the supplied inputs and labels / 使用传入的输入与目标")
+    try:
+        actual = token_loss(probe, inputs, labels)
+    except RuntimeError as error:
+        if "view size" not in str(error):
+            raise
+        raise AssertionError("Use reshape for strided slices / 切片可能不连续，用 reshape 展平") from error
+    torch.testing.assert_close(actual, expected, msg="Use the supplied inputs and labels / 使用传入的输入与目标")
     gradients = check_gradients(probe, expected)
     initial = [p.detach().clone() for p in probe.parameters()]
     for p in probe.parameters():
@@ -38,21 +51,25 @@ def check_training():
     def verify(owner, args, kwargs):
         calls.append(1)
         for p, grad in zip(probe.parameters(), gradients):
+            assert p.grad is not None, "Missing gradient: backpropagate before step / 更新前先反传，检查梯度是否中断"
             torch.testing.assert_close(p.grad, grad, msg="Clear gradients and backpropagate / 清旧梯度，再反传")
     with other.register_step_pre_hook(verify):
         reported = train_batch(probe, other, inputs, labels)
     assert len(calls) == 1, "Step the supplied optimizer once / 用传入的优化器更新一次"
-    torch.testing.assert_close(reported, expected.item(), msg="Report loss before updating / 返回更新前的损失")
+    checked_loss(reported, expected)
     for p, old, grad in zip(probe.parameters(), initial, gradients):
         torch.testing.assert_close(p, old - other.param_groups[0]["lr"] * grad)
 
+# Detect accidental use of global names instead of arguments.
+basic, opt = fresh_run()
 check_training()
 
 # Lesson · 训练 80 步
+basic, opt = fresh_run()
 with torch.no_grad():
     before = token_loss(basic, x, y)
 first = train_batch(basic, opt, x, y)
-torch.testing.assert_close(first, before.item(), msg="Report loss before updating / 返回更新前的损失")
+checked_loss(first, before)
 print("step, loss before update", 1, first)
 for step in range(2, 81):
     current = train_batch(basic, opt, x, y)

@@ -32,7 +32,11 @@ function exerciseNotes(i:number) {
 const practice=makeNotebook('CS231n-Tiny-Exercise.ipynb','tiny_exercise.py',starter(source),exerciseNotes)
 const reference=makeNotebook('CS231n-Tiny-Reference.ipynb','tiny.py',source,notes)
 
-const basicSource=source.split(/(?=^# %% )/m).slice(0,3).join('')+basicTail
+const setup=source.split(/(?=^# %% )/m).slice(0,3).join('')
+const continuation=makeNotebook('CS231n-Tiny-Resume.ipynb','tiny_resume.py',setup+starter(source.slice(setup.length)),
+  i=>i<3?'Setup only · Run all cells, including checks. / 仅准备环境，顺序运行本步所有格，包括检查。':
+    (i===3?'Replace the TODOs and exceptions in steps 4–6. / 替换第 4–6 步的 TODO 和对应异常。\n\n':'')+notes(i))
+const basicSource=setup+basicTail
 const basicNotes=(i:number)=>notes(tinyCore[i])
 const basicReference=makeNotebook('CS231n-Tiny-Basic-Reference.ipynb','tiny_basic.py',basicSource,basicNotes)
 const basicPractice=makeNotebook('CS231n-Tiny-Basic-Exercise.ipynb','tiny_basic_exercise.py',starter(basicSource),
@@ -70,12 +74,13 @@ export default function Capstone(props:LessonView) {
         <button aria-pressed={extended} onClick={()=>!extended&&switchTo(tinyEngineering)}>{en?'Optional engineering':'工程选学'} · {tinyEngineering.filter(i=>known.includes(i)).length}/3</button>
       </div>
       <Parallel language={language} text={extended?
-        ['Run all cells, including checks, in a fresh CPU session. Reuse your first three solutions, then do steps 4–6 for scheduling, accumulation, resume and sampling. These checks are separate from the basic project.',
-         '选学版沿用原六步。另开 CPU 会话，复用基础前三步的解答，检查格也要运行。第 4–6 步练调度、变长累积、恢复、成本与采样。选学记录独立于基础结业。']:
+        ['Finished the basics? Choose Continue in a fresh CPU session. Run steps 1–3 as setup, including checks. Practice scheduling, accumulation, resume and sampling in steps 4–6. The full exercise also lets you write steps 1–3.',
+         '学过基础版就选「接着练」。另开 CPU 会话，前三步直接运行，包括检查格。第 4–6 步练调度、变长累积、恢复、成本与采样。想自己重写前三步可选完整练习版。选学进度单独记录。']:
         ['Start after L8. Open the five-step exercise in a new CPU session. Replace each TODO and its exception, run the checks and confirm the result here. Finish after training, generation and the prefix test.',
          '学完 L8 就能开始。把基础练习版放进新的 CPU 会话，替换五步中的 TODO 和对应异常。按顺序运行所有格，包括自动检查，回到这里答题并确认。能训练、生成并解释前缀检验，就可以结束。']}/>
       <div className="code-controls tiny-downloads">
         <NotebookButton book={extended?practice:basicPractice} en={en} label={en?'Exercise Notebook':'练习版 Notebook'}/>
+        {extended && <NotebookButton book={continuation} en={en} label={en?'Continue · Run 1–3, practice 4–6':'接着练 · 直跑 1–3，练 4–6'}/>}
         <NotebookButton book={solved} en={en} label={en?'Reference Notebook':'参考版 Notebook'}/>
         <button className="secondary" onClick={()=>download(solved.script,solved.python)}><Download/>{en?'Reference .py':'参考代码 .py'}</button>
         <Resource href="https://colab.research.google.com/"><Code2/>{en?'Open Colab':'打开 Colab'}</Resource>

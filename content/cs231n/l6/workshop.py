@@ -20,6 +20,7 @@ def stripes(n, seed):
             images[i, 0, offset:offset+2, :] += 1
     return TensorDataset(images, labels)
 
+# Automatic checks · 自动检查
 def sample_pairs(x, y):
     # Exact comparisons are practical for these tiny, unaugmented images.
     return zip(map(tuple, x.flatten(1).tolist()), y.tolist())
@@ -30,13 +31,15 @@ def check_splits(training, validation):
     assert images.isdisjoint(image for image, _ in sample_pairs(*validation.tensors)), "Train and validation images overlap"
     assert pairs == sorted(sample_pairs(*stripes(64, 1).tensors)), "Use the specified training split and labels"
 
+# Lesson · 组装训练和验证批次
 # Task: Set train to a shuffled DataLoader for stripes(64, 1), batch size 8. / 用 stripes(64, 1) 建立 train，打乱，每批八张。
 train = DataLoader(stripes(64, 1), batch_size=8, shuffle=True)
 # END
 valid = DataLoader(stripes(18, 2), batch_size=8)
-check_splits(train.dataset, valid.dataset)
 images, labels = next(iter(train))
 print(images.shape, labels.shape, labels.dtype)
+# Automatic checks · 自动检查
+check_splits(train.dataset, valid.dataset)
 assert len(train.dataset) == 64 and isinstance(train.sampler, torch.utils.data.RandomSampler)
 assert images.shape == (8, 1, 8, 8)
 assert labels.dtype == torch.long and labels.shape == (8,)
@@ -72,13 +75,23 @@ def check_classifier(net):
     with bn.register_forward_hook(capture), head.register_forward_hook(capture):
         result = net(images)
     assert bn in seen and head in seen, "Run both BN and the classifier / 检查前向路径"
+    assert seen[bn][0].shape == (len(images), bn.num_features, 8, 8), (
+        "Keep 8×8 features before BN. Check padding=1 / 卷积后应保留 8×8 空间尺寸，请检查填充")
+    conv = next((m for m in net.modules() if isinstance(m, nn.Conv2d)), None)
+    if conv is not None:
+        # Check the effect of padding, including equivalent explicit zero padding.
+        expected = torch.nn.functional.conv2d(images, conv.weight, padding=1)
+        torch.testing.assert_close(seen[bn][0], expected,
+                                   msg="Check 3×3 convolution and padding=1 / 核对卷积核、步幅和填充")
     pooled = seen[bn][1].clamp_min(0).mean((2, 3))
     torch.testing.assert_close(seen[head][0], pooled, msg="Check ReLU and global average pooling / 检查激活与池化")
     torch.testing.assert_close(result, seen[head][1], msg="Return raw logits / 分类头后不要再加激活")
 
 check_classifier(deepcopy(model).eval())
+initial_model = model  # Train a copy in step 3. / 第 3 步在副本上训练。
 
 # %% Overfit one fixed batch
+model = deepcopy(initial_model)
 optimizer = torch.optim.Adam(model.parameters(), lr=0.03)
 
 def check_train_mode(net, inputs):
@@ -129,9 +142,6 @@ else:
     assert curve[-1] < curve[0], "Check the learning rate, gradients and step()"
 # Transposing swaps vertical and horizontal stripes. Both inputs must change.
 check_update(images.transpose(2, 3).contiguous(), 1 - labels, "Use both batch arguments x and y")
-# Start fresh for the full training run.
-model = classifier()
-optimizer = torch.optim.Adam(model.parameters(), lr=0.03)
 
 # %% Train and validate
 @torch.no_grad()
@@ -182,10 +192,15 @@ def check_eval_mode(module, args):
     assert not module.training, "Use eval() before validation / 验证前切到推理模式"
 
 # Lesson · 每轮验证
+# Start fresh on every attempt. / 每次重试都从头训练。
+torch.manual_seed(231)
+model = classifier()
+optimizer = torch.optim.Adam(model.parameters(), lr=0.03)
 for epoch in range(1, 7):
     bn, tracked = check_epoch()
+    # evaluate must switch modes even if train_batches already called eval().
     with model.register_forward_pre_hook(check_eval_mode):
-        val_loss, accuracy = evaluate(model, valid)
+        val_loss, accuracy = evaluate(model.train(), valid)
     assert torch.equal(tracked, bn.num_batches_tracked)
     print(epoch, round(val_loss, 4), round(accuracy, 3))
 assert accuracy >= 0.9
@@ -218,7 +233,7 @@ check_controls()
 print("Control passed · 对照通过 → last two labels deliberately flipped / 仅对照组翻转最后两个标签")
 
 # %% Restore and compare
-# Only load the checkpoint this notebook created.
+# Automatic checks · 自动检查
 def check_snapshot(snapshot, buffer):
     def compare(actual, saved, path):
         message = f"Replay changed the checkpoint at {path}"
@@ -240,6 +255,8 @@ def check_snapshot(snapshot, buffer):
     original = torch.load(buffer, map_location="cpu", weights_only=True)
     compare(snapshot, original, "snapshot")
 
+# Lesson · 保存模型并恢复优化器
+# Only load the checkpoint this notebook created.
 buffer = io.BytesIO()
 torch.save({"model": model.state_dict(), "optimizer": optimizer.state_dict(),
             "epoch": epoch}, buffer)
@@ -251,22 +268,27 @@ restored_opt = torch.optim.Adam(restored.parameters(), lr=0.03)
 # Task: Restore Adam from a deep copy to keep the snapshot intact. / 用深拷贝恢复 Adam，保留原快照。
 restored_opt.load_state_dict(deepcopy(state["optimizer"]))
 # END
-model.eval()
+
+# Automatic checks · 自动检查
+# Keep the end of step 4 intact for another attempt.
+control, control_opt = deepcopy((model, optimizer))
+control.eval()
 restored.eval()
 with torch.no_grad():
-    torch.testing.assert_close(restored(images), model(images))
+    torch.testing.assert_close(restored(images), control(images))
 # The same next step should also agree when Adam moments are restored.
-for net, opt in [(model, optimizer), (restored, restored_opt)]:
+for net, opt in [(control, control_opt), (restored, restored_opt)]:
     net.train()
     opt.zero_grad(set_to_none=True)
     criterion(net(images), labels).backward()
     opt.step()
-for a, b in zip(model.parameters(), restored.parameters()):
+for a, b in zip(control.parameters(), restored.parameters()):
     torch.testing.assert_close(a, b)
 check_snapshot(state, buffer)
 print("Restored epoch", state["epoch"], "and verified the same next step")
 
 # %% Select for inference, resume from the latest epoch
+# Notebook helpers · 准备模型和训练循环
 def fresh():
     net = classifier()
     opt = torch.optim.Adam(net.parameters(), lr=0.03)
@@ -280,6 +302,7 @@ def train_epoch(net, opt, batches):
         criterion(net(x), y).backward()
         opt.step()
 
+# Lesson · 选出验证表现最好的模型
 def select_best(model, history, previous):
     best_acc, best_epoch, best_weights, stale = previous
     epoch = len(history)
@@ -295,6 +318,7 @@ def select_best(model, history, previous):
 
 initial_selection = (-1., 0, None, 0)
 patience = 2
+# Automatic checks · 自动检查
 # Training keeps improving. Validation dips, recovers, ties and falls.
 trial, selection = [], initial_selection
 trial_model = classifier()
@@ -311,6 +335,7 @@ for train_acc, valid_acc, winner, misses in [
     expected = {k: torch.full_like(v, winner) for k, v in trial_model.state_dict().items()}
     torch.testing.assert_close(selection[2], expected, msg="Save the winning state including BN buffers on each improvement")
 
+# Lesson · 早停和最新检查点
 torch.manual_seed(231)
 model, optimizer, scheduler = fresh()
 history, selection = [], initial_selection
@@ -333,6 +358,8 @@ torch.save(dict(model=model.state_dict(), optimizer=optimizer.state_dict(),
                 scheduler=scheduler.state_dict(), epoch=epoch, stale=stale,
                 best_epoch=best_epoch, best_weights=best_weights, best_acc=best_acc), buffer)
 # END
+
+# Automatic checks · 自动检查
 buffer.seek(0)
 last = torch.load(buffer, map_location="cpu", weights_only=True)
 selected = classifier()
@@ -343,20 +370,27 @@ assert last["epoch"] == epoch == best_epoch + patience and last["stale"] == pati
 torch.testing.assert_close(evaluate(selected, valid), history[best_epoch-1][2:])
 print("Best / stopped", best_epoch, epoch)
 
-resume, opt, schedule = fresh()
-resume.load_state_dict(last["model"])
-opt.load_state_dict(deepcopy(last["optimizer"]))
+def resume_training(snapshot):
+    net, adam, schedule = fresh()
+    net.load_state_dict(snapshot["model"])
+    adam.load_state_dict(snapshot["optimizer"])
+    return net, adam, schedule
+
+# Lesson · 从停止的轮次继续
+resume, opt, schedule = resume_training(deepcopy(last))
 # Task: Restore the LR schedule at the same epoch. / 恢复学习率调度进度。
 schedule.load_state_dict(last["scheduler"])
 # END
-assert schedule.state_dict() == scheduler.state_dict()
+# Automatic checks · 自动检查
+assert schedule.state_dict() == scheduler.state_dict(), "Restore the schedule / 请核对调度器的恢复位置"
 # Continue deliberately past the stop for a replay test on fixed batches.
-for net, optim, sched in [(model, optimizer, scheduler), (resume, opt, schedule)]:
+control, control_opt, control_schedule = deepcopy((model, optimizer, scheduler))
+for net, optim, sched in [(control, control_opt, control_schedule), (resume, opt, schedule)]:
     train_epoch(net, optim, [(images, labels)])
     sched.step()
-assert opt.param_groups[0]["lr"] == optimizer.param_groups[0]["lr"]
-torch.testing.assert_close(resume.state_dict(), model.state_dict())
-torch.testing.assert_close(opt.state_dict(), optimizer.state_dict())
+assert opt.param_groups[0]["lr"] == control_opt.param_groups[0]["lr"]
+torch.testing.assert_close(resume.state_dict(), control.state_dict())
+torch.testing.assert_close(opt.state_dict(), control_opt.state_dict())
 check_snapshot(last, buffer)
 print("Replay OK, next LR", schedule.get_last_lr())
 
@@ -387,10 +421,15 @@ expect_error(lambda: checked_forward(torch.empty_like(images, device="meta")), "
 scores = checked_forward(images.to(device))
 assert torch.isfinite(criterion(scores, labels.to(device=device, dtype=torch.long)))
 
+# Notebook helpers · 独立的排障模型
 # This bench swaps a layer by index. Keep it independent of how classifier() is packaged.
 # 这个排障实验按下标换层，单独准备一个模型，前面的分类器也可以用自定义模块封装。
-probe = nn.Sequential(nn.Conv2d(1, 8, 1, bias=False), nn.BatchNorm2d(8), nn.ReLU(),
-                      nn.AdaptiveAvgPool2d(1), nn.Flatten(), nn.Linear(8, 2))
+def diagnostic_model():
+    return nn.Sequential(nn.Conv2d(1, 8, 1, bias=False), nn.BatchNorm2d(8), nn.ReLU(),
+                         nn.AdaptiveAvgPool2d(1), nn.Flatten(), nn.Linear(8, 2))
+
+# Lesson · 换分类头后检查优化器
+probe = diagnostic_model()
 old_opt = torch.optim.AdamW(probe.parameters())
 probe[-1] = nn.Linear(8, 2)
 features = probe[:-1](images)
@@ -408,13 +447,18 @@ grouped = torch.optim.AdamW([
     {"params": [p for p in probe.parameters() if p.ndim == 1], "weight_decay": 0.0},
 ])
 # END
+
+# Automatic checks · 自动检查
 assert isinstance(grouped, torch.optim.AdamW), "Use AdamW for the decay comparison"
 rates = {}
 for group in grouped.param_groups:
     for p in group["params"]:
         assert id(p) not in rates, "Include each probe parameter exactly once"
         rates[id(p)] = group["weight_decay"]
-assert rates == {id(p): (0.01 if p.ndim > 1 else 0.) for p in probe.parameters()}, "Check parameter coverage and decay"
+assert rates.keys() == {id(p) for p in probe.parameters()}, "Check parameter coverage / 请核对参数是否齐全"
+for p in probe.parameters():
+    expected_decay = 0. if p.ndim == 1 else 0.01
+    assert rates[id(p)] == expected_decay, "Check weight decay by dimension / 请按参数维度核对衰减系数"
 grouped.zero_grad(set_to_none=True)
 criterion(probe(images), labels).backward()
 assert probe[0].weight.grad is not None
@@ -439,6 +483,8 @@ torch.testing.assert_close(probe[0].weight, uniform[0].weight)
 gap = (probe[1].weight - uniform[1].weight).detach()
 torch.testing.assert_close(gap, torch.full_like(gap, comparison_lr * 0.01), atol=2e-7, rtol=0)  # BN scales started at one.
 print("BN scale difference (grouped - uniform)", gap)
+
+# Lesson · FP16 的数值范围
 tiny = torch.tensor(1e-8)
 assert torch.isinf(torch.tensor(1e5).half()) and tiny.half() == 0
 assert (tiny * 1024).half().float() / 1024 > 0

@@ -176,6 +176,7 @@ def check_gradients(net, objective):
     return gradients
 
 check_gradients(model, model(x).square().mean())
+untrained = model  # Step 4 trains a copy. / 保留未训练的模型供第 4 步重试。
 
 def check_decoder(decode_fn):
     # A second model always predicts the successor of each input character.
@@ -240,10 +241,11 @@ def apply_step(net, opt, step):
     opt.step()
 
 # Automatic checks · 自动检查
-assert math.isclose(rate(1), 0.002) and rate(5) == PEAK and rate(80) == 0
-assert math.isclose(rate(30), 0.75 * PEAK)
+for step, target in [(1, 0.002), (WARM, PEAK), (30, 0.75 * PEAK), (N, 0.)]:
+    assert math.isclose(rate(step), target, rel_tol=1e-6, abs_tol=1e-9), (
+        f"Check the learning rate at step {step} / 核对第 {step} 次更新的学习率")
 manual = -logits.log_softmax(-1).gather(-1, y[..., None]).mean()
-torch.testing.assert_close(loss(model, x, y), manual)
+torch.testing.assert_close(loss(untrained, x, y), manual)
 # First AdamW update for a scalar, with bias correction and decoupled decay.
 p = nn.Parameter(torch.tensor(2.0, dtype=torch.float64))
 probe = torch.optim.AdamW([p], lr=rate(1), weight_decay=0.01, foreach=False)
@@ -253,6 +255,8 @@ expected = 2 * (1 - rate(1) * 0.01) - rate(1) * 0.5 / (0.5 + 1e-8)
 assert math.isclose(p.item(), expected, abs_tol=1e-12)
 
 # Lesson · 训练与换序对照
+torch.manual_seed(231)
+model = copy.deepcopy(untrained)
 opt = optimizer(model)
 initial = loss(model, x, y).item()
 for step in range(1, N + 1):
@@ -262,6 +266,7 @@ for step in range(1, N + 1):
     if step == WARM:
         # Keep the early state for a nontrivial next-step comparison.
         early = copy.deepcopy((model.state_dict(), opt.state_dict()))
+        early_rng = torch.get_rng_state()
 model.eval()
 with torch.no_grad():
     final = loss(model, x, y).item()
@@ -284,12 +289,16 @@ def backward_chunks(net, inputs, targets, micro):
         # END
 
 # Automatic checks · 自动检查
-branch = TinyLM()
-branch.load_state_dict(early[0])
-branch_opt = optimizer(branch)
-# On CPU the optimizer can reuse loaded tensors. Keep the snapshot intact
-# so rerunning this cell always starts from the end of warmup.
-branch_opt.load_state_dict(copy.deepcopy(early[1]))
+def warm_branch():
+    # Rebuild both objects on every retry. Adam can reuse tensors from a CPU checkpoint.
+    net = TinyLM()
+    net.load_state_dict(early[0])
+    adam = optimizer(net)
+    adam.load_state_dict(copy.deepcopy(early[1]))
+    torch.set_rng_state(early_rng)
+    return net, adam
+
+branch, branch_opt = warm_branch()
 branch.zero_grad(set_to_none=True)
 loss(branch, x, y).backward()
 large = [p.grad.clone() for p in branch.parameters()]
@@ -341,8 +350,8 @@ else:
 
 # Lesson · 从第 5 步恢复
 # One fixed batch, no stochastic layers, saved at the end of update 5.
-# Simulate a restart entirely in memory. No external checkpoint is read.
-branch.zero_grad(set_to_none=True)
+# Restart from update 5 each time. / 每次重试都从第 5 次更新后的状态开始。
+branch, branch_opt = warm_branch()
 buffer = io.BytesIO()
 torch.save(dict(weights=branch.state_dict(), adam=branch_opt.state_dict(),
                 step=WARM, rng=torch.get_rng_state()), buffer)
@@ -354,15 +363,16 @@ saved = torch.load(buffer, map_location="cpu", weights_only=True)
 resumed = TinyLM()
 resumed_opt = optimizer(resumed)
 resumed.load_state_dict(saved["weights"])
+next_step = None
 # Task: Restore a deep copy of AdamW state, RNG and the next schedule index. / 用深拷贝恢复 AdamW 状态，恢复随机状态和下一步编号。
 resumed_opt.load_state_dict(copy.deepcopy(saved["adam"]))
 torch.set_rng_state(saved["rng"])
 next_step = saved["step"] + 1
 # END
 # Automatic checks · 自动检查
-assert saved["step"] == WARM and next_step == WARM + 1
+assert saved["step"] == WARM and next_step == WARM + 1, "Check the next step / 从保存点的下一步继续"
 for p in resumed.parameters():
-    assert resumed_opt.state[p]["step"].item() == WARM
+    assert resumed_opt.state[p].get("step") == WARM, "Restore AdamW at step 5 / 请恢复第 5 步的 AdamW 状态"
 torch.testing.assert_close(torch.get_rng_state(), saved["rng"])
 backward_chunks(resumed, x, y, 2)
 apply_step(resumed, resumed_opt, next_step)

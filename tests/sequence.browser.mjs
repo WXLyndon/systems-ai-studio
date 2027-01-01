@@ -33,7 +33,9 @@ export async function checkSequenceLabs(page,url) {
     if(source.includes('class TinyLM')) {
       const code=book.cells.filter(c=>c.cell_type==='code')
       assert.ok(code.some(c=>c.metadata.jupyter?.source_hidden && c.source.includes('def check_block')))
-      if(source.includes('# TODO:')) for(const cell of code) {
+      const resume=source.includes('# Task:') && source.includes('# TODO:')
+      if(resume) assert.equal(file.suggestedFilename(),'CS231n-Tiny-Resume.ipynb')
+      if(source.includes('# TODO:') && !resume) for(const cell of code) {
         assert.doesNotMatch(cell.source,/valid_keys\[:, None, None, :\]|u = z \+ block\.attn|u \+ block\.ff/)
       }
     }
@@ -129,6 +131,11 @@ export async function checkSequenceLabs(page,url) {
   const tiny=await script('l11/tiny.py')
   const exercise=await notebook('练习版 Notebook',starter(tiny))
   const reference=await notebook('参考版 Notebook',tiny)
+  const start=tiny.indexOf('# %% Overfit')
+  const resume=await notebook('接着练 · 直跑 1–3，练 4–6',tiny.slice(0,start)+starter(tiny.slice(start)))
+  assert.equal(resume.slice(0,3).join('').includes('# TODO:'),false)
+  assert.equal(resume.slice(3).join('').match(/# TODO:/g).length,6)
+  assert.deepEqual(resume.slice(3),exercise.slice(3))
   assert.equal(await steps.count(),3)
   assert.equal((await code.textContent()).trim(),exercise[4])
   const shares=()=>page.locator('.tiny-weights tbody td:last-child').allTextContents()
@@ -140,6 +147,7 @@ export async function checkSequenceLabs(page,url) {
   await button('基础 · 3/5').click()
   assert.equal(await steps.nth(3).getAttribute('aria-current'),'step')
   const basic=tiny.split(/^# %% /m).slice(0,4).join('# %% ')+await script('l11/tiny_basic.py')
+  assert.equal(await button('接着练 · 直跑 1–3，练 4–6').count(),0)
   const basicExercise=await notebook('练习版 Notebook',starter(basic))
   assert.equal(basicExercise.length,5)
   assert.equal(basicExercise.join('').match(/# TODO:/g).length,7)

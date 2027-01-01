@@ -3,6 +3,19 @@ import {readFile} from 'node:fs/promises'
 import {starter} from '../frontend/starter.ts'
 import {checkNotebookSteps,notebookSource} from './notebook.mjs'
 
+export async function checkConvolutionNotebook(page,url) {
+  await page.route('**/api/journal',route=>route.fulfill({headers:{'X-Studio-Instance':'conv'},
+    json:{state:{lesson:5,language:'zh',tab:'assignment',entries:{}},revision:0}}))
+  await page.goto(url)
+  const [file]=await Promise.all([page.waitForEvent('download'),
+    page.getByRole('button',{name:'下载完整 Notebook',exact:true}).click()])
+  assert.equal(file.suggestedFilename(),'CS231n-L5-Convolution.ipynb')
+  const {cells}=JSON.parse(await readFile(await file.path(),'utf8'))
+  checkNotebookSteps(cells,await readFile(new URL('../content/cs231n/l5/convolution.py',import.meta.url),'utf8'))
+  const notes=cells.filter(cell=>cell.cell_type==='markdown')
+  assert.deepEqual(notes.map(cell=>cell.source.match(/\$\$.+?\$\$/g)?.length),[3,2,3])
+}
+
 // Use a fresh local Playwright page. All writes go to this in-memory pre-expansion record.
 export async function checkVisionWorkshop(page,url) {
   let revision=0
@@ -125,10 +138,23 @@ export async function checkVisionWorkshop(page,url) {
   const source=await python('workshop.py')
   const exercise=await notebook('练习版 Notebook','CS231n-PyTorch-Exercise.ipynb',starter(source))
   const solved=await notebook('参考版 Notebook','CS231n-PyTorch-Workshop.ipynb',source)
+  const restore=source.indexOf('# %% Restore and compare')
+  const resume=await notebook('接着练 · 直跑 1–4，练 5–7','CS231n-PyTorch-Resume.ipynb',
+    source.slice(0,restore)+starter(source.slice(restore)))
+  assert.deepEqual(resume.slice(4),exercise.slice(4))
+  assert.equal(resume.slice(0,4).join('').includes('# TODO:'),false)
+  assert.doesNotMatch(exercise[0],/def check_splits|assert /)
+  assert.doesNotMatch(exercise.slice(4).join(''),/def check_snapshot|def train_epoch|\.load_state_dict\(.*optimizer|rates\[|p\.ndim|nn\.Sequential/)
   assert.equal(exercise.length,7)
+  await page.evaluate(()=>{
+    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.copiedStep=text}}})
+  })
+  const fullSteps=starter(source).split(/^# %% /m).slice(1).map(part=>part.split('\n').slice(1).join('\n').trim())
   for(const [i,cell] of exercise.entries()) {
     await page.locator('.torch-steps button').nth(i).click()
     assert.equal((await code.textContent()).trim(),cell)
+    await page.locator('.code-cell button').click()
+    assert.equal(await page.evaluate(()=>window.copiedStep),fullSteps[i])
     await button('参考实现').click()
     assert.equal((await code.textContent()).trim(),solved[i])
     if(i>=5) {
@@ -173,6 +199,9 @@ export async function checkFirstTrainingRun(page,url) {
     assert.equal(cells.filter(c=>c.cell_type==='markdown').length,name.startsWith('PyTorch')?4:7)
     assert.ok(code.some(c=>c.metadata.jupyter?.source_hidden && c.source.startsWith('#@title Automatic checks')))
     if(name.startsWith('CIFAR')) {
+      const instructions=cells.filter(c=>c.cell_type==='markdown').map(c=>c.source).join('\n')
+      assert.equal(instructions.includes('TODO'),name==='CIFAR10-Practice')
+      assert.match(instructions,/排除/)
       assert.ok(code.some(c=>c.source.includes('chart(1)')))
       assert.ok(code.at(-1).source.includes('test_path = None'))
     }

@@ -42,7 +42,7 @@ def load_images(path, *, test=False):
         return rows[:, 1:].reshape(-1, 3, 32, 32).transpose(0, 2, 3, 1), rows[:, 0].astype(np.int64)
     with np.load(path, allow_pickle=False) as data:
         if not {"images", "labels"}.issubset(data.files):
-            raise ValueError("Store both images and labels in the training NPZ")
+            raise ValueError("Store both images and labels in the NPZ / NPZ 需同时包含 images 和 labels")
         images, labels = data["images"], data["labels"]
     if images.dtype != np.uint8 or images.ndim != 4 or not len(images) or images.shape[1:] != (32, 32, 3):
         raise ValueError("Expected RGB uint8 images (N,32,32,3)")
@@ -53,8 +53,8 @@ def load_images(path, *, test=False):
     return images, labels.astype(np.int64)
 
 def partition(labels, n_train, n_val, *, pixels=None):
-    if not all(isinstance(n, (int, np.integer)) and n > 0 for n in (n_train, n_val)):
-        raise ValueError("Use positive counts in sizes / 每类训练和验证都至少需要一张图片")
+    if not all(isinstance(n, (int, np.integer)) and not isinstance(n, bool) and n > 0 for n in (n_train, n_val)):
+        raise ValueError("Use positive integers in sizes / 每类训练和验证的张数都要填正整数")
     rng = np.random.default_rng(seed)
     groups = []
     seen = set()
@@ -122,7 +122,7 @@ def update(net, opt, x, y):
 
 @torch.no_grad()
 def measure(net, x, y):
-    # Task: In eval mode concatenate logits for batches of up to 64. Return mean CE and accuracy as floats, then probabilities. / 用推理模式每批最多 64 张，拼齐分数，返回平均交叉熵、准确率（浮点数）和概率张量。
+    # Task: In eval mode concatenate logits for batches of up to 64. Return mean CE and accuracy as scalars, then probabilities as a torch.Tensor. / 用推理模式每批最多 64 张，拼齐分数，返回平均交叉熵、准确率（两个标量）和概率张量。
     net.eval()
     scores = torch.cat([net(part) for part in x.split(64)])
     loss = criterion(scores, y).item()
@@ -138,12 +138,13 @@ def measure_checked(net, x, y):
         if isinstance(value, (torch.Tensor, np.ndarray, np.generic)) and value.ndim == 0:
             value = value.item()
         if isinstance(value, bool) or not isinstance(value, (float, int)) or not np.isfinite(value):
-            raise ValueError("Expected a finite scalar metric / 损失和准确率必须是有限标量")
+            raise ValueError("Expected a finite scalar metric (number or 0-D tensor) / 损失和准确率各返回一个有限数值或零维张量")
         return float(value)
     loss, acc = scalar(loss), scalar(acc)
     if loss < 0 or not 0 <= acc <= 1:
         raise ValueError("Expected CE ≥ 0 and accuracy in [0, 1] / 检查损失和准确率的范围")
-    assert isinstance(probs, torch.Tensor) and probs.shape == (len(y), 10), "Return probabilities for all images"
+    assert isinstance(probs, torch.Tensor) and probs.shape == (len(y), 10), (
+        "Return probabilities as a torch.Tensor of shape (N, 10) / 第三个返回值应为每张图的十类概率张量")
     return loss, acc, probs
 
 # First check 32 fixed images. Discard these weights. / 先用 32 张自检，正式训练时重新初始化。

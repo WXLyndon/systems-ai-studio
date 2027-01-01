@@ -169,11 +169,54 @@ class NotebookChecks(unittest.TestCase):
 
     def test_stripes_accept_nested_layers_and_tensor_metrics(self):
         code = cells("l6/first_run.py")
-        code[1] = code[1].replace("nn.Conv2d", "nn.Sequential(nn.Conv2d").replace(
+        code[1] = code[1].replace("nn.Conv2d(", "nn.Sequential(nn.Conv2d(").replace(
             "nn.BatchNorm2d(8),", "nn.BatchNorm2d(8)),").replace("nn.Linear(8, 2)", "nn.Sequential(nn.Linear(8, 2))")
         code[3] = code[3].replace("criterion(scores, y).item()", "criterion(scores, y)").replace(
             ".sum().item()", ".sum()")
         self.assertGreaterEqual(run(code)["accuracy"], .9)
+
+    def test_stripes_require_spatial_size_and_independent_eval_mode(self):
+        for path in ["first_run", "workshop"]:
+            code = cells(f"l6/{path}.py")
+            self.assertIn("padding=1, bias=False", code[1])
+            with self.subTest(path=path), self.assertRaisesRegex(AssertionError, "padding"):
+                run([code[0], code[1].replace("padding=1, bias=False", "bias=False")])
+            with self.subTest(dilation=path), self.assertRaisesRegex(AssertionError, "padding"):
+                run([code[0], code[1].replace("padding=1, bias=False", "padding=2, dilation=2, bias=False")])
+            run([code[0], code[1].replace("padding=1, bias=False", "padding='same', bias=False")])
+            padded = code[1].replace("nn.Conv2d(1, 8, 3, padding=1,", "nn.ZeroPad2d(1), nn.Conv2d(1, 8, 3,")
+            self.assertNotEqual(padded, code[1])
+            run([code[0], padded])
+        code = cells("l6/workshop.py")
+        code[3] = code[3].replace("        update(xb, yb)", "        update(xb, yb)\n    model.eval()")
+        with self.assertRaisesRegex(AssertionError, "eval"):
+            run(code[:3] + [code[3].replace("    net.eval()", "")])
+
+    def test_workshop_width_experiment_only_changes_layers_and_parameter_count(self):
+        data, model = cells("l6/workshop.py")[:2]
+        wider = model.replace("nn.Conv2d(1, 8,", "nn.Conv2d(1, 12,")
+        wider = wider.replace("nn.BatchNorm2d(8)", "nn.BatchNorm2d(12)")
+        wider = wider.replace("nn.Linear(8,", "nn.Linear(12,").replace("== 106", "== 158")
+        scope = run([data, wider])
+        self.assertEqual(scope["model"][0].out_channels, 12)
+
+    def test_stripe_training_restarts_after_invalid_gradients(self):
+        for path in ["first_run", "workshop"]:
+            with self.subTest(path=path):
+                code = cells(f"l6/{path}.py")
+                scope = run(code[:2])
+                bad = code[2].replace("loss.backward()", "(loss * float('nan')).backward()")
+                with self.assertRaises(AssertionError):
+                    run([bad], scope)
+                run([code[2]], scope)
+                self.assertLess(scope["curve"][-1], scope["curve"][0])
+                first = scope["curve"].copy()
+                run([code[2]], scope)
+                self.assertEqual(scope["curve"], first)
+                run([code[3]], scope)
+                trained = deepcopy(scope["model"].state_dict())
+                run([code[3]], scope)
+                torch.testing.assert_close(scope["model"].state_dict(), trained, rtol=0, atol=0)
 
     def test_zero_lr_is_an_expected_workshop_control(self):
         code = cells("l6/workshop.py")[:3]
@@ -191,6 +234,76 @@ class NotebookChecks(unittest.TestCase):
             check(unrelated, "stride", "layout")
         with self.assertRaisesRegex(AssertionError, "unexpectedly passed"):
             check(lambda: None, "stride", "layout")
+
+    def test_cifar_final_test_checks_pixels_even_after_training_file_moves(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            source, test = root / "source.npz", root / "test.npz"
+            rgb = np.random.default_rng(3).integers(0, 256, (40, 32, 32, 3), dtype=np.uint8)
+            labels = np.arange(40) % 10
+            np.savez(source, images=rgb, labels=labels)
+            code = cells("l6/cifar.py")
+            code[0] = code[0].replace("path = None", f"path = {str(source)!r}").replace("(100, 25)", "(2, 1)")
+            scope = run(code)
+            saved, final = cells("l6/cifar_report.py")
+            run([saved], scope)
+            def evaluate(path):
+                exec(final.replace("test_path = None", f"test_path = {str(path)!r}"), scope)
+            with self.assertRaisesRegex(ValueError, "separate"):
+                evaluate(source)
+            with self.assertRaisesRegex(FileNotFoundError, "test_path"):
+                evaluate(test)
+            source.rename(test)
+            with self.assertRaisesRegex(ValueError, "separate"):
+                evaluate(test)
+            # Change order and labels, or substitute a training batch in the binary directory.
+            ids = [scope["val_ids"][0], scope["train_ids"][0]]
+            # Also reject images in the source that the small split did not select.
+            unused = np.setdiff1d(np.arange(len(rgb)), np.r_[scope["train_ids"], scope["val_ids"]])
+            np.savez(test, images=rgb[unused], labels=labels[unused])
+            with self.assertRaisesRegex(ValueError, "separate"):
+                evaluate(test)
+            rows = rgb[ids]
+            np.savez(test, images=rows, labels=[9, 9])
+            with self.assertRaisesRegex(ValueError, "separate"):
+                evaluate(test)
+            binary = np.column_stack(([1, 2], rows.transpose(0, 3, 1, 2).reshape(2, -1))).astype(np.uint8)
+            binary.tofile(root / "test_batch.bin")
+            with self.assertRaisesRegex(ValueError, "separate"):
+                evaluate(root)
+            independent = 255 - rows
+            np.savez(test, images=np.concatenate([rows, independent]), labels=[9, 9, 3, 4])
+            with redirect_stdout(io.StringIO()) as log:
+                evaluate(test)
+            self.assertIn("2 / 4", log.getvalue())
+            np.testing.assert_array_equal(scope["test_images"], independent)
+            np.testing.assert_array_equal(scope["test_labels"], [3, 4])
+            prepared = scope["prepare"](independent, scope["snapshot"])
+            expected = scope["measure"](scope["selected"], prepared, torch.tensor([3, 4]))[:2]
+            np.testing.assert_allclose(scope["totals"]/2, expected)
+
+    def test_cifar_rejects_boolean_counts_and_explains_invalid_probabilities(self):
+        scope = run(cells("l6/cifar.py")[:2])
+        for counts in [(True, 1), (1, True), (np.bool_(True), 1)]:
+            with self.subTest(counts=counts), self.assertRaisesRegex(ValueError, "sizes"):
+                scope["partition"](scope["labels"], *counts)
+        scope["measure"] = lambda *args: (1., .5, np.ones((32, 10)))
+        with self.assertRaisesRegex(AssertionError, "torch.Tensor"):
+            scope["measure_checked"](scope["probe"], scope["tiny_x"], scope["tiny_y"])
+
+    def test_cifar_single_epoch_shows_both_metrics_and_wraps_legends(self):
+        source = Path(__file__).resolve().parents[1] / "content/cs231n/l6/cifar_display.py"
+        scope = run([cells("l6/cifar.py")[0], source.read_text()])
+        scope["runs"] = {f"A & B <{i}>": (1, [[1., .5, 1., .5]], None) for i in range(6)}
+        rendered = []
+        scope["show"] = rendered.append
+        scope["chart"](1)
+        html = rendered[0]
+        self.assertIn("A &amp; B &lt;5&gt;", html.split("<svg")[0])
+        chart = ElementTree.fromstring(html[html.index("<svg"):])
+        self.assertEqual(len(chart.findall("circle")), 6)
+        self.assertEqual(len(chart.findall("rect")), 6)
+        self.assertEqual([t.text for t in chart.findall("text") if t.get("y") == "212"].count("1"), 1)
 
     def test_cifar_local_input_split_statistics_and_rejections(self):
         source = cells("l6/cifar.py")[0]
@@ -243,6 +356,10 @@ class NotebookChecks(unittest.TestCase):
             truth = torch.tensor(test[:, 0], dtype=torch.long)
             expected = scope["measure"](scope["selected"], values, truth)[:2]
             np.testing.assert_allclose(scope["totals"]/len(truth), expected, atol=1e-6)
+            # Replacing the test file with a complete training batch must fail.
+            data[:250].tofile(root / "test_batch.bin")
+            with self.assertRaisesRegex(ValueError, "separate"):
+                run([final[1].replace("test_path = None", f"test_path = {folder!r}")], scope)
             with self.assertRaises(FileExistsError):
                 run([final[0].replace("filename = None", f"filename = {str(saved)!r}")], scope)
 
@@ -549,6 +666,22 @@ class NotebookChecks(unittest.TestCase):
         run(code[4:], scope)
         self.assertEqual(scope["restored"][0].out_channels, 8)
 
+    def test_workshop_retries_only_the_optimizer_and_schedule_cells(self):
+        code = cells("l6/workshop.py")
+        scope = run(code[:4])
+        for i, marker, restore in [(4, "保存模型并恢复优化器", 'restored_opt.load_state_dict(deepcopy(state["optimizer"]))'),
+                                   (5, "从停止的轮次继续", 'schedule.load_state_dict(last["scheduler"])')]:
+            setup, rest = code[i].split("# Lesson · " + marker)
+            task, checks = rest.split("# Automatic checks · 自动检查")
+            self.assertIn(restore, task)
+            run([setup], scope)
+            saved = deepcopy(scope["optimizer"].state_dict())
+            with self.assertRaises(AssertionError):
+                run([task.replace(restore, "pass"), checks], scope)
+            for _ in range(2):
+                run([task, checks], scope)
+                torch.testing.assert_close(scope["optimizer"].state_dict(), saved, rtol=0, atol=0)
+
     def test_workshop_replay_keeps_both_adam_snapshots_intact(self):
         code = cells("l6/workshop.py")
         scope = run(code[:4])
@@ -627,6 +760,58 @@ class NotebookChecks(unittest.TestCase):
                 else:
                     with self.assertRaisesRegex(AssertionError, "learning rate"):
                         run(trial)
+
+    def test_tiny_basic_checks_strided_labels_and_loss_before_training(self):
+        shared = cells("l11/tiny.py")[:3]
+        fit = cells("l11/tiny_basic.py")[0].split("# Lesson · 训练 80 步")[0]
+        for old, new, reason in [
+            ("labels.reshape(-1)", "labels.view(-1)", "reshape"),
+            ("return value.item()", "return None", "scalar"),
+            ("return value.item()", "return '1'", "scalar"),
+            ("return value.item()", "return value.repeat(2)", "scalar"),
+            ("    value.backward()", "    pass", "backpropagate"),
+        ]:
+            with self.subTest(change=new), self.assertRaisesRegex(AssertionError, reason):
+                run(shared + [fit.replace(old, new)])
+        run(shared + [cells("l11/tiny_basic.py")[0].replace("return value.item()", "return value.detach()")])
+
+    def test_tiny_engineering_retries_each_exported_training_and_resume_cell(self):
+        code = cells("l11/tiny.py")
+        scope = run(code[:4])
+        initial = scope["initial"]
+        snapshot = deepcopy(scope["early"])
+        run([code[3]], scope)
+        run([code[3].split("# Lesson · 训练与换序对照")[1]], scope)
+        self.assertEqual(initial, scope["initial"])
+        torch.testing.assert_close(scope["early"], snapshot, rtol=0, atol=0)
+        setup, resume = code[4].split("# Lesson · 从第 5 步恢复")
+        run([setup], scope)
+        task, checks = resume.split("# Automatic checks ·")
+        with self.assertRaises(NotImplementedError):
+            run([task.split("# Task:")[0] + "raise NotImplementedError()"], scope)
+        rng = scope["saved"]["rng"].clone()
+        checks = checks.split("\n", 1)[1]
+        for _ in range(2):
+            run([task, checks], scope)
+            torch.testing.assert_close(scope["early"], snapshot)
+            self.assertTrue(torch.equal(scope["saved"]["rng"], rng))
+            for opt in ("branch_opt", "resumed_opt"):
+                self.assertTrue(all(v["step"].item() == 6 for v in scope[opt].state.values()))
+        # A value left by the previous run must not mask an omitted assignment.
+        with self.assertRaisesRegex(AssertionError, "next step"):
+            run([task.replace('next_step = saved["step"] + 1', ''), checks], scope)
+
+    def test_tiny_rate_accepts_fp32_and_cosine_squared_but_rejects_wrong_decay(self):
+        code = cells("l11/tiny.py")
+        formula = "PEAK * (1 + math.cos(math.pi * phase)) / 2"
+        self.assertIn(formula, code[3])
+        for equivalent in ("PEAK * math.cos(math.pi * phase / 2) ** 2",
+                           "PEAK * (1 + torch.tensor(math.pi * phase).cos().item()) / 2"):
+            with self.subTest(equivalent=equivalent):
+                run(code[:3] + [code[3].replace(formula, equivalent)])
+        for wrong in ("PEAK * (1 - phase)", formula + " + 1e-5"):
+            with self.assertRaises(AssertionError):
+                run(code[:3] + [code[3].replace(formula, wrong)])
 
     def test_tiny_basic_without_engineering_cells(self):
         shared = cells("l11/tiny.py")[:3]

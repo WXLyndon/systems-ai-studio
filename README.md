@@ -120,7 +120,7 @@ npm start
 - **迁移条纹模型**　把输入改为三通道。模拟图中有些色块主要差在位置，用 `AdaptiveAvgPool2d(4)` 保留粗略位置，展平后接 `Linear(8 * 4 * 4, 10)`。换成全局平均和 `Linear(8, 10)` 再试，比较同一批 32 张的准确率。验证后模型可能还在推理模式，记得在 `update` 内前向计算前调用 `net.train()`。
 - **控制变量**　真实数据默认种子 231，每类取 100 张训练、25 张验证。按像素去重后若数量不足，可调小 `sizes`。两边只用训练图像的通道统计量。先用固定 32 张查训练循环，再重置网络跑 A 和 B。仅 B 给训练图以 50% 概率水平翻转。两组共用初始化和批次顺序，每轮都关闭增强再测两边。选做 C 时只相对 A 更改权重衰减。
 - **第 6 周基础过关**　独立重跑，按每组验证交叉熵最低的一轮比较损失、准确率和耗时。对照训练实线和验证虚线判断过拟合。查看错例图和前两项预测，结合误判提出下一项单变量改进。逐类指标按需设 `show_details = True`。用「把实验记录模板加入笔记」保留证据。单次试跑不代表真实效果，单个种子的小差异需要复验。
-- **保存与最终评估**　`checkpoints` 保留各组最佳权重及训练集统计量。第 6 步重载胜出组并核对预测，可填新文件名 `filename` 保存到磁盘。方案固定后才在最后一步把 `test_path` 设为同一个二进制目录（只读 `test_batch.bin`）或独立测试 NPZ，评估一次。
+- **保存与最终评估**　`checkpoints` 保留各组最佳权重及训练集统计量。第 6 步重载胜出组并核对预测，可填新文件名 `filename` 保存到磁盘。方案固定后才在最后一步把 `test_path` 设为同一个二进制目录（只读 `test_batch.bin`）或独立测试 NPZ，评估一次。最终检查按原始像素与第 1 步载入的整份训练源比对。若全部重复，请检查是否误用了训练文件。若仅部分重复，程序会排除这些图，记录结果时注明排除数和实际评估张数，避免与完整测试集的成绩直接比较。
 
 **错例分析**　独立练习已包含十类报告。想先用三类小例子手算，可下载 `CS231n-CIFAR10-Errors.ipynb`，或用 NumPy 运行 [errors.py](content/cs231n/l6/errors.py)。
 
@@ -137,7 +137,7 @@ npm start
 2. 前三步按下表完成词元、注意力和解码块。基础第 4 步训练并比较原顺序和反转顺序的损失，第 5 步逐词元生成 `aeafagaha`，验证改动后半段不会影响前缀分数。比较 `aeaf` 和 `bebf` 之后的预测，解释为什么只给同一位置的 `f` 就分不出下一字。下载的基础 Python 文件包含共用前三步和 [后两步](content/cs231n/l11/tiny_basic.py)，可独立运行。
 3. 答对每步检查题，点击「我已运行并核对结果」。基础 5/5 即可进入第 10 周。旧版六步全部完成的记录会显示为基础 3/5、工程 3/3，两步新检查需单独确认。笔记和原成绩保留在 L11 下。两条路线分别记住位置。重复点击当前专项不会换路线。从其他讲进入时默认回到基础，若要续做工程步骤，再切到「工程选学」。
 
-**工程选学**　下表列出原六步 `CS231n-Tiny-Exercise.ipynb` 的 10 处 TODO 涉及的任务。另开会话，复用前三步解答后完成第 4–6 步。参考版为 `CS231n-Tiny-Reference.ipynb`，也可运行 `python3 content/cs231n/l11/tiny.py`。
+**工程选学**　下表列出原六步 `CS231n-Tiny-Exercise.ipynb` 的 10 处 TODO 涉及的任务。学过基础版可选「接着练」下载 `CS231n-Tiny-Resume.ipynb`。另开 CPU 会话，按顺序运行已填好的前三步和所有检查格，再完成第 4–6 步的 6 处 TODO。第 4 步训练和第 5 步恢复可以重试，修改后从当前代码格往下运行。参考版为 `CS231n-Tiny-Reference.ipynb`，也可运行 `python3 content/cs231n/l11/tiny.py`。
 
 | 步骤 | 自己动手检查 |
 | --- | --- |
@@ -333,8 +333,8 @@ npm start
 - 将全新页面和本地构建地址传给 [`checkLearningLabs(page,url)`](tests/learning.browser.mjs)。它用混合学习记录验证 L3 的曲线判断、L5 的卷积输入梯度与 Notebook、L12 和 L13 的实验、窄屏布局及旧成绩回读。
 - 用全新页面运行 [`checkCnnPath(page,url)`](tests/learning.browser.mjs)，核对 L5 和 L6 的核心顺序、逐层形状、BN 模式切换、迁移方案、复述续读和旧成绩。
 - 用全新页面运行 [`checkCoreLabs(page,url)`](tests/learning.browser.mjs)。核对 L1 广播、L4 斜率、L8 头宽缩放和 KV 共享，以及基础补遗的 Best 与 Latest，检查 320 像素宽度和旧进度。助教预览、选文与模拟发送由 `checkTutorStudyMaterials` 覆盖。
-- 分别将全新页面和本地构建地址传给 [`checkFirstTrainingRun(page,url)` 和 `checkVisionWorkshop(page,url)`](tests/vision.browser.mjs)。前者检查基础与选学切换、逐行提示、独立练习、选轮次和笔记追加。后者从旧版 L6 八题、专项五步均已完成的状态继续，检查两个实验、Q4 混淆矩阵与逐类指标、窄屏布局、Notebook 下载、补答和刷新续读。
-- 用不同的空白页面分别运行 [checkSequencePath(page,url) 和 checkSequenceLabs(page,url)](tests/sequence.browser.mjs)。前者覆盖两讲的主线、数值交互、口述题、刷新和回看，后者检查旧数据和代码入口。另用新页面运行 `checkTinyBasics(page,url)`，核对 L8 课末直达 Tiny、基础五步、刷新与返回。核对 L7、L8 旧成绩补答、代码格归属、窄屏实验以及 Tiny Transformer 的掩码、变长权重和采样策略。L7、L8 的 NumPy Notebook 各自顺序运行五格。PyTorch 与 Tiny 的练习版用各自的参考代码填入 TODO 后从头运行。
+- 用 `checkConvolutionNotebook(page,url)` 核对 L5 三个代码示例与公式。分别将全新页面和本地构建地址传给 [`checkFirstTrainingRun(page,url)` 和 `checkVisionWorkshop(page,url)`](tests/vision.browser.mjs)。前者检查基础与选学切换、逐行提示、独立练习、选轮次和笔记追加。后者从旧版 L6 八题、专项五步均已完成的状态继续，检查两个实验、Q4 混淆矩阵与逐类指标、窄屏布局、Notebook 下载、补答和刷新续读。
+- 用不同的空白页面分别运行 [checkSequencePath(page,url) 和 checkSequenceLabs(page,url)](tests/sequence.browser.mjs)。前者覆盖两讲的主线、数值交互、口述题、刷新和回看，后者检查旧数据和代码入口。另用新页面运行 `checkTinyBasics(page,url)`，核对 L8 课末直达 Tiny、基础五步、刷新与返回。核对 L7、L8 旧成绩补答、代码格归属、窄屏实验以及 Tiny Transformer 的掩码、变长权重和采样策略。L7、L8 的 NumPy Notebook 各自顺序运行五格。PyTorch 与 Tiny 的练习版和「接着练」版用各自的参考代码填入 TODO 后逐格运行。故意写错一次，从改正的代码格继续运行，检查恢复前后的优化器步数和保存的快照。
 - 用全新页面运行 [`checkBridge(page,url)`](tests/bridge.browser.mjs)。从 L11 旧版十题满分和 Tiny 六步完成状态出发，核对新实验、下载、窄屏、补答与刷新后的独立进度。
 - 用全新页面分别运行 [`checkDailyReview(page,url)`、`checkWorkshopReview(page,url)`、`checkRoundFollowUp(page,url)`、`checkFoldedReview(page,url)` 和 `checkEmptyReview(page,url)`](tests/review.browser.mjs)。验证混合版本成绩、专项错题回写、补遗卡当轮自评、卡片标记、保存失败重试、冲突保护、刷新回读、折叠卡回看、薄弱项重练和窄屏空记录。
 - [浏览器回归用例](tests/tutor.browser.mjs)包括 `checkTutorPanel`、`checkTutorSelection`、`checkTutorCompatibility`、`checkTutorAvailability`、`checkAntigravity`、`checkTutorUpgrade`、`checkTutorUsage`、`checkTutorContext`、`checkTutorPrompts`、`checkTutorDraftRecovery`、`checkTutorSwitchAndQuota`、`checkTutorInvalidPreferences`、`checkTutorModelRecovery`、`checkTutorModePreferences`、`checkTutorTabPreferences` 和 `checkTutorTurnRecovery`。在已有 Playwright 环境中，为每个函数传入全新页面和本地构建地址，等待执行完毕后关闭页面。用例拦截 API，验证停止与存档同时发生、断线回读、会话冲突禁发、多标签页偏好、草稿保留、切换模型、撤销授权、版本不兼容、订阅确认失败、迟到的模型列表、已保存模型的核验次数、损坏偏好、快捷提问与默认模式、额度刷新与倒计时、上下文计数、历史轮数与场景化提问。

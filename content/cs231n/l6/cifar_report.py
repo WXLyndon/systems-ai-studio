@@ -41,9 +41,25 @@ print("Predicted", names[int(prediction.argmax())], "truth", names[val_labels[0]
 test_path = None  # Separate test NPZ or the original binary folder / 独立测试 NPZ 或原二进制目录
 if test_path is not None:
     test_path = Path(test_path).expanduser()
-    if path is None or (test_path.is_file() and test_path.samefile(Path(path).expanduser())):
-        raise ValueError("Train on real images first and keep the test file separate / 请先训练真实数据，测试集须独立")
-    test_images, test_labels = load_images(test_path, test=True)
+    if path is None:
+        raise ValueError("Train on real images first / 请先用真实数据训练")
+    try:
+        test_images, test_labels = load_images(test_path, test=True)
+    except FileNotFoundError as error:
+        raise FileNotFoundError(f"Check test_path / 请核对测试文件路径 {error.filename}") from error
+
+    # Compare against the entire loaded source, even if it has since moved.
+    # 文件名和标签可能改变，按原始像素排除训练源中的重复图像。
+    overlap = {row.tobytes() for row in test_images}.intersection(row.tobytes() for row in images)
+    if overlap:
+        keep = np.array([row.tobytes() not in overlap for row in test_images])
+        if not keep.any():
+            raise ValueError("All test images occur in training data. Use a separate test set. / "
+                             "所有测试图都出现在训练源中，请换用独立测试集。")
+        print("Excluded exact duplicates / 排除与训练源重复的图像", (~keep).sum(), "/", len(keep))
+        test_images, test_labels = test_images[keep], test_labels[keep]
+        print("Filtered test size / 去重后评估张数", len(test_labels))
+    del overlap
     # Process a bounded number at once so the full split fits on a CPU machine.
     totals = np.zeros(2)
     for i in range(0, len(test_labels), 64):

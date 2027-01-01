@@ -42,7 +42,7 @@ assert not any(torch.equal(a, b) for a, _ in train.dataset for b, _ in valid.dat
 
 # %% Two scores per image · 一张图两个分数
 def make_model():
-    # Task: Return Conv(1→8, 3×3, padding 1, no bias), BN, ReLU, global average, flatten and Linear(8→2). / 依次连接卷积、BN、ReLU、全局平均池化、展平和分类头。
+    # Task: Return Conv(1→8, 3×3, padding 1, no bias), BN, ReLU, global average, flatten and Linear(8→2). / 依次连接无偏置的 3×3 卷积（1→8，填充 1）、BN、ReLU、全局平均池化、展平和线性层（8→2）。
     return nn.Sequential(
         nn.Conv2d(1, 8, 3, padding=1, bias=False),
         nn.BatchNorm2d(8), nn.ReLU(),
@@ -74,11 +74,20 @@ def check_classifier(net):
     with bn.register_forward_hook(capture), head.register_forward_hook(capture):
         result = net(images)
     assert bn in seen and head in seen, "Run both BN and the classifier / 检查前向路径"
+    assert seen[bn][0].shape == (len(images), bn.num_features, 8, 8), (
+        "Keep 8×8 features before BN. Check padding=1 / 卷积后应保留 8×8 空间尺寸，请检查填充")
+    conv = next((m for m in net.modules() if isinstance(m, nn.Conv2d)), None)
+    if conv is not None:
+        # Check the effect of padding, including equivalent explicit zero padding.
+        expected = torch.nn.functional.conv2d(images, conv.weight, padding=1)
+        torch.testing.assert_close(seen[bn][0], expected,
+                                   msg="Check 3×3 convolution and padding=1 / 核对卷积核、步幅和填充")
     pooled = seen[bn][1].clamp_min(0).mean((2, 3))
     torch.testing.assert_close(seen[head][0], pooled, msg="Check ReLU and global average pooling / 检查激活与池化")
     torch.testing.assert_close(result, seen[head][1], msg="Return raw logits / 分类头后不要再加激活")
 
 check_classifier(deepcopy(model).eval())
+initial_model = model  # Train a copy in step 3. / 第 3 步在副本上训练。
 
 # %% One update · 一次更新
 def update(net, opt, x, y):
@@ -91,7 +100,7 @@ def update(net, opt, x, y):
     # END
     return loss.item()
 
-model.train()
+model = deepcopy(initial_model).train()
 optimizer = torch.optim.Adam(model.parameters(), lr=0.03)
 curve = [update(model, optimizer, images, labels) for _ in range(40)]
 print("Same batch", curve[0], "->", curve[-1])
@@ -147,6 +156,7 @@ def train_epoch(model, optimizer, train, update):
         update(model, optimizer, x, y)
     # END
 
+torch.manual_seed(231)
 model = make_model()
 optimizer = torch.optim.Adam(model.parameters(), lr=0.03)
 best_loss = float("inf")

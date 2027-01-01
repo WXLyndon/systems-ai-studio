@@ -29,7 +29,7 @@ import { ErrorAnalysis } from './ErrorAnalysis'
 
 const codeSections = {5:[6,4,7],6:[2,6,7,8,9]}
 const books = {
-  5:makeNotebook('CS231n-L5-Convolution.ipynb','cs231n_l5.py',conv,i=>notes(reference5[codeSections[5][i]])),
+  5:makeNotebook('CS231n-L5-Convolution.ipynb','cs231n_l5.py',conv,i=>notes(reference5[codeSections[5][i]],true)),
   6:makeNotebook('CS231n-L6-Architecture.ipynb','cs231n_l6.py',arch,i=>notes(reference6[codeSections[6][i]],true)),
 }
 const workshop = makeNotebook('CS231n-PyTorch-Workshop.ipynb','cs231n_pytorch.py',training,i=>notes(steps[i],true))
