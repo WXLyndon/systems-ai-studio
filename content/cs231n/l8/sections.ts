@@ -99,8 +99,8 @@ export const sections: GuidedSection[] = [
         text:["Learned or sinusoidal position vectors can be added to token embeddings. In a rotary scheme, rotating query and key coordinate pairs by position makes their dot product depend on relative offsets.","可将可学习或正弦位置向量加到词嵌入上。旋转位置编码则按位置旋转查询和键的坐标对，让点积含有相对位移信息。"]},
     ],
     detail:{level:"deeper",title:["Why reordering rows reorders outputs","用矩阵解释置换等变性"],blocks:[
-      {math:"\\begin{gathered}Q'K'^\\top=P QK^\\top P^\\top\\\\O'=PO\\end{gathered}",
-        text:["A permutation P rearranges both axes of the scores. Row Softmax respects that permutation. Multiplying by PV cancels the source reordering.","置换 P 同时重排分数的两个轴。逐行 Softmax 保持这种对应，乘上 PV 后，来源轴的置换相消。"]},
+      {math:"\\begin{gathered}Q'K'^\\top=\\Pi QK^\\top \\Pi^\\top\\\\O'=\\Pi O\\end{gathered}",
+        text:["A permutation matrix Π rearranges both axes of the scores. Row Softmax respects that permutation. Multiplying by ΠV cancels the source reordering.","置换矩阵 Π 同时重排分数的两个轴。逐行 Softmax 保持这种对应，乘上 ΠV 后，来源轴的置换相消。"]},
     ]},
     tip:["With full attention and no position features, moving tokens only reorders the outputs. Position features let the model use word order.","在没有位置线索的全注意力中，交换词元只会交换对应输出。加上位置特征后，模型才有线索区分词序。"],
     reflection:{question:["What changes if tokens move but position vectors stay in their original slots?","如果只换词元，位置向量留在原来的槽位，会发生什么？"],

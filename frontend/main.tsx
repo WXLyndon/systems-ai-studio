@@ -86,9 +86,15 @@ function App({start}: {start: Snapshot}) {
   const generating = answering===id
   const videos = core.filter(l=>entries[l.id]?.watched).length
 
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     const media = matchMedia(narrow)
     const change = ()=>{setMobile(media.matches);setDrawer(undefined)}
+    media.addEventListener('change',change)
+    // The viewport can cross the breakpoint between first render and subscription.
+    setMobile(media.matches)
+    return ()=>media.removeEventListener('change',change)
+  },[])
+  useEffect(()=>{
     const escape = (event: KeyboardEvent)=>{
       if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return
       if (menu) setMenu(false)
@@ -100,11 +106,9 @@ function App({start}: {start: Snapshot}) {
     }
     document.addEventListener('pointerdown',outside)
     document.addEventListener('keydown',escape)
-    media.addEventListener('change',change)
     return ()=>{
       document.removeEventListener('pointerdown',outside)
       document.removeEventListener('keydown',escape)
-      media.removeEventListener('change',change)
     }
   },[drawer,menu])
 
@@ -265,6 +269,7 @@ function App({start}: {start: Snapshot}) {
   const view:LessonView = {lesson,entry,language,tab,go,patch,capture,progress,patchProgress,
     position:study.learningPath?.lessons[id]??{},
     openReading:guided?openReading:undefined,
+    openFoundations:step=>select(2,true,step),
     openTiny:id===8?()=>select(11,true):undefined,
     lossCase:id===2?{index:lossCase,select:setLossCase}:undefined,
     nextLecture:following && {id:following.id,optional:!core.includes(following),open:()=>select(following.id)},

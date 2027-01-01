@@ -40,8 +40,8 @@ export const sections: GuidedSection[] = [
           text: ['With N stored examples of dimension D, a brute-force search reads all N rows per query. Vectorization helps hardware throughput but still computes all those distances.',
             '保存 N 个 D 维样本时，暴力搜索每次查询都要读取 N 行。向量化可以提高硬件吞吐量，仍然需要计算这些距离。']},
     ]},
-    tip: ['Reset and try k = 3 with L1. The two extra neighbors vote B, overturning the first vote. Which k would you trust on new photos?',
-      '重置后保持 L1，试试 k = 3。新增的两个邻居都投 B，结果就反转了。换一批新照片，应该相信哪个 k？'],
+    tip: ['With L1 distance, increasing k from 1 to 3 flips the vote to B because both new neighbors vote B. Compare k on a validation set before choosing.',
+      '用 L1 距离时，k 从 1 增至 3，新增的两个邻居都投 B，结果反转。要决定用哪个 k，得在验证集上比较。'],
   },
   {
     label: ['Splits', '数据划分'], heading: ['How do we choose k?', '怎样选择 k 才公平？'],
@@ -50,7 +50,7 @@ export const sections: GuidedSection[] = [
     blocks: [
       {text: ['Fit the model and any preprocessing statistics, such as the mean pixel value, on the training split. Use validation data to select hyperparameters such as k and the distance metric. Keep the test set untouched until the procedure is fixed.',
         '训练集用来拟合模型。预处理需要的像素均值也只从训练集计算。验证集用来选择 k、距离度量等超参数。测试集留到整个方案定下来之后，做最终评估。']},
-      {math: m`\begin{array}{c|ccc}k&1&3&7\\\hline \mathrm{train}&100\%&94\%&88\%\\ \mathrm{val}&69\%&76\%&73\%\end{array}`,
+      {mathFirst:true,math: m`\begin{array}{c|ccc}k&1&3&7\\\hline \mathrm{train}&100\%&94\%&88\%\\ \mathrm{val}&69\%&76\%&73\%\end{array}`,
         text: ['In this example, training accuracy favors k = 1 because each distinct point can retrieve itself. Validation accuracy favors k = 3. Report the test accuracy for the selected procedure, even if it disappoints.',
           '这个例子中，每个不同的训练点都能找到自己，训练准确率偏向 k = 1。按验证准确率应选 k = 3。即使最终测试结果不理想，也应如实记录。']},
     ],
@@ -132,6 +132,10 @@ export const sections: GuidedSection[] = [
       {math: m`L=\frac{-\log(0.66524)-\log(0.24473)}{2}\approx0.907606`,
         text: ['At the original scores, cat gets 0.66524 on photo 1 and plane gets 0.24473 on photo 2. Their losses are 0.407606 and 1.407606. Accuracy counts correct predictions, here 1 out of 2. Now train the parameters after trying a manual score change.',
           '回到原始分数。第一行给猫 0.66524。第二行真实类别是飞机，所以取飞机的概率 0.24473。两行损失分别是 0.407606 和 1.407606。准确率只数答对几张，这里是 1/2。刚才手动调了分数，下面让模型根据损失更新参数。']},
+      {text:['Choose the loss by the target. For one choice among classes use Softmax cross-entropy. If several tags can apply, use a Sigmoid probability and binary cross-entropy (BCE) for each. For a number such as delivery time, mean absolute error (MAE) counts minutes off.',
+        '按目标选损失。多类单选用 Softmax 交叉熵。多标签可以同时成立，就用 Sigmoid 给每个标签算概率，逐项算二元交叉熵（BCE）。预测送达时间这样的数值时，可以用平均绝对误差（MAE）看平均差几分钟。']},
+      {text:['Pick a metric by the cost of mistakes. If 2 of 50 emails are spam, calling every email safe gives 96% accuracy and finds neither. To avoid misses with a fixed review budget, choose a rule on validation data and measure recall, the fraction of spam caught.',
+        '按错误的代价选指标。50 封邮件中有 2 封垃圾邮件，全判正常也有 96% 准确率，却一封都没拦住。复核名额有限又怕漏掉时，可在验证集上选规则，看召回率，也就是真正的垃圾邮件中找回了多少。']},
     ],
     detail: {level:'deeper', title:['Connect cross-entropy to maximum likelihood', '从独热标签和最大似然理解交叉熵'], blocks: [
         {math: m`\ell_i=-\sum_c Y_{ic}\ln P_{ic}`,

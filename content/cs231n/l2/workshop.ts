@@ -36,8 +36,8 @@ export const steps:(ChapterSection & {foldMath?:true})[]=[
   {
     foldMath:true,
     label:['Regression','回归损失'],heading:['How much should a large error cost?','一次大误差，该罚多少？'],
-    intro:['Predict a delivery time. Residual r is predicted minus actual minutes. A four-minute error costs 4 in absolute error and 16 in squared error. Average over deliveries for MAE and MSE. Which penalizes big misses more?',
-      '预测配送时长，残差 r 是预计分钟数减实际分钟数。差 4 分钟，绝对误差是 4，平方误差是 16。把每单的误差分别取绝对值或平方后再平均，就得到 MAE 或 MSE。哪种更在意偶尔的大错？'],
+    intro:['Predict a delivery time. Residual r is predicted minus actual minutes. A four-minute error costs 4 in absolute error and 16 in squared error. Average over deliveries for MAE and MSE. Which penalizes big misses more? If extreme errors occur more often than a Gaussian model predicts, we call the errors heavy-tailed.',
+      '预测配送时长，残差 r 是预计分钟数减实际分钟数。差 4 分钟，绝对误差是 4，平方误差是 16。把每单的误差分别取绝对值或平方后再平均，就得到 MAE 或 MSE。哪种更在意偶尔的大错？如果极端误差比高斯分布预测的更常见，就说误差分布有“重尾”。'],
     blocks:[
       {math:m`-\log p(y\mid x)=C+\frac{r^2}{2\sigma^2}\ \text{(Gaussian)},\qquad C'+\frac{|r|}{b}\ \text{(Laplace)}`,
         text:['With independent errors and fixed positive scales, minimizing total NLL reduces to minimizing MSE for Gaussian noise and MAE for Laplace noise. If scale is learned, the normalizing term also depends on the model.',
@@ -55,8 +55,8 @@ export const steps:(ChapterSection & {foldMath?:true})[]=[
   {
     foldMath:true,
     label:['Labels','标签与损失'],heading:['Can a photo contain both a dog and a cat?','照片能同时有猫和狗吗？'],
-    intro:['A cat and a dog share one photo. If both tags can apply, use a separate yes/no probability (Sigmoid) and binary cross-entropy (BCE) for each. To choose one main subject, use Softmax and cross-entropy (CE). Try giving both animals a score of 4.',
-      '一张照片里有猫也有狗。允许多选时，用 Sigmoid 分别给出“有猫”和“有狗”的概率，逐项算二元交叉熵（BCE）。只能选一个主角时，用 Softmax 和交叉熵（CE）。把两个分数都调到 4 试试。'],
+    intro:['A cat and a dog share one photo. If both tags can apply, use a separate yes/no probability (Sigmoid) and binary cross-entropy (BCE) for each. To choose one main subject, use Softmax and cross-entropy (CE). Set both scores to 4. Here z₀ scores cat and z₁ scores dog. BCE adds the losses for [1, 1] (both present). CE uses [0] (cat as the main subject).',
+      '一张照片里有猫也有狗。允许多选时，用 Sigmoid 分别给出“有猫”和“有狗”的概率，逐项算二元交叉熵（BCE）。只能选一个主角时，用 Softmax 和交叉熵（CE）。把猫的分数 z₀ 和狗的分数 z₁ 都调到 4。BCE 的 [1, 1] 表示两者都有，实验把两项损失相加。CE 的 [0] 表示只选第 0 类“猫”当主角。'],
     blocks:[
       {math:m`s(z)=\frac1{1+e^{-z}},\qquad P(y\mid z)=s(z)^y(1-s(z))^{1-y}`,
         text:['A binary question needs one logit and a 0/1 target. For multiple tags, model one conditional Bernoulli per tag and sum their negative log likelihoods under a conditional independence assumption. Several probabilities can exceed 0.5.',

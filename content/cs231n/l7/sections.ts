@@ -52,7 +52,7 @@ export const sections: GuidedSection[] = [
         text:["Every use of the same matrix contributes an outer product. Detaching the state at a chunk boundary preserves the forward value and cuts the gradient across that boundary.","同一矩阵每使用一次就贡献一个外积。在分段边界分离状态会保留前向值，并切断跨越该边界的梯度。"]},
     ]},
     tip:["Multiply derivatives along each path. Add the contributions of all uses of the same weight before updating it once.","沿一条路径反传时把导数相乘。同一个权重在不同时间步产生的贡献要相加，最后只更新一次。"],
-    reflection:{question:["If only the final prediction is scored, why include earlier uses of the weight?","即便只在末尾计算损失，为什么只取最后一步的贡献也会漏掉梯度？"],
+    reflection:{question:["At w = 0.8, why include earlier uses of the weight when only the final prediction is scored?","当 w = 0.8 且只在末尾计算损失时，为什么只取最后一步的贡献会漏掉梯度？"],
       answer:["Changing the first use changes h₁, which can change h₂, h₃ and the loss. The final use accounts for only one of those paths.","第一步用到的权重会影响 h₁，再经 h₂、h₃ 影响损失。只算最后一步会漏掉这条路径。"]},
   },
   {

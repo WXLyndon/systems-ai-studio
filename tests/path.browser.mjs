@@ -171,7 +171,7 @@ export async function checkStudyRestore(page,url) {
   await save()
   await button('全部笔记与备份').click()
   await button('备份与恢复').click()
-  async function importBackup(data,verify) {
+  async function importBackup(data,verify,expected=data) {
     await page.locator('input[type=file]').setInputFiles({
       name:'test.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data)),
     })
@@ -183,7 +183,7 @@ export async function checkStudyRestore(page,url) {
     await page.locator('.import-confirm input').check()
     await button('确认替换并恢复').click()
     await page.locator('.import-success').waitFor()
-    assert.deepEqual(state(),data)
+    assert.deepEqual(state(),expected)
   }
   await importBackup(legacy,text=>{
     assert.match(text,/将清除已读小节 · 7/)
@@ -201,6 +201,99 @@ export async function checkStudyRestore(page,url) {
   await button('返回正文').click()
   await button('本节已读 · 撤销').waitFor()
   assert.equal(await page.locator('#notes').inputValue(),'legacy')
+
+  const old={lesson:6,language:'zh',tab:'assignment',entries:{6:{
+    torchOpen:true,torchSection:5,torchAnswers:{4:0},torchKnown:[4],note:'keep',
+  }},learningPath:{lessons:{6:{torchExtended:false,torchOther:5}}}}
+  await save()
+  await button('全部笔记与备份').click()
+  await button('备份与恢复').click()
+  await importBackup(old,text=>assert.match(text,/两个书签都指向选学/),
+    {...old,learningPath:{lessons:{6:{torchExtended:true,torchOther:0}}}})
+  await button('关闭').click()
+  const steps=page.locator('.torch-steps button')
+  await steps.nth(6).click()
+  await save()
+  assert.equal(state().learningPath.lessons[6].torchOther,0)
+  await page.reload()
+  await page.locator('.torch-steps button:nth-child(7)[aria-current=step]').waitFor()
+  await button('基础四步').click()
+  await steps.nth(2).click()
+  await button('选学 · 完整七步').click()
+  await button('L6 作业').click()
+  await save()
+  assert.equal(state().learningPath.lessons[6].torchOther,2)
+  assert.deepEqual(state().entries[6],{...old.entries[6],torchSection:6,torchOpen:false})
+}
+
+export async function checkReadingOrder(page,url) {
+  for(const language of ['zh','en','split','stack']){
+    for(const [lesson,section,topic,folded] of [[2,3,'k&1&3&7',false],[3,9,'J_{10}',true],
+      [4,1,'W_1=',true],[4,4,'X=',false]]) {
+      const {checkWidth}=await session(page,url,{lesson,language,tab:'concepts',
+        entries:{[lesson]:{['l'+lesson+'Section']:section-1}}})
+      await page.setViewportSize({width:320,height:760})
+      if(folded) await page.locator('.l4-section>.path-fold:not(.path-reflection)>button').click()
+      const blocks=page.locator('.l4-section .l4-block')
+      const block=blocks.filter({has:page.locator('annotation').filter({hasText:topic})})
+      await block.locator(':scope > .formula + .pair').waitFor()
+      if(section===4){
+        for(const [symbol,en,zh] of [['dW=','Changing W','改变 W'],['dX=','input coordinate','输入坐标'],['db_j=','shared bias','共享偏置']]){
+          const row=blocks.filter({has:page.locator('annotation').filter({hasText:symbol})})
+          await row.locator(':scope > .pair + .formula').waitFor()
+          const text=await row.locator('.pair').innerText()
+          if(language!=='zh') assert.ok(text.includes(en))
+          if(language!=='en') assert.ok(text.includes(zh))
+        }
+      }
+      await checkWidth()
+      await page.unroute('**/api/**')
+    }
+  }
+}
+
+export async function checkLectureBridges(page,url) {
+  for(const [lesson,section,steps] of [[3,9,[5]],[4,3,[6,7]],[6,10,[]]]) {
+    const entry={['l'+lesson+'Section']:section-1,note:'keep'}
+    const {button,tab,save,state,checkWidth}=await session(page,url,{
+      lesson,tab:'concepts',language:'zh',entries:{[lesson]:entry},
+      learningPath:{lessons:{[lesson]:{recap:lesson===6}}},
+    })
+    await page.setViewportSize({width:320,height:760})
+    async function saveAndReturnToNarrow() {
+      // The saved indicator lives in the desktop notes pane.
+      await page.setViewportSize({width:1440,height:900})
+      await save()
+      await page.setViewportSize({width:320,height:760})
+      await page.locator('aside.journal').waitFor({state:'hidden'})
+    }
+    for(const [i,step] of steps.entries()) {
+      await page.locator('.foundation-link').nth(i).press('Enter')
+      await page.locator('.torch-steps button:nth-child('+step+')[aria-current=step]').waitFor()
+      await saveAndReturnToNarrow()
+      await page.reload()
+      await page.locator('.workshop-back').press('Enter')
+      await page.locator('.foundation-link').first().waitFor()
+      await saveAndReturnToNarrow()
+      assert.equal(state().lesson,lesson)
+      assert.deepEqual(state().entries[lesson],entry)
+      await checkWidth()
+    }
+    if(lesson===6) {
+      await button('第 6 周 · PyTorch 专项').waitFor()
+      await checkWidth()
+      await button('第 6 周 · PyTorch 专项').click()
+      await page.locator('.torch-steps').waitFor()
+      await page.locator('.workshop-back').click()
+      await button('CIFAR-10 对照实验').click()
+      await page.locator('.cifar').first().waitFor()
+      await tab('核心概念')
+      await page.locator('.path-recap').waitFor()
+      await saveAndReturnToNarrow()
+      assert.equal(state().entries[6].note,'keep')
+    }
+    await page.unroute('**/api/**')
+  }
 }
 
 export async function checkRecapBookmark(page,url) {

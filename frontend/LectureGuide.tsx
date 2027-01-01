@@ -16,9 +16,10 @@ type Blocks = GuidedSection['blocks']
 const number = (n:number)=>String(n).padStart(2,'0')
 
 function Reading({blocks,language,after}:{blocks:Blocks;language:Language;after?:(index:number)=>ReactNode}) {
-  return blocks.map(({text,math},i)=><div className="l4-block" key={i}>
+  return blocks.map(({text,math,mathFirst},i)=><div className="l4-block" key={i}>
+    {mathFirst && math && <Formula expression={math}/>}
     <Parallel text={text} language={language}/>
-    {math && <Formula expression={math}/>}
+    {!mathFirst && math && <Formula expression={math}/>}
     {after?.(i)}
   </div>)
 }

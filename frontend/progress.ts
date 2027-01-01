@@ -1,4 +1,5 @@
 import registry from '../content/cs231n/registry.json' with { type:'json' }
+import { torchCore } from '../content/cs231n/l6/workshopPractice.ts'
 import type { Entry, Study, Tab } from './journal'
 
 export type ChapterKey = keyof typeof registry.chapters
@@ -143,6 +144,17 @@ function writeEntry({chapters,[legacyChapters]:legacy,...base}:RuntimeEntry):Sto
 export function readStudy(data:StoredStudy):Study {
   if ('course' in data && data.course!==courseId) throw new Error('Unexpected course')
   const entries=Object.fromEntries(Object.entries(data.entries).map(([k,v])=>[k,readEntry(v)]))
+  const path=data.learningPath
+  const position=path?.lessons[workshop.lesson]
+  const step=entries[workshop.lesson]?.chapters?.torch?.section
+  // In old backups the step can imply the full route even when the flag does
+  // not. Once full, the other cursor must point into the four shared steps.
+  if(path && step!==undefined && !torchCore.includes(step) &&
+      position?.torchOther!==undefined && !torchCore.includes(position.torchOther)) {
+    const cursor={...position,torchExtended:true,torchOther:torchCore[0]}
+    const learningPath={...path,lessons:{...path.lessons,[workshop.lesson]:cursor}}
+    return {...data,course:courseId,entries,learningPath}
+  }
   return {...data,course:courseId,entries}
 }
 

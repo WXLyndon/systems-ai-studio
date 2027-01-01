@@ -7,6 +7,7 @@ import { useStudyItem } from '../StudyItem'
 import type { LessonView } from '../Reader'
 import { Parallel, Resource } from '../lessonUI'
 import { Hint, CodeCell, CodeDownloads, makeNotebook, NotebookButton, Title } from '../Chapter'
+import { FoundationsLink } from '../foundations/FoundationsLink'
 import { LectureGuide } from '../LectureGuide'
 import { Review, Test } from '../ChapterPractice'
 import { Activations, Network, SingleUpdate } from './Figures'
@@ -33,6 +34,10 @@ function Concepts(props: LessonView) {
   }} detailIllustration={idx=>idx===0 && <Network english={en}/>}
     afterBlock={(idx,block)=>idx===2 && block===1 && <SignalFlow en={en}/>}
     extra={idx=><>
+    {idx===2 && <>
+      <FoundationsLink {...props} step={5}/>
+      <FoundationsLink {...props} step={6}/>
+    </>}
     {idx===6 && <Resource href="https://docs.pytorch.org/docs/2.11/notes/autograd.html"><BookOpen/>PyTorch · Autograd mechanics</Resource>}
     {idx===7 && <Resource href="https://docs.pytorch.org/docs/2.11/generated/torch.autograd.gradcheck.gradcheck.html"><BookOpen/>PyTorch · gradcheck</Resource>}
   </>}/>

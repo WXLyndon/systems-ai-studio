@@ -8,8 +8,9 @@ export const choices:Pair[]=[
   ['Binary cross-entropy · recall at a fixed inspection budget','二元交叉熵 · 限量送检能找回多少（召回率）'],
 ]
 
-export const cases:{question:Pair;hint:Pair;why:Pair;correct:number;step:number}[]=[
+export const cases:{title:Pair;question:Pair;hint:Pair;why:Pair;correct:number;step:number}[]=[
   {
+    title:['ETA','送达时间'],
     question:['Predict delivery time in minutes. Every minute of error costs the same. Which training loss and reporting metric fit?',
       '预测外卖还要几分钟到。每差一分钟，代价都一样。训练用什么损失？向用户报告什么指标？'],
     hint:['The target is a number. How far is a prediction of 18 from an actual time of 21?',
@@ -19,6 +20,7 @@ export const cases:{question:Pair;hint:Pair;why:Pair;correct:number;step:number}
     correct:1,step:1,
   },
   {
+    title:['Routing','包裹分站'],
     question:['Assign each package to exactly one of three equally common destinations. All mistakes cost the same.',
       '把包裹分到三个站点之一。三个站点的包裹量接近，分错的代价相同。'],
     hint:['Can one package go to two destinations?','同一个包裹能同时送往两个站点吗？'],
@@ -27,6 +29,7 @@ export const cases:{question:Pair;hint:Pair;why:Pair;correct:number;step:number}
     correct:0,step:2,
   },
   {
+    title:['Tags','多标签'],
     question:['A parcel can be fragile, heavy, both or neither. You care about false alarms and missed labels for each tag.',
       '包裹可以易碎、超重、两者都有，或两者都没有。每个标签的误报和漏报都很重要。'],
     hint:['Can the probabilities for two tags both exceed 90%?','两个标签的概率能不能同时超过 90%？'],
@@ -35,6 +38,7 @@ export const cases:{question:Pair;hint:Pair;why:Pair;correct:number;step:number}
     correct:2,step:2,
   },
   {
+    title:['Damage','破损抽检'],
     question:['Only 1 in 100 parcels is damaged. Inspect at most 10 per 100 and catch as many damaged ones as possible.',
       '每 100 件包裹只有 1 件破损，最多抽查 10 件。目标是尽量少漏掉破损件。'],
     hint:['Always predicting “intact” gives 99% accuracy. How many damaged parcels does it find?',

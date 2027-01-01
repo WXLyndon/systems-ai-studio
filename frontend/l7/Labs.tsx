@@ -61,7 +61,8 @@ function Targets({en}:{en:boolean}) {
 
 function Backward({en}:{en:boolean}) {
   const [steps,setSteps]=useState(1)
-  const trace=backwardTrace(.8,.5,[.2,-.1,.3],1).reverse()
+  const [w,setW]=useState(.8)
+  const trace=backwardTrace(w,.5,[.2,-.1,.3],1).reverse()
   const terms=trace.slice(0,steps).map(s=>s.contribution)
   const sum=terms.reduce((a,b)=>a+b)
   const result=steps===1?String(fmt(sum)):terms.map(v=>'('+fmt(v)+')').join(' + ')+' ≈ '+fmt(sum)
@@ -70,10 +71,11 @@ function Backward({en}:{en:boolean}) {
   const h='h'+sub[t], prev='h'+sub[t-1]
   const incoming=t===3?'h₃ − 1':'∂L/∂h'+sub[t+1]+' × (1 − h'+sub[t+1]+'²) × w'
   const product=fmt(gradient)+' × '+fmt(slope)+' × '+fmt(previous)+' ≈ '+fmt(contribution)
-  const example=useDynamicExample('h=tanh(0.8 h_prev + x), h₀=0.5, x=[0.2,-0.1,0.3], L=(h₃−1)²/2. Backward contributions from t=3 to t='+t+': '+result+
+  const example=useDynamicExample('h=tanh('+w+' h_prev + x), h₀=0.5, x=[0.2,-0.1,0.3], L=(h₃−1)²/2. Backward contributions from t=3 to t='+t+': '+result+
     '\n∂L/∂'+h+' = '+incoming+'. Contribution to w at t='+t+': '+product)
   return <div data-example={example}>
-    <p className="guide">h₀ = 0.5 · w = 0.8 · x = [0.2, −0.1, 0.3] · L = (h₃ − 1)² / 2</p>
+    <p className="guide">h₀ = 0.5 · x = [0.2, −0.1, 0.3] · L = (h₃ − 1)² / 2</p>
+    <Slider label="w" value={w} set={setW} min={-2} max={2} step={.1}/>
     <Switch choices={['3','3 → 2','3 → 2 → 1']} index={steps-1} set={i=>setSteps(i+1)}/>
     <div className="backward-path">{trace.map((s,i)=><div key={s.t} aria-current={s.t===t?'step':undefined}>
       <small>{['runs','dog','a'][i]} · h{sub[s.t]}</small>
@@ -85,7 +87,7 @@ function Backward({en}:{en:boolean}) {
       <p>{en?'Local tanh slope':'局部斜率'} · 1 − {h}² ≈ 1 − {fmt(state)}² ≈ {fmt(slope)}</p>
       <p>{en?'Previous state':'上一步状态'} · {prev} ≈ {fmt(previous)}</p>
       <code>{product}</code>
-      {t>1 && <p>{en?'To reach ':'往前传到 '}{prev}{en?', replace the last factor with w = 0.8.':' 时，最后一项换成 w = 0.8。'}</p>}
+      {t>1 && <p>{en?'To reach ':'往前传到 '}{prev}{en?', replace the last factor with':' 时，最后一项换成'} w = {w}{en?'.':'。'}</p>}
     </div>
     <output>{steps===3?'∂L/∂w':(en?'Partial sum':'部分和')} = {result}</output>
   </div>
@@ -173,8 +175,8 @@ export const labs:Experiment[]=[
     prompt:['Predict the denominator when PAD grows. Then try the faulty labels with the same scoring mask.',
       '多补两列 PAD，损失的分母会变吗？再固定计分位置，看看错误标签让模型学到了什么。']},
   {section:3,name:['Trace backward','倒着追三步'],Figure:Backward,
-    prompt:['Use the default inputs from section 01 and a toy loss that pulls the last state toward 1. A negative gradient suggests increasing w. Reveal each step’s contribution. Is the last one enough?',
-      '沿用第 01 节的默认输入，用平方损失把末状态拉向 1。负梯度提示增大 w。从末步往回点，逐个看梯度贡献。只取末步够吗？']},
+    prompt:['Use the default inputs from section 01 and a toy loss that pulls the last state toward 1. Start at w = 0.8 and reveal each contribution. Then predict which terms vanish at w = 0.',
+      '沿用第 01 节的默认输入，用平方损失把末状态拉向 1。先用 w = 0.8 从末步往回点，逐个看梯度贡献。再猜猜把 w 调到 0，哪些项会消失？']},
   {section:4,name:['Sensitivity','梯度传播'],Figure:Sensitivity,
     prompt:['Here x = 0. The curve shows sensitivity to the initial state, ∂hₜ/∂h₀. Hold w at 1.5 and move h₀ away from zero. Then try a negative weight.',
       '这里没有新输入。曲线表示各步对初值的敏感度 ∂hₜ/∂h₀。固定 w 为 1.5，让初值离开零点。再试负权重。']},

@@ -5,6 +5,7 @@ import { sections } from '../../content/cs231n/l3/sections'
 import { path } from '../../content/cs231n/l3/path'
 import python from '../../content/cs231n/l3/optimization.py?raw'
 import { Hint, CodeCell, CodeDownloads, makeNotebook, navigationColumns, NotebookButton, Title } from '../Chapter'
+import { FoundationsLink } from '../foundations/FoundationsLink'
 import { LectureGuide } from '../LectureGuide'
 import { Review, Test } from '../ChapterPractice'
 import { Parallel, Resource } from '../lessonUI'
@@ -39,6 +40,7 @@ function Concepts(props:LessonView) {
     {i===1 && <Resource href="https://cs231n.github.io/optimization-1/"><BookOpen/>Stanford · Optimization</Resource>}
     {i===4 && <Resource href="https://docs.pytorch.org/docs/2.11/generated/torch.optim.SGD.html"><BookOpen/>PyTorch · SGD</Resource>}
     {i===6 && <Resource href="https://docs.pytorch.org/docs/2.11/generated/torch.optim.AdamW.html"><BookOpen/>PyTorch · AdamW</Resource>}
+    {i===8 && <FoundationsLink {...props} step={4}/>}
     {i===8 && <Resource href="https://cs231n.github.io/neural-networks-3/"><BookOpen/>Stanford · Training neural networks</Resource>}
   </>}/>
 }

@@ -23,6 +23,7 @@ type Candidate = {
   base:Study
   state:Study
   normalized:boolean
+  recoveredTorchCursor:boolean
   recoveredLesson?:number
 }
 type Translate=(zh:string,en:string)=>string
@@ -93,6 +94,8 @@ function Comparison({study,candidate,t}:{study:Study;candidate:Candidate;t:Trans
     {!!changes.changed.length && <p>{t('将改写','Changed')} · {changes.changed.join(', ')}</p>}
     {!!changes.removed.length && <p className="loss">{t('将移除','Removed')} · {changes.removed.join(', ')}</p>}
     {candidate.normalized && <p>{t('已将旧讲次编号转成标准编号。','Legacy lecture numbers were normalized.')}</p>}
+    {candidate.recoveredTorchCursor && <p>{t('PyTorch 两个书签都指向选学步骤。保留当前步，基础路线从第 1 步打开，已完成记录不变。',
+      'Both PyTorch bookmarks point to optional steps. The current step stays open. The basic route will open at step 1 with completed steps preserved.')}</p>}
     {candidate.recoveredLesson!==undefined && <p>{t('原位置已下架，保留历史记录并转到','Archived lecture retained. Opening')} L{candidate.state.lesson}</p>}
   </section>
 }
@@ -156,6 +159,7 @@ export default function NotebookLibrary({study,status,original,generating,close,
       const state=readStudy(data.state)
       if (new Blob([JSON.stringify(writeStudy(state))]).size>maxJournalBytes) return setError(tooLarge)
       setCandidate({name:input.name,base:study,state,
+        recoveredTorchCursor:state.learningPath?.lessons[6]?.torchOther!==data.state.learningPath?.lessons[6]?.torchOther,
         normalized:data.normalized,recoveredLesson:data.recoveredLesson})
     } catch {
       setError(t('无法校验文件，请检查本机服务。未写入。','Could not validate the file. Check the local service. No changes made.'))

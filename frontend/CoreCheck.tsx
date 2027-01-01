@@ -2,10 +2,14 @@ import { ArrowRight, Check, Circle } from 'lucide-react'
 import type { LessonView } from './Reader'
 import { coreProgress } from './learningPath'
 
-export function NextLecture({nextLecture,language,openTiny}:LessonView) {
+export function NextLecture({lesson,nextLecture,language,openTiny,workshop,go}:LessonView) {
   if(!nextLecture) return null
   const en=language==='en'
   return <>{openTiny && <button className="primary" onClick={openTiny}>{en?'Project':'综合实践'} · Tiny Transformer<ArrowRight/></button>}
+    {lesson.id===6 && workshop && <>
+      <button className="primary" onClick={()=>workshop.open()}>{en?'Week 6 · PyTorch workshop':'第 6 周 · PyTorch 专项'}<ArrowRight/></button>
+      <button className="secondary" onClick={()=>go('assignment')}>{en?'CIFAR-10 comparison':'CIFAR-10 对照实验'}<ArrowRight/></button>
+    </>}
     <button className="secondary" onClick={nextLecture.open}>
     {nextLecture.optional?(en?'Optional':'选修'):(en?'Next lecture':'下一讲')} · L{nextLecture.id}<ArrowRight/>
   </button></>

@@ -14,7 +14,8 @@ import type { LessonView } from '../Reader'
 import { Neighbors, Scores } from './Figures'
 import { MatrixProduct } from './MatrixProduct'
 import { TrainingLab } from './TrainingLab'
-import { Decisions, FoundationsLink } from './Decisions'
+import { Decisions } from './Decisions'
+import { FoundationsLink } from '../foundations/FoundationsLink'
 import './lecture.css'
 
 const book = makeNotebook('CS231n-L2-Classification.ipynb','cs231n_l2.py',python,i=>
@@ -23,7 +24,7 @@ const book = makeNotebook('CS231n-L2-Classification.ipynb','cs231n_l2.py',python
 
 function Concepts(props:LessonView) {
   const en=props.language==='en'
-  const explore=(step:number)=><FoundationsLink language={props.language} workshop={props.workshop} step={step}/>
+  const explore=(step:number)=><FoundationsLink language={props.language} openFoundations={props.openFoundations} step={step}/>
   return <LectureGuide view={props} path={path} sections={sections} application={<Decisions {...props}/>} illustration={i=>{
     switch(i) {
       case 0: return <Classifier english={en}/>

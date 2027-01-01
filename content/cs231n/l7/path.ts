@@ -1,8 +1,8 @@
 import type { LecturePath } from '../chapter'
 
 export const path:LecturePath = {
-  goal:['L6 gave us image features. How can one photo produce a caption of any length? Follow “a dog runs”. First try shifting the labels, tracing gradients and adjusting the LSTM gates. The other controls can wait.',
-    'L6 的网络能提取一张图的特征。怎样用它生成长度不固定的描述？跟着 “a dog runs” 看每一步记住什么、预测什么。第一次重点动手试 02 标签、03 反传和 05 门控，其他控件按需操作。'],
+  goal:['L6 gave us image features. How can one photo produce a caption of any length? Follow “a dog runs”. Try label alignment in 02 first. Return to backpropagation in 03 and gates in 05 on separate days.',
+    'L6 的网络能提取一张图的特征。怎样用它生成长度不固定的描述？跟着 “a dog runs” 看每一步记住什么、预测什么。第一遍只动手试 02 对齐标签。之后分两次回来验证 03 反传和 05 门控。'],
   flow:[['Tokens','词元'],['State','隐藏状态'],['Next word','预测下一词'],['Backprop','沿时间反传'],['Gates','门控'],['Caption','生成描述']],
   checks:[
     {section:1,question:['Read “a dog” and “my dog”. Is the lookup for dog the same? What about its hidden state?',

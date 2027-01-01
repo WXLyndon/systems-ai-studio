@@ -1,6 +1,5 @@
 .train-demo { font-size:14px; line-height:1.6; color:var(--copy) }
-.l2 .foundation-link { display:flex; color:var(--mint); margin:8px 0 }
-.l2 .foundation-link:hover { color:var(--accent) }
+.task-choice .l4-switch { flex-wrap:wrap; max-width:100% }
 .task-choice .row { flex-wrap:wrap; font-size:14px }
 .task-choice .row>span { font:13px var(--mono); color:var(--muted) }
 .task-guide { font-size:14px; line-height:1.65; margin:10px 0 16px }

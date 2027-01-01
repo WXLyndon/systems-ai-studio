@@ -501,6 +501,27 @@ test('each saved quiz index points to a reading section, even when quiz and read
   assert.deepEqual([1,2,3,4,5,6,7,8,11].map(id=>chapterFor(id).questionSections[0]),[2,4,2,2,4,6,1,3,1])
 })
 
+test('quiz return targets contain the actual formula or example inside the advertised fold',async()=>{
+  for(const [lesson,question,section,topic] of [
+    [1,4,4,'\\theta\\leftarrow'],[3,2,2,'λw²/2'],[3,4,4,'\\lceil N/B'],
+    [5,2,1,'HOG'],[6,2,1,'18C^2'],[8,6,6,"O'=\\Pi O"],
+  ]){
+    const {sections}=await vite.ssrLoadModule('/content/cs231n/l'+lesson+'/sections.ts')
+    const detail=sections[section-1].detail
+    const item={kind:'mistake',lesson,index:question-1}
+    assert.deepEqual(reviewTargets([item],[true]),[{lesson,section,detail:detail.level}])
+    assert.ok(detail.blocks.some(b=>[...b.text,b.math??''].some(s=>s.includes(topic))),topic)
+  }
+})
+
+test('core takeaways end with a conclusion in both languages',async()=>{
+  for(const id of [1,2,3,4,5,6,7,8,11]){
+    const {sections}=await vite.ssrLoadModule('/content/cs231n/l'+id+'/sections.ts')
+    for(const n of chapterFor(id).guided.core) for(const text of sections[n-1].tip)
+      assert.doesNotMatch(text,/[?？]\s*$/,'L'+id+' section '+n)
+  }
+})
+
 test('each reading mark enrolls exactly the matching topic and no unrelated card',async()=>{
   const topics={
     1:[[0],[1],[2],[3],[4]],

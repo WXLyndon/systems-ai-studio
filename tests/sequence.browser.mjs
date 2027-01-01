@@ -304,6 +304,13 @@ export async function checkSequencePath(page,url) {
           await button('3 → 2 → 1').press('Enter')
           assert.match(await step.innerText(),/∂L\/∂h₂[\s\S]*≈ -0\.07574/)
           assert.match(await out(),/∂L\/∂w.*≈ -0\.336/)
+          await slider('w').fill('0')
+          assert.match(await out(),/\(0\.06464\) \+ \(0\) \+ \(0\) ≈ 0\.06464/)
+          await button('3').click()
+          assert.match(await step.innerText(),/h₂ ≈ -0\.09967[\s\S]*w = 0。/)
+          await page.locator('.study-lab').getByRole('button',{name:'重置'}).click()
+          assert.equal(await slider('w').inputValue(),'0.8')
+          assert.match(await out(),/部分和 = -0\.1178/)
         } else if(i===5) {
           await slider('f').press('End')
           await slider('o').press('Home')

@@ -16,8 +16,8 @@ export const sections: GuidedSection[] = [
       {text: ['An earlier approach was to design features such as edge directions by hand and train a classifier on them. In 2012, AlexNet showed how well a deep convolutional network could learn features and classify images together on ImageNet. Large labeled datasets and GPU training helped make that possible.',
         '早期常见的做法是人工设计边缘方向等特征，再用这些特征训练分类器。2012 年，AlexNet 在 ImageNet 上展示了深层卷积网络同时学习特征与分类的效果。大规模标注数据和 GPU 训练为此提供了条件。']},
     ]},
-    tip: ['If two cars touch in the image, can a single car/background mask always tell you how many cars there are? What extra information would you ask for?',
-      '如果两辆车在图里紧挨着，仅凭一张“车或背景”的掩码，能保证数清有几辆车吗？还需要什么信息？'],
+    tip: ['A class mask tells you which pixels belong to cars. When two cars touch, use a separate box or mask for each car to count them.',
+      '类别掩码能标出哪些像素属于车。两辆车紧挨着时，要数清车辆，可以给每辆车单独画框或标出掩码。'],
   },
   {
     label: ['RGB', '像素与 RGB'], heading: ['Read a pixel as three numbers', '一个像素里的三个数'],
@@ -31,8 +31,8 @@ export const sections: GuidedSection[] = [
         text: ['Each channel in this 8-bit example takes an integer from 0 to 255. Convert to floating point before subtracting or scaling. Dividing by 255 changes the range to [0, 1] while preserving the shape.',
           '这个例子用 8 位无符号整数保存每个通道，取值为 0 到 255。先转为浮点数再做减法或缩放，避免无符号整数下溢。除以 255 后范围变成 [0, 1]，形状保持不变。']},
     ],
-    tip: ['Set all channels to 128. Why does the pixel look gray? How many scalar values would a 16 × 16 RGB image contain?',
-      '把三个通道都设成 128。像素为什么呈灰色？一张 16 × 16 的 RGB 图像有多少个标量？'],
+    tip: ['Equal red, green and blue values give a shade of gray. A 16 × 16 RGB image stores 16 × 16 × 3 = 768 channel values.',
+      '红、绿、蓝三个分量相等时，像素呈灰阶。一张 16 × 16 的 RGB 图像包含 16 × 16 × 3 = 768 个通道数值。'],
   },
   {
     label: ['Layout', '张量布局'], heading: ['Where does the red value go?', '展平之后，红色分量去了哪里？'],
@@ -52,8 +52,8 @@ export const sections: GuidedSection[] = [
         text: ['Stack N images along a new batch axis. For a batch, use transpose(0,3,1,2) so the sample index stays first. Flatten each image separately with reshape(N, -1). Sixteen CIFAR-10 images give a 16 × 3072 matrix, one row per image.',
           '把 N 张图片叠成一批，增加一个批次轴。对整批用 transpose(0,3,1,2)，保留最前面的样本轴。再用 reshape(N, -1) 逐张展平，16 张 CIFAR-10 图片得到 16 × 3072 的矩阵，每行一张图。']},
     ]},
-    tip: ['Both layouts produce the same vector length. If you change the layout only at inference time, will the same weights still see the same features?',
-      '两种布局展平后的长度相同。如果仅在推理时改变布局，同一个权重还能读到原来那个特征吗？'],
+    tip: ['HWC and CHW flatten to the same length but put features in different slots. Keep the training layout at inference so each weight reads the intended feature.',
+      'HWC 和 CHW 展平后长度相同，特征顺序却不同。推理时沿用训练布局，才能让每个权重读到原来对应的特征。'],
   },
   {
     label: ['Training', '训练与推理'], heading: ['Which step actually learns?', '模型在哪一步学到东西？'],
@@ -73,8 +73,8 @@ export const sections: GuidedSection[] = [
         text: ['During supervised training, compare scores to the label with a loss. Backpropagation computes gradients. An optimizer then changes the parameters. The equation shows one gradient descent step with learning rate η. L3 and L4 unpack these operations.',
           '监督训练时，用损失函数衡量分数和真实标签的差异。反向传播计算梯度，随后优化器修改参数。这里展示的是学习率为 η 的一步梯度下降。L3 和 L4 会展开讲解。']},
     ]},
-    tip: ['You checked the label but skipped the update. If you score that same pixel again, will the prediction change? What if you change the input?',
-      '只核对标签，跳过更新。再给同一个像素打分，预测会变吗？如果换一个像素呢？'],
+    tip: ['Checking a label leaves the weights unchanged. This classifier gives the same scores for the same pixel until you change the input or update the model.',
+      '核对标签不会改变权重。对这个分类器，像素和参数都没变，重新打分的结果就相同。换输入或更新参数才可能改变预测。'],
   },
   {
     optional: {level:'advanced',title:['For the NumPy exercise · check the bias axis','做 NumPy 练习时核对偏置加在哪个轴上']},

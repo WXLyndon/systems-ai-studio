@@ -1,4 +1,6 @@
 .lecture-path { --deep:#99bfff; --extra:#c7afff }
+.study-link.foundation-link { display:flex; color:var(--mint); margin:8px 0 }
+.study-link.foundation-link:hover { color:var(--accent) }
 .lecture-path .deeper { color:var(--deep) }
 .lecture-path .advanced { color:var(--extra) }
 .path-top { scroll-margin-top:16px; margin-bottom:20px; outline:none }

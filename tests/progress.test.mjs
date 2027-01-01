@@ -5,6 +5,28 @@ import {groups,lessons} from '../content/cs231n/lessons.ts'
 import {activeKey,mainKey,readStudy,writeStudy,updateProgress,workshopFor} from '../frontend/progress.ts'
 import {labeledOptions,quizOptions} from '../frontend/quizOptions.ts'
 
+test('a full-only PyTorch step cannot leave an advanced cursor on the basic route',()=>{
+  for(const torchExtended of [false,undefined]) for(const torchSection of [4,5,6]) {
+    for(const torchOther of [0,3,4,5,6]) {
+      const position={torchOther,tab:'concepts',sections:[1]}
+      if(torchExtended!==undefined) position.torchExtended=torchExtended
+      const stored={lesson:6,tab:'assignment',language:'zh',learningPath:{lessons:{6:position}},
+        entries:{6:{torchOpen:true,torchSection,torchAnswers:{4:0},torchKnown:[4],note:'keep'}}}
+      const original=structuredClone(stored)
+      const result=writeStudy(readStudy(stored))
+      assert.deepEqual(stored,original)
+      assert.deepEqual(result.entries,original.entries)
+      const expected=torchOther<4?position:{...position,torchExtended:true,torchOther:0}
+      assert.deepEqual(result.learningPath.lessons[6],expected)
+      assert.deepEqual(writeStudy(readStudy(result)),result)
+    }
+  }
+  for(const position of [{torchExtended:false,torchOther:6},{torchExtended:true,torchOther:3}]) {
+    const stored={lesson:6,tab:'assignment',language:'zh',learningPath:{lessons:{6:position}},entries:{6:{torchSection:2}}}
+    assert.deepEqual(writeStudy(readStudy(stored)),stored)
+  }
+})
+
 test('catalog order, lecture IDs and chapter sizes match the course materials',async()=>{
   const ids=groups.flatMap(g=>g.ids)
   assert.deepEqual(ids,lessons.map(l=>l.id))

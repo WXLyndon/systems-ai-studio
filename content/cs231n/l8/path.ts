@@ -1,8 +1,8 @@
 import type { LecturePath } from '../chapter'
 
 export const path:LecturePath = {
-  goal:['How can a caption decoder look back at the image? Start with rows (03), masks (04) and the block (07). Use the other controls only as needed.',
-    'L7 的解码器如何在生成每个词时重新看图？先亲手算一行注意力，再追踪一个词元怎样走过 Transformer 模块。第一次重点操作 03 逐行计算、04 掩码和 07 模块，其他实验按需试。'],
+  goal:['How can a caption decoder look back at the image? Split the review into two short sessions. In 01–04, compute one row in 03 and stop after masks. Next time, follow a token through 05–08. Save the controls in 04 and 07 for practice.',
+    'L7 的解码器如何在生成每个词时重新看图？分两次巩固。先读 01–04，在 03 亲手算一行注意力，读完掩码就可以停。下次读 05–08，追踪一个词元怎样走过 Transformer 模块。04 和 07 的实验留到换题时再做。'],
   flow:[['Match','匹配'],['Mix','加权取值'],['Mask','限制可见范围'],['Heads','多头'],['Position','顺序'],['Block','模块'],['ViT','图像']],
   checks:[
     {section:2,question:['Two caption positions query five image regions. Where do Q, K and V come from? How large is one head’s weight matrix?',

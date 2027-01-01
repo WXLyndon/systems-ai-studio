@@ -1,23 +1,12 @@
 import { useContext, useId, useState } from 'react'
-import { ArrowRight } from 'lucide-react'
+import { FoundationsLink } from '../foundations/FoundationsLink'
 import { cases, choices } from '../../content/cs231n/l2/decisions'
 import type { Pair } from '../../content/cs231n/lessons'
 import { compact, Parallel } from '../lessonUI'
 import type { LessonView } from '../Reader'
 import { ClearSelectionContext, useDynamicExample } from '../StudyItem'
 
-type Props=Pick<LessonView,'language'|'workshop'>
-const topics:Pair[]=[
-  ['Probability and likelihood','概率与似然'],['Regression losses','回归损失'],
-  ['One class or many tags?','单选分类与多标签'],['Optional · entropy and KL','进阶 · 熵与 KL'],
-  ['Precision, recall and thresholds','精确率、召回率与阈值'],
-]
-export function FoundationsLink({language,workshop,step}:Props & {step:number}) {
-  const id=useDynamicExample(undefined)
-  return <button className="study-link foundation-link" data-example={id} onClick={()=>workshop?.open(step)}>
-    {language==='en'?'Explore':'选读补遗'} · {compact(topics[step],language)}<ArrowRight size={14}/>
-  </button>
-}
+type Props=Pick<LessonView,'language'|'openFoundations'>
 
 function Feedback({language,text,correct}:Pick<Props,'language'> & {text:Pair;correct:boolean}) {
   const id=useDynamicExample(undefined)
@@ -28,13 +17,18 @@ function Feedback({language,text,correct}:Pick<Props,'language'> & {text:Pair;co
   </div>
 }
 
-export function Decisions({language,workshop,lossCase}:Props & Pick<LessonView,'lossCase'>) {
+export function Decisions({language,openFoundations,lossCase}:Props & Pick<LessonView,'lossCase'>) {
   const en=language==='en'
   const clearSelection=useContext(ClearSelectionContext)
   const guide=useId()
   const index=lossCase?.index??0
   const [choice,pick]=useState<number>()
   const task=cases[index]
+  function choose(i:number) {
+    if(i===index) return
+    pick(undefined)
+    lossCase?.select(i)
+  }
   const correct=choice===task.correct
   const feedback=choice===undefined?undefined:correct?task.why:task.hint
   const example=useDynamicExample([...task.question,...choices.flat()].join('\n'))
@@ -45,6 +39,8 @@ export function Decisions({language,workshop,lossCase}:Props & Pick<LessonView,'
     </div>
     <p className="guide">{en?'Try one case. The loss guides training. The metric tells you how well the model meets the goal. What should it predict and which mistakes matter?':
       '先试一题。损失指导训练，指标评价效果。想想要预测什么，哪种错误更要紧。'}</p>
+    <div className="l4-switch">{cases.map(({title},i)=>
+      <button key={i} aria-pressed={i===index} onClick={()=>choose(i)}>{compact(title,language)}</button>)}</div>
     <details className="task-guide">
       <summary onClick={()=>clearSelection(guide)}>{en?'How do I choose?':'怎么选？先看要预测什么'}</summary>
       <dl data-example={guide}>
@@ -63,8 +59,8 @@ export function Decisions({language,workshop,lossCase}:Props & Pick<LessonView,'
     </button>)}</div>
     {feedback && <Feedback key={choice} text={feedback} language={language} correct={correct}/>}
     <div className="row">
-      {correct && <FoundationsLink language={language} workshop={workshop} step={task.step}/>}
-      <button className="secondary" onClick={()=>{pick(undefined);lossCase?.select((index+1)%cases.length)}}>
+      {feedback && <FoundationsLink key={choice} language={language} openFoundations={openFoundations} step={task.step}/>}
+      <button className="secondary" onClick={()=>choose((index+1)%cases.length)}>
         {index+1===cases.length?(en?'Start over':'再来一轮'):(en?'Next case':'换个情境')}
       </button>
     </div>

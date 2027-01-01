@@ -32,6 +32,7 @@ export type LessonView = {
   lossCase?:{index:number;select:(index:number)=>void}
   nextLecture?: {id:number;optional:boolean;open:()=>void}
   openTiny?:()=>void
+  openFoundations?:(step:number)=>void
   workshop?: {origin:number;open:(step?:number)=>void;back:()=>void}
   patch: (changes: Entry) => void
   capture: (text: string) => void

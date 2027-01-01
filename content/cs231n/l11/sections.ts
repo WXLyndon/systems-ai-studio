@@ -157,8 +157,8 @@ export const sections: GuidedSection[] = [
     label:["Precision","混合精度"], heading:["Why mix precision levels?","为什么要混用不同精度？"],
     intro:["Think of rounding 0.004 to two decimal places. Once it becomes zero, multiplying by 100 cannot recover it. A very small gradient can similarly vanish in FP16. BF16 also uses 16 bits. It covers a wider range but rounds more coarsely near 1.","把 0.004 四舍五入到小数点后两位，得到 0，事后乘 100 也找不回来。很小的梯度用 FP16 表示时也可能归零。BF16 同样占 16 位，能表示的数值范围更广，但在 1 附近分得更粗。"],
     blocks:[{text:["Use lower precision for suitable matrix operations and higher precision for sensitive calculations. FP16 training can scale the loss before backpropagation, then unscale gradients before clipping and updating. Excessive scaling can overflow.","合适的矩阵计算可用低精度，敏感计算保留高精度。用 FP16 训练时，可以在反传前放大损失，在裁剪和更新前还原梯度。放大过头又可能溢出。"]}],
-    tip:["Compare 1.001 and 100,000 in the experiment. Which format loses the small difference? Which overflows?",
-      "试试 1.001 和十万。哪种格式丢掉了 0.001 的差别？哪种会溢出？"],
+    tip:["Near 1, BF16 rounds 1.001 to 1. FP16 preserves a difference there but overflows at 100,000. Choose a format by checking both spacing and range.",
+      "BF16 会把 1.001 舍入到 1。FP16 在这里能保留差别，却会在十万时溢出。选精度时要同时看数值间隔和可表示的范围。"],
     detail:{level:"deeper",title:["FP16, BF16 and loss scaling","FP16、BF16 与损失缩放"],blocks:[
       {text:["FP16 and BF16 each use two bytes. The exponent sets the range. Fraction bits determine the gap between nearby values at the same exponent.","FP16 和 BF16 都占两字节。指数决定范围，尾数的小数位数决定同一指数区间内相邻数的间距。"]},
       {math:"\\begin{aligned}\\text{FP32}&:1+8+23\\\\\\text{FP16}&:1+5+10\\\\\\text{BF16}&:1+8+7\\end{aligned}",

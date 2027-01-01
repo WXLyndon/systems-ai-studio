@@ -130,8 +130,8 @@ export const sections: GuidedSection[] = [
       {text:['Nesterov momentum evaluates a correction using the direction of the pending move. For a constant learning rate one look-ahead form evaluates the gradient at w − ημm. Check a library’s buffer convention before comparing intermediate states.',
         'Nesterov 动量会考虑将要移动的方向，提前做修正。固定学习率时，一种前瞻写法在 w − ημm 处求梯度。比较中间状态前，先核对库采用的缓冲量约定。']},
     ]},
-    tip:['Compare the first update with the same starting point. Which method uses history? Which also rescales each coordinate?',
-      '从同一起点比较。谁保留了历史方向？谁还会给不同坐标分别调整步幅？'],
+    tip:['Momentum carries past gradients forward, so a coordinate can keep moving even when its current gradient is zero. Adam also adjusts the step size for each coordinate.',
+      'Momentum 保留过去梯度的影响，某个方向当前梯度为零也可能继续移动。Adam 还会为每个坐标调整步幅。'],
   },
   {
     optional:{level:'advanced',title:['Compare AdaGrad and RMSprop','比较 AdaGrad 和 RMSprop']},
@@ -207,7 +207,7 @@ export const sections: GuidedSection[] = [
     detail:{level:'advanced',title:['Compare accuracy, diagnose instability and examine a saddle point','比较准确率、排查发散与理解 Hessian'],blocks:[
       {text:['For this separate table and notebook experiment, start both runs from the same L2 model. Keep λ = 0.1, the same two training examples and the same four synthetic validation examples. Change only the learning rate. Read losses after each update.',
           '下表和 Notebook 是另一组对照实验，从同一个 L2 模型出发。固定 λ = 0.1、两个训练样本和四个合成验证样本。只改变学习率，记录每次更新后的损失。']},
-      {math:m`\begin{array}{c|ccc}\eta&J_1&J_{10}&\text{val acc.}_{10}\\\hline 0.05&1.113855&0.824735&100\%\\0.50&0.784876&0.359904&100\%\end{array}`,
+      {mathFirst:true,math:m`\begin{array}{c|ccc}\eta&J_1&J_{10}&\text{val acc.}_{10}\\\hline 0.05&1.113855&0.824735&100\%\\0.50&0.784876&0.359904&100\%\end{array}`,
         text:['Both finish with four correct validation predictions. The larger rate reaches that score earlier in this toy experiment. One changed prediction moves accuracy by 25 points. Four examples cannot tell us which rate will generalize to CIFAR-10.',
           '两组最后都答对了四个验证样本。在这个小实验里，较大学习率更早达到该准确率。只改对一个样本，准确率就变 25 个百分点。四个样本不足以判断哪个学习率更适合 CIFAR-10。']},
       {text:['If loss explodes, inspect finite logits and gradients first, then lower the rate. If a tiny batch cannot be memorized, disable data augmentation and regularization temporarily and check labels, gradient signs and parameter updates. Restore them before comparing validation runs.',
